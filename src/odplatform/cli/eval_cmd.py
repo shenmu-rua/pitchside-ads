@@ -82,7 +82,7 @@ def compare_cmd(dataset: str | None, all_groups: bool) -> None:
         first = group[0].metrics
         params = first["params"]
         click.echo(
-            f"可比较指纹 {first['comparable'][:24]}…（{first['dataset']} 的 {first['part']}，"
+            f"评估口径 {first.get('geometry', '历史记录未标明')} · 可比较指纹 {first['comparable'][:24]}…（{first['dataset']} 的 {first['part']}，"
             f"{first['images']} 张图，conf={params['conf']}，imgsz={params['imgsz']}）"
         )
         classes = list(first["per_class"])
@@ -164,7 +164,7 @@ def errors_cmd(
 def report(metrics: dict) -> list[str]:
     """把 metrics.json 排成几张小表。"""
     lines = [
-        f"模型 {metrics['model']}，数据 {metrics['dataset']} 的 {metrics['part']}：{metrics['images']} 张图，{metrics['instances']} 个目标"
+        f"水平外接框评估 · 模型 {metrics['model']}，数据 {metrics['dataset']} 的 {metrics['part']}：{metrics['images']} 张图，{metrics['instances']} 个目标"
     ]
     if metrics.get("overlap"):
         lines.append(

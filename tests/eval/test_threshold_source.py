@@ -1,10 +1,23 @@
 """推理阈值只能在验证集上选（ADR 0026）：测试集的评估不能写回阈值。"""
 
+from types import SimpleNamespace
+
+import pytest
 from click.testing import CliRunner
 
 from odplatform.cli import cli
 from odplatform.common.runs import list_runs
+from odplatform.eval import thresholds
 from odplatform.models.catalog import find_model
+
+
+def test_simulated_validation_cannot_update_real_card(monkeypatch):
+    card = SimpleNamespace(simulated=False, dataset="sample@v1")
+    monkeypatch.setattr(thresholds, "find_model", lambda ref: SimpleNamespace(card=card))
+    with pytest.raises(thresholds.ThresholdSourceError, match="模拟"):
+        thresholds.check_threshold_source(
+            dict(model="m", dataset=card.dataset, part="val", simulated=True)
+        )
 
 
 def test_test_set_evaluation_cannot_set_thresholds(trained_model):

@@ -22,6 +22,7 @@ DEFAULTS = {"epochs": 3, "imgsz": 640, "batch": 16}  # demo 认识的全部“�
 @TRAINERS.register(
     "demo",
     description="不训练：几秒内产出与真实训练同结构的产物（测试、没有显卡时用）",
+    simulated=True,
     predictor="demo",  # 训练出的模型用哪个预测器运行（D6）
 )
 class DemoTrainer:
@@ -94,5 +95,6 @@ class DemoTrainer:
             weights=weights,
             metrics={k: best[k] for k in ("precision", "recall", "mAP50", "mAP50-95")},
             arch=self.arch,
+            task=job.task,
             imgsz=job.framework["imgsz"],
         )

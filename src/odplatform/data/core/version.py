@@ -23,10 +23,11 @@ from typing import Any
 
 from odplatform.common.errors import OdpError
 from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import HashCache, fingerprint_folder, short_id
+from odplatform.common.fingerprint import HashCache, fingerprint_folder, hash_file, short_id
 from odplatform.common.paths import processed_dir
 from odplatform.data.core.fingerprints import (
     dataset_fingerprint,
+    processed_fingerprint,
     raw_fingerprint,
     split_fingerprint,
 )
@@ -185,6 +186,20 @@ def verify_version(
     """
     fps = v.info.get("fingerprints", {})
     problems = []
+    if v.info.get("dataset") != v.dataset or v.info.get("version") != v.version:
+        problems.append("dataset.json 与数据集名称或版本目录不一致")
+    if not isinstance(fps, dict) or not isinstance(v.info.get("pipeline_version", 0), int):
+        return [*problems, "版本指纹或流水线编号格式错误"]
+    if v.info.get("pipeline_version", 0) >= 3:
+        quality = v.path / "quality.json"
+        if not quality.is_file() or hash_file(quality) != fps.get("quality"):
+            problems.append("quality.json 缺失或与发布时不一致")
+    if "pipeline_version" in v.info:
+        if not isinstance(fps.get("raw"), str) or not isinstance(v.info.get("settings"), dict):
+            return [*problems, "原始指纹或处理配置缺失"]
+        expected = processed_fingerprint(fps["raw"], v.info["settings"], v.info["pipeline_version"])
+        if expected != fps.get("processed") or short_id(expected) != v.version:
+            problems.append("数据集处理配置与版本编号不一致")
     for name in (MANIFEST, SPLIT):
         if not (v.path / name).is_file():
             problems.append(f"缺少 {name}")

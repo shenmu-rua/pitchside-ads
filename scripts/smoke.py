@@ -18,31 +18,63 @@ def main():
     def odp(*args):
         subprocess.run([sys.executable, "-m", "odplatform", *args], cwd=root, check=True)
 
+    def new_run(stage, *args):
+        folder = root / "runs/football-smoke" / stage
+        before = set(folder.glob("*/run.json"))
+        odp(*args)
+        [record] = set(folder.glob("*/run.json")) - before
+        return record, json.loads(record.read_text(encoding="utf8"))
+
     odp("init")
-    odp("registry", "list")
+    odp("registry", "doctor")
+    for config in sorted((root / "configs/datasets").glob("*.yaml")):
+        odp("registry", "check", config.stem)
     subprocess.run(
         [sys.executable, str(Path(__file__).with_name("sample.py").resolve())], check=True
     )
+    odp("data", "check", "football-smoke")
     odp("data", "prepare", "football-smoke")
+    odp("data", "verify", "football-smoke", "--deep")
+    report, summary = new_run("report", "data", "report", "football-smoke")
+    if not summary["summary"]["quality_detail"] or not all(
+        (report.parent / file).stat().st_size
+        for file in ("quality.md", "quality.json", "distribution.md", "distribution.json")
+    ):
+        raise RuntimeError("数据分布或质检明细缺失")
     odp("train", "check", "football-demo")
-    folder = root / "runs/football-smoke/train"
-    before = set(folder.glob("*/run.json"))
-    odp("train", "run", "football-demo")
-    [record] = set(folder.glob("*/run.json")) - before
-    info = json.loads(record.read_text(encoding="utf8"))
-    run = MlflowClient(tracking_uri=tracking_uri()).get_run(info["mlflow_run"])
+    record, info = new_run("train", "train", "run", "football-demo")
+    client = MlflowClient(tracking_uri=tracking_uri())
+    run = client.get_run(info["mlflow_run"])
+    artifacts = {a.path for a in client.list_artifacts(info["mlflow_run"])}
+    steps = {v.step for v in client.get_metric_history(info["mlflow_run"], "precision")}
+    card = json.loads((record.parent / "model.json").read_text(encoding="utf8"))
     if (
         run.info.status != "FINISHED"
         or run.data.tags["odp.ref"] != info["ref"]
+        or info["summary"].get("tracking") != "finished"
+        or card["mlflow_run"] != info["mlflow_run"]
+        or not card["simulated"]
+        or card["task"] != "segment"
+        or run.data.tags.get("odp.dataset_fp") != info["inputs"]["dataset_fp"]
+        or not {"metrics.csv", "config.yaml", "model.json"} <= artifacts
+        or steps != set(range(1, int(run.data.params["framework.epochs"]) + 1))
         or not run.data.params
         or not run.data.metrics
     ):
         raise RuntimeError("MLflow 与本地记录不一致或缺少参数/指标")
-    logging.warning("MLflow 验证通过 %s", run.info.run_id)
+    logging.info("MLflow 验证通过 %s", run.info.run_id)
     odp("model", "alias", info["ref"], "football-demo")
-    odp("eval", "run", "football-demo", "--part", "val")
-    odp("infer", "run", "football-demo")
+    _, evaluation = new_run("eval", "eval", "run", info["ref"], "--part", "val")
+    odp("eval", "errors", evaluation["ref"], "--apply-thresholds")
+    updated = json.loads((record.parent / "model.json").read_text(encoding="utf8"))
+    if updated["thresholds_from"] != evaluation["ref"] or "board" not in updated["thresholds"]:
+        raise RuntimeError("验证集阈值没有归档")
+    _, inferred = new_run("infer", "infer", "run", "football-demo")
+    output = root / "runs" / inferred["ref"] / "detections.jsonl"
+    if len(output.read_text(encoding="utf8").splitlines()) != 4:
+        raise RuntimeError("离线流水线帧数不符")
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
     main()

@@ -2,6 +2,8 @@
 
 当前版本用于后续开发。目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。现有 Web 和桌面端用于调试平台，业务数据库、品牌识别、曝光时间轴和估值页面尚未实现。
 
+查看[课程逐项验收与毕设扩展边界](docs/engineering-audit.md)。仅验收合成流程可在独立环境运行 `uv sync --locked --extra tracking` 和 `uv run --no-sync python scripts/smoke.py`。
+
 ## 本地启动
 
 在仓库根目录使用 Python 3.12、uv 和 Node 22 LTS。桌面端单独使用 Rust stable 和 Cargo，首次构建见[桌面指南](apps/desktop/README.md)。Windows PowerShell 示例：
@@ -9,6 +11,7 @@
 ```powershell
 uv sync --locked --all-packages --extra train --extra infer --extra onnx
 uv run --no-sync odp init
+uv run --no-sync odp registry doctor
 uv run --no-sync odp registry list
 uv run --no-sync python scripts/smoke.py
 ```

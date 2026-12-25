@@ -33,6 +33,7 @@ def label_path(image: Path) -> Path | None:
 
 @PREDICTORS.register(
     "demo",
+    simulated=True,
     description="不加载模型：按图片旁边的标注加上错误，模拟一个会犯错的模型（测试、没有显卡时用）",
 )
 class DemoPredictor:

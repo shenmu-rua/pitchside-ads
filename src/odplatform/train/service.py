@@ -1,22 +1,23 @@
 """训练流程（ADR 0020～0023）：锁定数据集版本 → 三层合并 → 预检 → 训练 → 记录 → 写模型说明。
 
     plan_training   不训练、不留记录：把能发现的问题一次全部找出来（只预检时就做到这里）
-    run_training    在一次运行里训练：记下覆盖项和输入，用导出目录的硬链接副本训练，每轮写一行 metrics.csv，
+    run_training    在一次运行里训练：记下覆盖项和输入，用导出目录的独立副本训练，每轮写一行 metrics.csv，
                     成功后写模型说明 model.json
 
-为什么用硬链接副本：训练框架会往数据目录里写东西（比如 Ultralytics 会在标签目录旁边写 .cache 缓存）。
-直接用数据集版本的导出目录，版本就被改动了，指纹再也核对不上。副本几乎不占空间，框架往里写什么都和版本无关。
+训练框架可能原地修改图片或标注。独立副本避免写入沿硬链接传播到已发布版本和原始数据。
 """
 
 from __future__ import annotations
 
 import copy
+import shutil
 from dataclasses import dataclass, replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import link_tree, read_yaml
+from odplatform.common.fileio import read_yaml
 from odplatform.common.fingerprint import fingerprint_of, hash_file
 from odplatform.common.paths import run_dir
 from odplatform.common.run import CONFIG_FILE, Run
@@ -114,7 +115,7 @@ def plan_training(recipe: Recipe, sets: list[str] | None = None) -> TrainPlan:
     if version is not None:
         problems += [
             f"数据集版本 {version.dataset}@{version.version} 核对没有通过：{p}"
-            for p in verify_version(version)
+            for p in verify_version(version, deep=True)
         ]
         config["dataset"] = (
             f"{version.dataset}@{version.version}"  # 锁定：复现时不会被 latest 带到别的版本
@@ -122,6 +123,12 @@ def plan_training(recipe: Recipe, sets: list[str] | None = None) -> TrainPlan:
         data_yaml = version.path / version.info["export"]["data_yaml"]
         classes = tuple(version.info["settings"]["classes"])
         job = TrainJob(version, data_yaml, classes, copy.deepcopy(config["framework"]))
+        ratios = version.info["settings"].get("split", {}).get("params", {}).get("ratios")
+        if ratios:
+            split = version.split()
+            for part, ratio in zip(("train", "val", "test"), ratios, strict=True):
+                if ratio > 0 and not split.ids(part):
+                    problems.append(f"{part} 划分比例大于零但实际没有样本，请补充数据或调整划分")
         problems += trainer.preflight(job)
     if problems:
         raise PreflightError(problems)
@@ -151,27 +158,38 @@ def run_training(plan: TrainPlan, *, run: Run) -> TrainResult:
     run.add_input("data_run", version.info.get("created_by", ""))
     run.add_input("recipe_fp", plan.recipe_fp)
 
+    for key, value in _input_hashes(plan).items():
+        run.add_input(key, value)
     tracking = plan.config["tracking"]
     tracker = Tracker(tracking["mlflow"], tracking["experiment"])
+    metrics = run.path(METRICS_CSV)
     tracker.start(run, plan.config)  # MLflow 出任何问题都只告警
+    try:
+        result = _train_and_archive(plan, run, tracker, metrics)
+    except BaseException:
+        tracker.finish(ok=False, artifacts=[metrics, run.dir / CONFIG_FILE])
+        raise
+    tracker.finish(ok=True, artifacts=[metrics, run.dir / CONFIG_FILE, run.dir / MODEL_JSON])
+    return result
+
+
+def _train_and_archive(plan: TrainPlan, run: Run, tracker: Tracker, metrics: Path) -> TrainResult:
+    version = plan.version
     export = plan.job.data_yaml.parent
-    link_tree(export, run.dir / "data")  # 训练用副本：框架往里写什么都不影响数据集版本
+    shutil.copytree(export, run.dir / "data")  # 训练用副本：框架往里写什么都不影响数据集版本
     job = replace(
         plan.job, data_yaml=run.dir / "data" / plan.job.data_yaml.name, tracking_uri=tracker.uri
     )
     out = run.dir / "framework"
     out.mkdir(parents=True, exist_ok=True)
-    metrics = run.path(METRICS_CSV)
 
     def on_epoch(row: dict[str, Any]) -> None:
         append_epoch(metrics, row)
         tracker.log_epoch(row)
 
-    try:
-        result = plan.trainer.train(job, out, on_epoch)
-    except BaseException:
-        tracker.finish(ok=False, artifacts=[metrics])
-        raise
+    result = plan.trainer.train(job, out, on_epoch)
+    if result.task != job.task:
+        raise TrainError(f"训练器返回任务 {result.task} 与数据集任务 {job.task} 不符")
 
     problems = verify_version(version, deep=True)
     if problems:
@@ -196,11 +214,16 @@ def run_training(plan: TrainPlan, *, run: Run) -> TrainResult:
         weights={"best": weights, "md5": hash_file(result.weights, "md5")},
         mlflow_run=run.info.get("mlflow_run"),
         created_at=datetime.now().astimezone().isoformat(timespec="seconds"),
+        simulated=TRAINERS.entry(plan.trainer_name).meta.get("simulated", False),
         predictor=TRAINERS.entry(plan.trainer_name).meta.get("predictor", ""),
     )
     write_card(run.dir, card)  # 最后才写：有 model.json 的运行，就是一次成功的训练，也就是一个模型
-    tracker.finish(ok=True, artifacts=[metrics, run.dir / "config.yaml", run.dir / MODEL_JSON])
     return result
+
+
+def _input_hashes(plan: TrainPlan) -> dict[str, str]:
+    files = getattr(plan.trainer, "input_files", lambda: {})()
+    return {f"{name}_sha256": hash_file(path) for name, path in files.items()}
 
 
 def plan_rerun(ref: str) -> tuple[str, TrainPlan]:
@@ -226,4 +249,8 @@ def plan_rerun(ref: str) -> tuple[str, TrainPlan]:
         )
     config = read_yaml(folder / CONFIG_FILE)
     recipe = parse_recipe(config, name=record["run_id"], where=f"{record['ref']}/{CONFIG_FILE}")
-    return record["ref"], plan_training(recipe)
+    plan = plan_training(recipe)
+    for key, value in _input_hashes(plan).items():
+        if key in record["inputs"] and record["inputs"][key] != value:
+            raise PreflightError([f"训练输入 {key} 已改变，无法复现该次训练"])
+    return record["ref"], plan

@@ -70,6 +70,10 @@ def run_export(entry: ModelEntry, fmt: str, **params: Any) -> dict[str, Any]:
         导出器抛出的任何错误：临时目录照样清理，不留下半个文件，也不写导出记录。
     """
     meta = EXPORTERS.entry(fmt).meta
+    if entry.card.task not in meta.get("tasks", ("detect",)):
+        raise ExportError(
+            f"{fmt} 导出器未声明支持 {entry.card.task} 的输出与核对，请选择匹配任务的导出器"
+        )
     accepts = meta.get("accepts", ())
     if entry.card.predictor not in accepts:
         raise ExportError(

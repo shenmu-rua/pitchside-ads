@@ -5,4 +5,6 @@ from odplatform.common.registry import Registry, import_all
 # 名字 → 划分函数 (samples: list[Sample], *, 可配置参数…) -> dict[样本身份, 份]
 SPLITTERS = Registry("划分方法")
 
-import_all("odplatform.data.split.methods")  # 放在最后：表已经建好，各方法才能登记进来
+import_all(
+    "odplatform.data.split.methods", into=SPLITTERS
+)  # 放在最后：表已经建好，各方法才能登记进来

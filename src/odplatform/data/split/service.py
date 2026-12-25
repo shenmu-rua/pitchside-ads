@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import json
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from odplatform.common.errors import ConfigError
 from odplatform.common.fingerprint import canonical_json
 from odplatform.data.core.config import DatasetConfig
 from odplatform.data.core.model import PARTS, Sample, Split
@@ -68,7 +70,13 @@ def split_samples(
     method, params = resolve_method(cfg)
     assignment = SPLITTERS.get(method)(samples, **params)
     if frozen_test is not None:
-        assignment = freeze_test(assignment, frozen_test, params.get("ratios", (0.8, 0.1, 0.1)))
+        factory = SPLITTERS.entry(method).meta.get("freeze_key")
+        assignment = freeze_test(
+            assignment,
+            frozen_test,
+            params.get("ratios", (0.8, 0.1, 0.1)),
+            key=factory(params) if factory else None,
+        )
     dropped = extra_background(samples, assignment, cfg.split.max_background)
     for sample_id in dropped:
         del assignment[sample_id]
@@ -180,19 +188,35 @@ def small_class_warnings(
 
 
 def freeze_test(
-    assignment: dict[str, str], frozen: set[str], ratios: tuple[float, float, float]
+    assignment: dict[str, str],
+    frozen: set[str],
+    ratios: tuple[float, float, float],
+    *,
+    key: Callable[[str], str] | None = None,
 ) -> dict[str, str]:
     """冻结测试集：frozen 里的样本一律进测试集；划分方法分进测试集的其他样本，按训练、验证的比例改分。
 
     已经拿来比较结果的测试集不能变，否则新旧结果没法比。改分用样本身份的稳定数值决定，结果同样稳定。
     """
+    if key:
+        if frozen - assignment.keys():
+            raise ConfigError("冻结的测试组存在缺失样本，请核对源数据或重新划分")
+        locked = {key(name) for name in frozen}
+        if any(key(name) in locked and name not in frozen for name in assignment):
+            raise ConfigError(
+                "冻结的测试组出现新增样本，继续划分会导致同组泄漏，请隔离新增样本或重新划分"
+            )
     train_share = ratios[0] / (ratios[0] + ratios[1])
     result = {}
     for sample_id, part in assignment.items():
         if sample_id in frozen:
             result[sample_id] = "test"
         elif part == "test":
-            result[sample_id] = "train" if unit(sample_id, "freeze") < train_share else "val"
+            result[sample_id] = (
+                "train"
+                if unit(key(sample_id) if key else sample_id, "freeze") < train_share
+                else "val"
+            )
         else:
             result[sample_id] = part
     return result

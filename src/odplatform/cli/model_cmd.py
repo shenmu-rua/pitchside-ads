@@ -66,6 +66,8 @@ def show_cmd(name: str) -> None:
     for label, value in (
         ("别名", "、".join(card.aliases) or "—"),
         ("架构", f"{card.arch}（{card.task}），输入尺寸 {card.imgsz}"),
+        ("任务", card.task),
+        ("用途", "仅限模拟验证" if card.simulated else "非模拟"),
         ("类别", "、".join(card.classes)),
         ("数据集", f"{card.dataset}（{card.dataset_fp[:24]}…）"),
         ("指标", "，".join(f"{k} {v:.3f}" for k, v in card.metrics.items())),

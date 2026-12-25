@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
 import logging
 import sys
@@ -76,9 +77,12 @@ class Tracker:
         self.run_id: str | None = None
         self.uri: str | None = None
         self._mlflow: Any = None
+        self._run: Run | None = None
 
     def start(self, run: Run, config: Mapping[str, Any]) -> str | None:
         """开始记录：写入实际生效的配置和平台运行的引用，把 MLflow 编号记进 run.json。"""
+        self._run = run
+        run.summary["tracking"] = "disabled" if not self.enabled else "unavailable"
         if not self.enabled:
             return None
         if importlib.util.find_spec("mlflow") is None:
@@ -91,6 +95,8 @@ class Tracker:
             import mlflow
 
             self._mlflow = mlflow
+            if getattr(mlflow, "active_run", lambda: None)() is not None:
+                raise RuntimeError("已存在外部 MLflow 运行，拒绝覆盖")
             self.uri = tracking_uri()
             mlflow.set_tracking_uri(self.uri)
             if (
@@ -99,11 +105,18 @@ class Tracker:
                 mlflow.create_experiment(self.experiment, artifact_location=artifact_location())
             mlflow.set_experiment(self.experiment)
             active = mlflow.start_run(
-                run_name=run.run_id, tags={"odp.ref": run.ref, "odp.command": run.info["command"]}
+                run_name=run.run_id,
+                tags={
+                    "odp.ref": run.ref,
+                    "odp.command": run.info["command"],
+                    **{f"odp.{k}": str(v) for k, v in run.info["inputs"].items()},
+                    **{f"odp.{k}": str(v) for k, v in run.info["code"].items() if v is not None},
+                },
             )
-            mlflow.log_params({k: str(v)[:500] for k, v in _flatten(config).items()})
             self.run_id = active.info.run_id
             run.set_mlflow_run(self.run_id)
+            mlflow.log_params({k: str(v)[:500] for k, v in _flatten(config).items()})
+            run.summary["tracking"] = "active"
         except Exception as exc:
             self._fail(exc)
         return self.run_id
@@ -131,11 +144,18 @@ class Tracker:
                 if Path(path).is_file():
                     self._mlflow.log_artifact(str(path))
             self._mlflow.end_run(status="FINISHED" if ok else "FAILED")
+            self._run.summary["tracking"] = "finished" if ok else "failed"
         except Exception as exc:
             self._fail(exc)
 
     def _fail(self, exc: Exception) -> None:
         logger.warning("MLflow 记录出错，之后不再记录，训练照常进行：%s", exc)
+        if self.run_id:
+            with contextlib.suppress(Exception):
+                self._mlflow.end_run(status="FAILED")
+        self._run.summary["tracking"] = "degraded"
+        self._run.summary["tracking_error"] = type(exc).__name__
+        self.uri = None
         self.run_id = None
         self.enabled = False
 

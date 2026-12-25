@@ -1,4 +1,4 @@
-# 持续集成（D9：ADR 0032、0033）。三种环境分别检查：
+# 持续集成（D9：ADR 0032、0033）。核心库、应用、跟踪、桌面、Web 与容器分别检查：
 #   core  只装核心库（uv sync）：应用的测试自动跳过，核心库不能偷偷依赖应用
 #   apps  装全部应用（uv sync --all-packages）：三道检查；再确认只装 odp-api 时没有 PySide6
 #   web   前端：重新生成接口文档与类型，和仓库里的比较（后端改了接口而前端没跟上，这一步就失败），再做类型检查、测试、构建
@@ -32,6 +32,23 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT=.venv-api uv sync --locked --package odp-api
           .venv-api/bin/python -c "import importlib.util as u, sys; sys.exit(u.find_spec('PySide6') is not None)"
+
+  tracking:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra tracking
+      - run: uv run --no-sync python scripts/smoke.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: synthetic-verification
+          path: |
+            runs/football-smoke/**/run.json
+            runs/football-smoke/**/metrics.csv
+            runs/football-smoke/**/metrics.json
+            runs/football-smoke/report/**/*.md
 
   desktop:
     runs-on: windows-latest

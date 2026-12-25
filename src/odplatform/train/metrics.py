@@ -23,6 +23,9 @@ COLUMNS = (
     "recall",
     "mAP50",
     "mAP50-95",
+    "mask_mAP50",
+    "mask_mAP50-95",
+    "seg_loss",
     "lr",
     "seconds",
 )

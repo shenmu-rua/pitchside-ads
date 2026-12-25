@@ -17,7 +17,7 @@ from typing import Any
 
 from odplatform.common.errors import OdpError
 from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import HashCache, canonical_json, short_id
+from odplatform.common.fingerprint import HashCache, canonical_json, hash_file, short_id
 from odplatform.common.paths import cache_file
 from odplatform.common.run import Run
 from odplatform.data.convert.export import DATA_YAML, TRAIN_FORMAT, export_training
@@ -47,7 +47,7 @@ REPORT = "report.json"  # 质检报告，写在这次运行的目录里
 
 # 处理逻辑的版本号：读取、质检、清洗、划分、导出的行为变了（结果会不同）就加一，旧版本才不会被误当成可以复用。
 # D4 插入了质检与清洗，所以从 1 升到 2。
-PIPELINE_VERSION = 2
+PIPELINE_VERSION = 3
 
 
 class PrepareError(OdpError):
@@ -189,6 +189,20 @@ def prepare(cfg: DatasetConfig, *, run: Run) -> PrepareResult:
             reports.append(report)
             _stop_if_bad(report, post.errors(), "后置", run)
             # 回调在写 dataset.json 之前执行，质检摘要随来历一起写进去
+            audit = {
+                "before": {
+                    "images": len(source.samples),
+                    "objects": sum(len(s.objects) for s in source.samples),
+                },
+                "after": {"images": len(kept), "objects": sum(len(s.objects) for s in kept)},
+                "actions": [issue.to_dict() for issue in cleaned.applied],
+                "background_removed": len(result.dropped),
+            }
+            detail = {**report.to_dict(), "audit": audit}
+            write_json(run.path(REPORT), detail)
+            # 临时版本目录与导出目录同批发布，回收运行记录后仍能核对质检。
+            write_json(out.parent / "quality.json", detail)
+            info["fingerprints"]["quality"] = hash_file(out.parent / "quality.json")
             info["quality"] = _quality(
                 report, cleaned.applied, len(source.samples) - len(cleaned.samples), run
             )
@@ -243,6 +257,10 @@ def reconcile_config(cfg: DatasetConfig) -> tuple[list[str], list[str]]:
         clean 段里不存在的问题代码；提示列出配置里没提到、按默认参数启用的检查项。
     """
     problems = CHECKS.reconcile(cfg.checks, where=f"{cfg.where} › checks")
+    from odplatform.data.convert.registry import READERS
+
+    if cfg.source.format not in READERS:
+        problems.append(f"未登记的读取器 {cfg.source.format}")
     try:
         SPLITTERS.check_params(
             cfg.split.method, cfg.split.params, where=f"{cfg.where} › split.params"

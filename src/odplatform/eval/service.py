@@ -50,12 +50,17 @@ class EvalParams:
         return values
 
 
-def comparable_fingerprint(target: EvalTarget, params: EvalParams) -> str:
+def comparable_fingerprint(
+    target: EvalTarget, params: EvalParams, *, simulated: bool | None = None
+) -> str:
     """可比较指纹：数据集版本、被评估的样本、评估参数。三样都相同的评估才能放在一起比。"""
     return fingerprint_of(
         {
             "dataset": f"{target.version.dataset}@{target.version.version}",
             "part": target.part,
+            "geometry": "horizontal_box",
+            "simulated": target.model.card.simulated if simulated is None else simulated,
+            "split_fp": target.version.info["fingerprints"]["split"],
             "samples": fingerprint_of(sorted(s.id for s in target.samples)),
             "params": params.resolved(target),
         }
@@ -72,12 +77,15 @@ def run_eval(
         预测器抛出的任何错误：已经算完的预测保留在 predictions.jsonl 里。
     """
     model, version = target.model, target.version
-    comparable = comparable_fingerprint(target, params)
+    name = predictor or model.card.predictor
+    simulated = model.card.simulated or (
+        name in PREDICTORS and bool(PREDICTORS.entry(name).meta.get("simulated"))
+    )
+    comparable = comparable_fingerprint(target, params, simulated=simulated)
     run.add_input("model", model.card.ref)
     run.add_input("dataset", f"{version.dataset}@{version.version}")
     run.add_input("comparable", comparable)
 
-    name = predictor or model.card.predictor
     accepted = {p.name for p in PREDICTORS.params(name)} if name in PREDICTORS else set()
     values = {**params.resolved(target), "batch": params.batch}
     runner = load_predictor(model, name, **{k: v for k, v in values.items() if k in accepted})
@@ -101,6 +109,9 @@ def run_eval(
         dataset=f"{version.dataset}@{version.version}",
         part=target.part,
         predictor=name,
+        geometry="horizontal_box",
+        simulated=simulated,
+        task=model.card.task,
         params=params.resolved(target),
         comparable=comparable,
         overlap={"images": target.overlap, "of": len(target.samples)}

@@ -1240,6 +1240,9 @@ tensorrt = [
     { name = "tensorrt", marker = "sys_platform != 'darwin'" },
     { name = "ultralytics" },
 ]
+tracking = [
+    { name = "mlflow" },
+]
 train = [
     { name = "mlflow" },
     { name = "ultralytics" },
@@ -1255,6 +1258,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "click", specifier = ">=8.5.1" },
+    { name = "mlflow", marker = "extra == 'tracking'", specifier = ">=3.1" },
     { name = "mlflow", marker = "extra == 'train'", specifier = ">=3.1" },
     { name = "onnx", marker = "extra == 'export'", specifier = ">=1.17" },
     { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.20" },
@@ -1268,7 +1272,7 @@ requires-dist = [
     { name = "ultralytics", marker = "extra == 'tensorrt'", specifier = ">=8.4" },
     { name = "ultralytics", marker = "extra == 'train'", specifier = ">=8.4" },
 ]
-provides-extras = ["train", "export", "onnx", "infer", "tensorrt"]
+provides-extras = ["train", "tracking", "export", "onnx", "infer", "tensorrt"]
 
 [package.metadata.requires-dev]
 dev = [

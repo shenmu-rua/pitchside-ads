@@ -1,0 +1,47 @@
+# 课程工程验收与毕设扩展边界
+
+本次复核依据《04_课程讲义》、ODPlatform 项目教程和毕设扩展指南。逐阶段需求见 [requirements](requirements/)，工程决策见 [ADR](adr/)。课程代码、项目加固和后续原创实验分开验收。当前只用合成图片、测试替身和隔离工作区验证通用流程。
+
+## 课程阶段核对
+
+以下源码路径相对 [src/odplatform](../src/odplatform/)。表中列出检查入口及仍需单独验收的范围。
+
+| 阶段 | 工程实现 | 可重复检查与边界 |
+| --- | --- | --- |
+| D0 公共底座 | common 统一工作区、异常、日志、计时、运行记录与组件发现，uv 锁定依赖 | tests/common、tests/test_architecture.py 和 `odp registry doctor` 检查分层与十张注册表。模块导入失败回滚该次注册。缺少可选依赖单独提示 |
+| D1 工作区管理 | reset 计划、回收、恢复与路径保护 | tests/reset 覆盖越界、误删与恢复。软链接用例在 Linux 容器核对 |
+| D2 格式转换 | data/core、data/convert 保留统一样本、类别与几何信息 | tests/data 核对读写和任务传递。正式数据仍需人工抽检轮廓及四角点 |
+| D3 划分 | data/split 按组分配，冻结测试集时整组保留，组内增删触发冲突 | tests/data/test_audit.py 覆盖组完整性。两套正式数据的比赛对应关系仍需建档 |
+| D4 质检与发布 | data/pipeline.py、data/reports.py 保留问题、处置、前后数量和分布，发布版本携带质检指纹 | `odp data verify football-smoke --deep` 后执行 `odp data report football-smoke`。修改处置文件、配置或导出数据后应能检出 |
+| D5 训练与追踪 | train 预检、独立副本、权重摘要、重跑检查、逐轮指标、MLflow、模型卡与别名 | tests/train/test_audit.py 覆盖追踪异常、权重变更和任务冲突。scripts/smoke.py 使用真实 MLflow 存储与模拟训练器 |
+| D6 评估 | eval 核对数据、划分、几何口径和模拟标记，验证集负责阈值选择 | tests/eval 覆盖错误分析、血缘、可比性、阈值写回限制。当前通用 AP 仅对应水平外接框 |
+| D7 部署模型 | models 提供导出、核对和基准测试入口，按声明的任务能力拒绝不支持的导出 | tests/models、tests/train/test_audit.py。未验收真实分割、OBB 的导出、一致性或 GPU 性能 |
+| D8 推理 | infer 的帧源、预测器、输出、有界队列、异常传播及分段计时 | tests/infer 与四帧离线冒烟。没有用比赛视频测量精度或吞吐量 |
+| D9 应用 | apps/api、apps/web 提供版本化接口、历史记录、迁移与契约。apps/desktop 依照 [0035](adr/0035-rust-desktop.md) 使用 Rust | API 测试、OpenAPI 对照、Web 类型检查与构建、Cargo 检查和连接探测。桌面端目前只有外壳与连接能力，课程 PySide6 界面的完整交互未实现 |
+| D10 交付 | deploy、Compose、[CI](../.github/workflows/ci.yml) 分离镜像、挂载工作区、健康探测与备份恢复 | Docker test 阶段以非 root 测试。轻量 Web 与 CLI 通过隔离恢复演练。GPU 配置解析不代表 GPU 实机验收 |
+
+## 验证路径
+
+在独立检出目录执行。已有完整环境可直接运行最后一条，避免同步时移除其他可选依赖。
+
+```powershell
+uv sync --locked --extra tracking
+uv run --no-sync python scripts/smoke.py
+```
+
+- 脚本使用保留的 football-smoke 工作区数据和 football-demo 别名。核对各数据配置、深度校验、两份报告、训练预检及模拟模型任务。每一步核对本次新建的运行记录。
+- 在 `runs/football-smoke/report/<编号>/` 阅读 distribution.md、quality.md。对应 JSON 保留逐项统计和质检明细。中心位置网格只表示标注的空间分布。
+- 在训练 run.json 中按 mlflow_run 回查 MLflow。要求状态 FINISHED、标签 odp.ref 和数据指纹相符，参数、每轮 precision、metrics.csv、config.yaml 和 model.json 均可读取。追踪降级时保留本地证据，冒烟验收失败。
+- 检查本次验证集评估写回的阈值来源和四行离线输出。模拟预测器会查阅标注，所有分数仅用于检查程序。CI 的 tracking 作业留存合成运行记录、指标和 Markdown 报告。
+
+## 毕设指南中留待正式开发的验收项
+
+| 交付物 | 后续证据 |
+| --- | --- |
+| 数据分布和质检报告 | 分别对正式数据版本出具两份报告，结合来源授权、比赛分组、负样本、问题清单和处置前后变化解释偏差。旧版本缺失明细时重新发布 |
+| 原创扩展 | 按指南建议选取 4–7 项，至少含一项算法改进。每项记录问题、方法、对照、失败样例、测试及提交号。注册空表不计成果 |
+| 对照实验 | 每行保留数据与划分指纹、任务和指标口径、模型引用、配方、种子、代码版本、输入尺寸、设备和运行编号。基线与单项消融固定其余条件，多种子列明各次值、均值与标准差。分场景报告样本数、误检与漏检，速度标明预热和时延范围 |
+| 专项指标 | 先实现并验证分割与旋转框专用指标，再在验证集定阈值，冻结后报告测试集结果。不得把水平框分数换名使用 |
+| 数据库与应用 | 后续单独提交领域实体关系、迁移与回滚、事务和索引依据、升级与恢复测试、前端异常路径及端到端证据。现有 SQLite 历史库和连接探测只覆盖平台能力 |
+
+足球领域插件保持空缺。没有增加业务数据、算法、表结构或业务页面。

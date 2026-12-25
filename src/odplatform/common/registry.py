@@ -425,9 +425,12 @@ def import_all(package: str, *, into: Registry | None = None) -> list[str]:
         if into is None:
             importlib.import_module(name)
         else:
+            previous = into._entries.copy()
             try:
                 importlib.import_module(name)
             except Exception as exc:
+                # 模块可能在执行装饰器之后才抛错，撤回这次导入的部分注册。
+                into._entries = previous
                 into.broken[name] = f"{type(exc).__name__}: {exc}"
                 logger.warning("模块 %s 导入失败，其中的%s不可用：%s", name, into.kind, exc)
                 continue

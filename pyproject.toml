@@ -19,6 +19,7 @@ dependencies = [
 # 可选依赖组：训练框架会连带装上几个 GB 的 PyTorch，只在需要真实训练时安装：uv sync --extra train
 [project.optional-dependencies]
 train = ["ultralytics>=8.4", "mlflow>=3.1"]
+tracking = ["mlflow>=3.1"]  # 仅验证实验追踪，无需安装 PyTorch
 # 导出 ONNX 的电脑要装 export；只运行 ONNX 模型的电脑（比如现场的工控机）只需要 onnx 组：没有 PyTorch，小得多
 export = ["ultralytics>=8.4", "onnx>=1.17", "onnxslim>=0.1.50", "onnxruntime>=1.20"]
 onnx = ["onnxruntime>=1.20"]

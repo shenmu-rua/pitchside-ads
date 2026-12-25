@@ -6,6 +6,8 @@
 
 桌面端已迁移为独立 Rust 客户端，见 [ADR 0035](adr/0035-rust-desktop.md)。本项目增加足球任务配置、接口、注册表、冒烟脚本及测试。训练导出向 YOLO 写出器传递 task，数据版本指纹包含任务类型，避免分割、旋转框被当成检测框。训练适配器兼容掩膜指标。现有通用评估和可视化仍取水平外接框，不能替代掩膜 IoU 或旋转框 AP。真实权重、分割和 OBB 的专用导出及部署验证均留待后续。
 
+课程各阶段的检查入口和暂缓范围见[工程验收清单](engineering-audit.md)。数据版本和训练隔离策略见 [ADR 0036](adr/0036-experiment-evidence.md)。
+
 ## 平台模块与扩展点
 
 | 讲义 | 已接入的工程能力 |
@@ -24,7 +26,7 @@
 ## 后续接入真实数据
 
 1. 在 data/raw/football-board/ 放置 classes.txt（单行 board），每场比赛一个子目录，图像与同名 YOLO 多边形 txt 成对存放。空文件表示确认无目标。football-logo 使用单行 logo，四点旋转框与裁剪图对应。两套数据复用相同比赛目录名，避免跨任务泄漏。
-2. 对每套数据运行 odp data check、odp data prepare 和 odp data verify。确认三份都有样本且比赛互斥。配置按比赛名稳定分组，比例为目标值，少量场次可能出现空集。正式实验冻结测试集，配方锁定具体版本。
+2. 对每套数据运行 odp data check、odp data prepare 和 `odp data verify <名称> <版本> --deep`。再执行 `odp data report <名称> <版本>`，在 `runs/<名称>/report/<编号>/` 核对分布、质检及处置明细。确认三份都有样本且比赛互斥。配置按比赛名稳定分组，比例为目标值，少量场次可能出现空集。正式实验冻结测试集，配方锁定具体版本。
 3. 将匹配任务的预训练权重放到 models/pretrained/。先运行 odp train check football-board，再进行真实训练。仅在验证集上选阈值，使用模型别名 football-board-prod 指向通过验收的模型。视频入口见 configs/infer/football-board.yaml。
 4. 按扩展指南先做数据分布与质检两份报告、基线、同划分消融、多种子和分场景误差分析。候选扩展包括栏内区域筛选、品牌匹配与拒识、按时间戳合并曝光、质量加权、证据复核。每项配正常与异常测试及可追溯实验。之后再设计场次、品牌、曝光、复核表和业务页面。
 

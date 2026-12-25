@@ -35,6 +35,7 @@ class ModelCard:
         aliases: 别名，例如 ["helmet-prod"]。
         mlflow_run: 对应的 MLflow 记录编号。
         created_at: 训练完成的时间。
+        simulated: 工程模拟产物，不能自动作为默认模型。
         predictor: 用哪个预测器运行这个模型，由训练它的训练器声明（D6）。
         thresholds: 每个类别的推理阈值，由评估结果选出（D6）；推理从这里读，而不是写死在代码里。
         thresholds_from: 阈值来自哪一次评估。
@@ -58,6 +59,7 @@ class ModelCard:
     thresholds: dict[str, float] = field(default_factory=dict)
     thresholds_from: str = ""
     exports: list[dict[str, Any]] = field(default_factory=list)
+    simulated: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """写进 model.json 的内容。"""
@@ -67,6 +69,8 @@ class ModelCard:
     def from_dict(cls, data: dict[str, Any]) -> ModelCard:
         """从 model.json 的内容创建；不认识的字段忽略（以后的阶段会往里加内容）。"""
         known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+        # 旧版卡片没有模拟标识，按课程 demo 后端兼容。
+        known.setdefault("simulated", known.get("predictor") == "demo")
         return cls(**known)
 
 

@@ -13,6 +13,18 @@ def start():
     return TestClient(create_app())
 
 
+def test_simulated_training_is_not_selected_automatically(workspace, make_model):
+    from odplatform.models.card import write_card
+
+    real = make_model(OLD, predictor="api-stub", aliases=())
+    synthetic = make_model(NEW, aliases=())
+    synthetic.simulated = True
+    write_card(workspace / "runs" / synthetic.ref, synthetic)
+    with start() as client:
+        current = client.get(f"{API_PREFIX}/health").json()["current_model"]
+        assert current["ref"] == real.ref
+
+
 def test_startup_loads_newest_model_with_thresholds_once(workspace, make_model):
     """没有上次的选择时，取模型列表里第一个阈值齐全的（新的在前）；只加载一次。"""
     make_model(OLD, aliases=())

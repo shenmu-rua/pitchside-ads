@@ -48,3 +48,4 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | [0033](0033-web-api-contract-and-history.md) | Web 接口约定与历史记录的保存 |
 | [0034](0034-single-host-containers.md) | 单机容器化交付：一份多阶段 Dockerfile，工作区挂卷，Web 端单进程 |
 | [0035](0035-rust-desktop.md) | 独立 Rust 桌面端通过本地 FastAPI 使用 Python 核心库 |
+| [0036](0036-experiment-evidence.md) | 数据发布、训练副本隔离、模拟用途与 MLflow 追溯 |

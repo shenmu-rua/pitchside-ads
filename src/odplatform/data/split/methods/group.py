@@ -21,7 +21,13 @@ from odplatform.data.split.ratios import check_ratios, part_of, unit
 from odplatform.data.split.registry import SPLITTERS
 
 
-@SPLITTERS.register("group", description="同一组的样本分进同一份：防止相邻帧泄漏")
+def freeze_key(params):
+    return _group_key(params["group_by"], params["pattern"])
+
+
+@SPLITTERS.register(
+    "group", freeze_key=freeze_key, description="同一组的样本分进同一份：防止相邻帧泄漏"
+)
 def split_group(
     samples: list[Sample],
     *,

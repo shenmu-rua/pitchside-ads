@@ -37,7 +37,10 @@ def check_threshold_source(metrics: Mapping[str, Any]) -> None:
         raise ThresholdSourceError(
             f"这次评估用的是 {part}，推理阈值只能在验证集（{THRESHOLD_PART}）上选", hint=hint
         )
-    trained_on = find_model(str(metrics["model"])).card.dataset
+    card = find_model(str(metrics["model"])).card
+    if metrics.get("simulated", metrics.get("predictor") == "demo") and not card.simulated:
+        raise ThresholdSourceError("模拟评估不能为正式模型设置阈值", hint=hint)
+    trained_on = card.dataset
     if metrics.get("dataset") != trained_on:
         raise ThresholdSourceError(
             f"这次评估用的数据集版本是 {metrics.get('dataset')}，模型是在 {trained_on} 上训练的",

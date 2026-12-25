@@ -69,7 +69,7 @@ def test_training_records_config_overrides_and_inputs(dataset_version):
 
 
 def test_training_uses_a_copy_and_leaves_the_version_untouched(dataset_version, monkeypatch):
-    """训练用导出目录的硬链接副本：训练框架往数据目录里写缓存，数据集版本照样核对通过。"""
+    """训练用导出目录的独立副本：训练框架往数据目录里写缓存，数据集版本照样核对通过。"""
     from odplatform.train.registry import TRAINERS
 
     demo = TRAINERS.get("demo")
@@ -79,6 +79,7 @@ def test_training_uses_a_copy_and_leaves_the_version_untouched(dataset_version, 
         (job.data_yaml.parent / "train" / "labels" / "img_00.cache").write_text(
             "缓存", encoding="utf-8"
         )
+        (job.data_yaml.parent / "train" / "labels" / "img_00.txt").write_text("", encoding="utf8")
         return real_train(self, job, out, on_epoch)
 
     monkeypatch.setattr(demo, "train", writes_a_cache)

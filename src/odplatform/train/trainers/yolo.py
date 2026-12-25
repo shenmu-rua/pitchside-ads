@@ -15,6 +15,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from odplatform.common.errors import ConfigError
 from odplatform.common.paths import get_workspace, pretrained_dir
 from odplatform.train.registry import TRAINERS, TrainJob, TrainResult
 
@@ -52,7 +53,12 @@ class UltralyticsTrainer:
     """
 
     def __init__(self, *, model: str = "yolo11n.pt") -> None:
+        if Path(model).name != model or "/" in model or "\\" in model or not model.endswith(".pt"):
+            raise ConfigError("预训练权重须为 models/pretrained 下的 .pt 文件名")
         self.model = model
+
+    def input_files(self) -> dict[str, Path]:
+        return {"pretrained": pretrained_dir() / self.model}
 
     def defaults(self) -> dict[str, Any]:
         """Ultralytics 的全部默认参数（去掉由平台设置的那几项）。"""
@@ -104,6 +110,9 @@ class UltralyticsTrainer:
         from ultralytics import YOLO
 
         model = YOLO(str(pretrained_dir() / self.model))
+        actual = getattr(model, "task", "detect")
+        if actual != job.task:
+            raise ConfigError(f"权重任务 {actual} 与数据集任务 {job.task} 不一致，请检查训练配方")
         reported: set[int] = set()
 
         def on_fit_epoch_end(trainer: Any) -> None:
@@ -145,6 +154,7 @@ class UltralyticsTrainer:
                 if theirs in final
             },
             arch=Path(self.model).stem,
+            task=actual,
             imgsz=int(job.framework.get("imgsz", 640)),
         )
 

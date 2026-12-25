@@ -16,6 +16,7 @@ from odplatform.data.core.version import (
     verify_version,
 )
 from odplatform.data.pipeline import HASH_CACHE, QualityError, check_dataset, prepare
+from odplatform.data.reports import generate_reports
 from odplatform.data.validate.clean import handles
 from odplatform.data.validate.report import ACTION_TEXT, SEVERITY_TEXT, Report
 
@@ -178,15 +179,35 @@ def list_cmd(name: str) -> None:
 @click.option("--deep", is_flag=True, help="逐个文件重算导出目录和原始数据的指纹（慢一些）。")
 def verify_cmd(name: str, version: str | None, deep: bool) -> None:
     """核对一个版本有没有被改动过；不写版本时核对最新的一个。"""
+    target = _target_version(name, version)
+    _verify(name, target, deep)
+
+
+def _target_version(name, version):
     if version is None:
         versions = list_versions(name)
         if not versions:
             raise VersionNotFoundError(
                 f"数据集 {name} 还没有任何版本", hint=f"先执行 odp data prepare {name}"
             )
-        target = versions[0]
-    else:
-        target = find_version(name, version)
+        return versions[0]
+    return find_version(name, version)
+
+
+@data_group.command("report")
+@click.argument("name", metavar="数据集")
+@click.argument("version", required=False, metavar="[版本]")
+def report_cmd(name: str, version: str | None) -> None:
+    """从已发布版本生成分布分析和质检处置报告，省略版本时使用最新版本。"""
+    target = _target_version(name, version)
+    with start_run(
+        "report", dataset=name, command=f"odp data report {name} {target.version}"
+    ) as run:
+        generate_reports(target, run)
+        click.echo(f"数据分布与质检报告：{_rel(run.dir)}")
+
+
+def _verify(name, target, deep):
     raw = source_dir(load_dataset_config(name)) if deep else None
     with HashCache(cache_file(HASH_CACHE)) as cache:
         problems = verify_version(target, deep=deep, raw=raw, cache=cache)

@@ -101,7 +101,7 @@ def check_gate(
     if version is not None:
         problems += [
             f"数据集版本 {version.dataset}@{version.version} 核对没有通过：{p}"
-            for p in verify_version(version)
+            for p in verify_version(version, deep=True)
         ]
         classes = list(version.info.get("settings", {}).get("classes", []))
         if classes != list(entry.card.classes):

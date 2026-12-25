@@ -257,10 +257,20 @@ def test_import_all_isolates_a_broken_module(tmp_path, monkeypatch):
     pkg.mkdir()
     (pkg / "__init__.py").write_text("", encoding="utf-8")
     (pkg / "good.py").write_text("LOADED = True\n", encoding="utf-8")
-    (pkg / "needs_lib.py").write_text("import not_installed_library\n", encoding="utf-8")
+    (pkg / "needs_lib.py").write_text(
+        "from demo_checks import table\n"
+        "@table.register('partial',description='partial')\n"
+        "def partial(): pass\n"
+        "import not_installed_library\n",
+        encoding="utf-8",
+    )
     monkeypatch.syspath_prepend(str(tmp_path))
     checks = Registry("检查项", mode="collect")
+    import importlib
+
+    monkeypatch.setattr(importlib.import_module("demo_checks"), "table", checks, raising=False)
     assert import_all("demo_checks", into=checks) == ["demo_checks.good"]
+    assert "partial" not in checks
     assert "not_installed_library" in checks.broken["demo_checks.needs_lib"]
 
 

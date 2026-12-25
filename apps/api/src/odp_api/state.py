@@ -49,7 +49,7 @@ class AppState:
         return state
 
     def load_startup_model(self) -> None:
-        """FR-W3：上次选择的模型；没有或加载不了时，取模型列表里第一个阈值齐全的（新的在前）。
+        """FR-W3：上次选择的模型；没有或加载不了时，取模型列表里第一个阈值齐全的非模拟模型（新的在前）。
 
         加载不了的模型写一条警告，接着试下一个；一个都不行时照常启动，检测接口返回“还没有可用的模型”。
         """
@@ -57,7 +57,11 @@ class AppState:
         candidates: list[tuple[str, str | None]] = []
         if saved:
             candidates.append((saved, self.db.get_setting(KEY_BACKEND) or None))
-        candidates += [(e.card.ref, None) for e in list_models() if not missing_thresholds(e)]
+        candidates += [
+            (e.card.ref, None)
+            for e in list_models()
+            if not e.card.simulated and not missing_thresholds(e)
+        ]
         tried: set[str] = set()
         for ref, backend in candidates:
             if ref in tried:

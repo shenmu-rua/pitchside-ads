@@ -54,6 +54,28 @@ def registry_group() -> None:
     """查看注册表、生成配置模板、核对配置与代码。"""
 
 
+@registry_group.command("doctor")
+def doctor_cmd() -> None:
+    """核对插件发现和配置签名。可选依赖未装只提示，导入异常或签名错误会失败。"""
+    issues = []
+    for name in TABLES:
+        reg = load_table(name)
+        issues.extend(
+            f"{name} / {module} 导入失败：{error}" for module, error in reg.broken.items()
+        )
+        for entry in reg.entries():
+            try:
+                reg.template(entry.name)
+                missing = reg.missing(entry.name)
+                if missing:
+                    click.echo(f"{name}/{entry.name} 缺少可选依赖：{', '.join(missing)}")
+            except (NameError, TypeError, ValueError, ConfigError) as exc:
+                issues.append(f"{name}/{entry.name}：{exc}")
+    if issues:
+        raise ConfigError("\n".join(issues))
+    click.echo(f"已核对 {len(TABLES)} 张注册表")
+
+
 @registry_group.command("list")
 @click.argument("table", required=False, metavar="[表]")
 def list_cmd(table: str | None) -> None:

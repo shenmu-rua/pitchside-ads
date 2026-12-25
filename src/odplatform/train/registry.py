@@ -41,6 +41,11 @@ class TrainJob:
     framework: dict[str, Any] = field(default_factory=dict)
     tracking_uri: str | None = None
 
+    @property
+    def task(self) -> str:
+        """旧版数据未记录任务时按原检测格式处理。"""
+        return self.version.info["settings"].get("task", "detect")
+
 
 @dataclass(frozen=True)
 class TrainResult:
@@ -50,7 +55,7 @@ class TrainResult:
         weights: 最好的那一轮的权重文件。
         metrics: 指标摘要，例如 {"mAP50": 0.91, "mAP50-95": 0.60}。
         arch: 模型架构，例如 "yolo11n"。
-        task: 任务类型，目前只有 "detect"。
+        task: 训练实际使用的任务类型。
         imgsz: 训练时的输入尺寸。
     """
 

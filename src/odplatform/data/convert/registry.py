@@ -10,5 +10,7 @@ READERS = Registry("读取器")  # 名字 → 读取函数 (src: Path, *, missin
 # 名字 → 写出函数 (samples, out: Path, *, classes, images: Path, task: str) -> list[str]
 WRITERS = Registry("写出器")
 
-import_all("odplatform.data.convert.readers")  # 放在最后：表已经建好，各模块才能登记进来
-import_all("odplatform.data.convert.writers")
+import_all(
+    "odplatform.data.convert.readers", into=READERS
+)  # 放在最后：表已经建好，各模块才能登记进来
+import_all("odplatform.data.convert.writers", into=WRITERS)
