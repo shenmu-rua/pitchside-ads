@@ -232,29 +232,9 @@ odplatform.infer
 - 命令：`odp infer run <配置> [--threads/--serial]`。
 - ADR：[0029](adr/0029-frame-sources-and-outputs.md)、[0030](adr/0030-inference-pipeline.md)。
 
-### 应用：桌面端（D9）
+### 应用：Rust 桌面端
 
-```
-apps/desktop/                 uv 工作区的成员（发布名 odp-desktop，命令 odp-desktop）
-├── pyproject.toml            依赖 odplatform（工作区）和 PySide6
-├── src/odp_desktop/
-│   ├── app.py                启动：日志 → 主题 → 找工作区 → 主窗口
-│   ├── main_window.py        主窗口：设置栏、画面、状态、告警记录、日志、状态栏
-│   ├── session.py            一次检测：拼推理配置、后台线程、桌面端输出 desktop、重连提示
-│   ├── alarms.py             告警：连续 N 帧、冷却时间（纯逻辑）
-│   ├── catalog.py            模型列表（只读模型说明）与后端
-│   ├── sources.py            输入源 → 推理配置的 source 段；找相机
-│   ├── settings.py           设置：var/desktop/settings.json
-│   ├── workspace.py          找工作区，找不到时让使用者选
-│   ├── workers.py            后台任务
-│   ├── theme.py、style.qss   深色主题
-│   └── widgets/              标题栏、面板、画面、日志面板、设置栏
-└── tests/                    offscreen 下运行；没装桌面端时跳过
-```
-
-- 核心库的改动：登记 `var/` 区域（受保护）；`run_pipeline` 新增可选的外部停止信号 `stop`。
-- 架构测试：核心库不导入任何应用和界面库；桌面端只导入需求文档第 6 节列出的核心库模块。
-- ADR：[0031](adr/0031-apps-are-core-users.md)、[0032](adr/0032-monorepo-uv-workspace.md)。
+独立 Cargo 包位于 apps/desktop。main.rs 负责入口和端口校验，desktop.rs 负责窗口与后台工作线程，api.rs 负责本地 HTTP 和反序列化。桌面端只通过 /api/v1 与 FastAPI 交互。Python 端保留模型、阈值和任务的所有权。详见 [ADR 0035](adr/0035-rust-desktop.md)。
 
 ### 应用：Web 端（D9）
 

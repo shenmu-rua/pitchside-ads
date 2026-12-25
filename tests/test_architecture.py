@@ -185,23 +185,6 @@ def test_inference_uses_only_core_models_and_the_base_layer():
 
 # ---------------------------------------------------------------- 应用（D9）
 APPS = SRC.parents[0] / "apps"
-DESKTOP_ALLOWED = (  # 桌面端能用的核心库模块（见 docs/requirements/D9-desktop.md 第 6 节）
-    "odplatform.common.paths",
-    "odplatform.common.errors",
-    "odplatform.common.logs",
-    "odplatform.common.fileio",
-    "odplatform.common.run",
-    "odplatform.data.core.config",
-    "odplatform.models.catalog",
-    "odplatform.models.predictor",
-    "odplatform.models.prediction",
-    "odplatform.infer.frames",
-    "odplatform.infer.config",
-    "odplatform.infer.service",
-    "odplatform.infer.pipeline",
-    "odplatform.infer.output",
-    "odplatform.infer.draw",
-)
 
 
 def app_imports(package_dir):
@@ -235,15 +218,20 @@ def test_core_does_not_depend_on_any_app():
         assert not bad, f"核心库的 {module} 不应导入 {sorted(bad)}"
 
 
-def test_desktop_uses_only_the_listed_core_modules():
-    """桌面端只用需求第 6 节列出的核心库模块：不碰命令行，不直接用预测器的实现（D9）。"""
-    imports = app_imports(APPS / "desktop" / "src" / "odp_desktop")
-    assert imports, "没有找到桌面端的代码：这条测试在空转"
-    for module, names in imports.items():
-        core = {n for n in names if n.split(".")[0] == "odplatform"}
-        bad = {n for n in core if n not in DESKTOP_ALLOWED}
-        assert not bad, f"桌面端的 {module} 不应导入 {sorted(bad)}"
-        assert not {n for n in names if n.split(".")[0] == "odp_api"}, f"{module} 不应导入别的应用"
+def test_rust_desktop_is_an_independent_api_client():
+    """Rust 走公开 API，Python 工作区不安装桌面 GUI。"""
+    import json
+    import tomllib
+
+    root = APPS.parent
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf8"))
+    assert "apps/desktop" not in project["tool"]["uv"]["workspace"]["members"]
+    desktop = APPS / "desktop"
+    manifest = tomllib.loads((desktop / "Cargo.toml").read_text(encoding="utf8"))
+    assert "pyo3" not in manifest["dependencies"]
+    schema = json.loads((APPS / "web/openapi.json").read_text(encoding="utf8"))
+    assert "get" in schema["paths"]["/api/v1/health"]
+    assert "/api/v1/health" in (desktop / "src/api.rs").read_text(encoding="utf8")
 
 
 API_ALLOWED = (  # Web 后端能用的核心库模块（docs/requirements/D9-web.md 第 6 节；表外补充的几项见 ADR 0033）

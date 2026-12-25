@@ -158,7 +158,7 @@ def test_dependencies_come_only_from_lock_files():
 
 # ---------------------------------------------------------------- Web 镜像（FR-DP3、DP4）
 def test_web_image_installs_only_the_web_backend():
-    """Web 镜像只装 odp-api 及其依赖：不装 PySide6（--all-packages 会装上桌面端）。"""
+    """Web 镜像只装 odp-api 及其依赖：不装 PySide6。"""
     syncs = [i for i in stage("api-build") if "uv sync" in i]
     assert syncs, "api-build 阶段没有 uv sync：测试在空转"
     for run in syncs:
@@ -191,13 +191,13 @@ def test_runtime_images_carry_the_code_version():
 
 
 def test_test_target_runs_the_same_checks_as_ci():
-    """test 目标与持续集成的 apps 任务是同一组检查：装全部应用，格式、代码检查、测试，Qt 离屏。"""
+    """test 目标与持续集成的 apps 任务是同一组检查：装全部应用，格式、代码检查、测试。"""
     lines = stage("test")
     text = " ".join(lines)
     assert "uv sync --locked --all-packages" in text
     for check in ("ruff format --check", "ruff check", "pytest"):
         assert check in text, f"test 目标少了 {check}"
-    assert env_of(lines).get("QT_QPA_PLATFORM") == "offscreen"
+    assert "cargo build" not in text
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     steps = " ".join(step.get("run", "") for step in ci["jobs"]["apps"]["steps"])
     for check in ("uv sync --locked --all-packages", "ruff format --check", "ruff check", "pytest"):

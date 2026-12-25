@@ -72,7 +72,6 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /src
 COPY pyproject.toml uv.lock README.md ./
 COPY apps/api/pyproject.toml apps/api/README.md apps/api/
-COPY apps/desktop/pyproject.toml apps/desktop/README.md apps/desktop/
 
 # ---------------------------------------------------------------- Web 后端：只装 odp-api（不装 PySide6、不装训练框架）
 FROM py-build AS api-build
@@ -105,13 +104,12 @@ FROM py-build AS test
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        libegl1 libgl1 libxkbcommon0 libfontconfig1 libglib2.0-0 libdbus-1-3; \
+        libgl1 libfontconfig1 libglib2.0-0; \
     rm -rf /var/lib/apt/lists/*
 COPY . /src
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --all-packages
 USER odp
-ENV QT_QPA_PLATFORM=offscreen
 RUN ruff format --check --no-cache \
     && ruff check --no-cache \
     && pytest -q -p no:cacheprovider

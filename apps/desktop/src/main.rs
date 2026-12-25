@@ -1,0 +1,44 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod api;
+mod desktop;
+
+use eframe::egui;
+
+fn main() -> eframe::Result {
+    let port = match std::env::var("ODP_API_PORT") {
+        Ok(value) => value
+            .parse::<u16>()
+            .ok()
+            .filter(|p| *p > 0)
+            .unwrap_or_else(|| {
+                eprintln!("ODP_API_PORT 必须是 1 至 65535 之间的整数");
+                std::process::exit(2);
+            }),
+        Err(_) => 8000,
+    };
+    if std::env::args().nth(1).as_deref() == Some("--probe") {
+        match api::probe(port) {
+            Ok(health) => println!("API {} / Core {}", health.version, health.core_version),
+            Err(error) => {
+                eprintln!("{error}");
+                std::process::exit(1);
+            }
+        }
+        return Ok(());
+    }
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([780., 510.])
+            .with_min_inner_size([480., 420.]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "足球广告栏检测",
+        options,
+        Box::new(move |cc| {
+            desktop::configure(&cc.egui_ctx);
+            Ok(Box::new(desktop::Desktop::new(port, &cc.egui_ctx)))
+        }),
+    )
+}

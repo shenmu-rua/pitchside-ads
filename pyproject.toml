@@ -40,10 +40,9 @@ dev = [
 ]
 
 # uv 工作区（D9，ADR 0032）：核心库留在根目录，应用放在 apps/ 下，共用一份 uv.lock。
-# uv sync 只装核心库；uv sync --all-packages 连同应用一起装；uv sync --package odp-desktop 只装桌面端需要的；
-# uv sync --package odp-api 只装 Web 后端需要的（不装 PySide6）。前端 apps/web 是 Node 项目，不是工作区成员
+# Rust 桌面端使用 Cargo，前端使用 npm。uv 仅管理 Python 核心库和 API。
 [tool.uv.workspace]
-members = ["apps/desktop", "apps/api"]
+members = ["apps/api"]
 
 # 打包工具：由 uv init 按你的 uv 版本生成，不要手改
 [build-system]
@@ -82,13 +81,13 @@ ignore = [
 ban-relative-imports = "all"  # from . 和 from .. 都不许写，一律写 from odplatform.xxx import ...
 
 [tool.ruff.lint.isort]
-known-first-party = ["odplatform", "odp_desktop", "odp_api"]
+known-first-party = ["odplatform", "odp_api"]
 
 # ---------------------------------------------------------------------
 # pytest：测试（uv run pytest）
 # ---------------------------------------------------------------------
 [tool.pytest.ini_options]
-testpaths = ["tests", "apps/desktop/tests", "apps/api/tests"]
+testpaths = ["tests", "apps/api/tests"]
 addopts = [
     "-ra",                      # 结尾汇总每个跳过、失败用例的原因
     "--strict-markers",         # 用了未声明的标记直接报错，防止拼写错误

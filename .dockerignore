@@ -33,3 +33,4 @@ var
 # ---- 对应 apps/web/.gitignore ----
 apps/web/node_modules
 apps/web/dist
+apps/desktop/target

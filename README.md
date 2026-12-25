@@ -4,7 +4,7 @@
 
 ## 本地启动
 
-在仓库根目录使用 Python 3.12、uv 和 Node 22 LTS。Windows PowerShell 示例：
+在仓库根目录使用 Python 3.12、uv 和 Node 22 LTS。桌面端单独使用 Rust stable 和 Cargo，首次构建见[桌面指南](apps/desktop/README.md)。Windows PowerShell 示例：
 
 ```powershell
 uv sync --locked --all-packages --extra train --extra infer --extra onnx
@@ -23,7 +23,7 @@ npm --prefix apps/web ci
 npm --prefix apps/web run build
 uv run --no-sync odp-api --web apps/web/dist --alarm-class board
 # 可选桌面调试端
-uv run --no-sync odp-desktop
+./scripts/desktop.ps1 run
 ```
 
 [MLflow](http://127.0.0.1:5000) · [本地 Web](http://127.0.0.1:8000) · [API 文档](http://127.0.0.1:8000/api/v1/docs)。服务默认在本机使用。未选定可用模型时页面显示空状态。
@@ -35,7 +35,7 @@ uv run --no-sync odp-desktop
 | [configs](configs/) | football-board 分割、football-logo 旋转框、football-demo 冒烟测试 |
 | [核心库](src/odplatform/) | 数据、训练、归档、评估、导出、推理及 CLI |
 | [足球扩展](src/odplatform/football/) | 业务数据契约和插件发现，暂不包含算法 |
-| [应用](apps/) | FastAPI、SQLite 迁移和备份、Vue 3 + TypeScript、PySide6 |
+| [应用](apps/) | FastAPI、SQLite 迁移和备份、Vue 3 + TypeScript、[Rust 桌面端](apps/desktop/README.md) |
 | [工程检查](.github/workflows/ci.yml) | 核心库、应用、前端接口同步与容器检查 |
 | [部署](deploy/) | Dockerfile、CPU/GPU Compose 配置、健康检查和备份演练 |
 | [开发说明](docs/football.md) | 来源、扩展约定、数据布局、验收边界 |
@@ -49,6 +49,7 @@ uv run --no-sync ruff check
 uv run --no-sync pytest -q
 npm --prefix apps/web run typecheck
 npm --prefix apps/web test
+./scripts/desktop.ps1 check
 npm --prefix apps/web run build
 ```
 

@@ -2,7 +2,7 @@
 #
 #   uv sync --package odp-api          只装 Web 后端需要的（不装 PySide6）
 #   uv sync --package odp-api --extra onnx   同上，再加 ONNX 后端（onnxruntime）
-#   uv sync --all-packages             连同桌面端一起安装
+#   uv sync --all-packages             安装 Python 核心库和 API
 #   uv run odp-api                     启动，默认只监听 127.0.0.1:8000
 #   uv run odp-api openapi             把接口文档写到标准输出（前端据此生成类型）
 #

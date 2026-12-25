@@ -20,12 +20,10 @@ jobs:
 
   apps:
     runs-on: ubuntu-latest
-    env:
-      QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 fonts-noto-cjk
+      - run: sudo apt-get update && sudo apt-get install -y libgl1 fonts-noto-cjk
       - run: uv sync --locked --all-packages
       - run: uv run --locked ruff format --check
       - run: uv run --locked ruff check
@@ -34,6 +32,19 @@ jobs:
         run: |
           UV_PROJECT_ENVIRONMENT=.venv-api uv sync --locked --package odp-api
           .venv-api/bin/python -c "import importlib.util as u, sys; sys.exit(u.find_spec('PySide6') is not None)"
+
+  desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked
 
   web:
     runs-on: ubuntu-latest
