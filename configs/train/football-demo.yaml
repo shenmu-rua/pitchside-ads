@@ -1,0 +1,4 @@
+dataset: football-smoke@latest
+trainer: {name: demo, params: {seed: 42}}
+framework: {epochs: 3, imgsz: 640, batch: 2}
+tracking: {mlflow: true, experiment: football-smoke}

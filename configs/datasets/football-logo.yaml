@@ -1,0 +1,9 @@
+name: football-logo
+task: obb
+source: {format: yolo, dir: football-logo, missing_label: unlabeled}
+classes: [logo]
+display_names: {logo: 栏内标志}
+split:
+  method: group
+  params: {group_by: regex, pattern: '^(?:images/)?([^/]+)/', ratios: [0.7, 0.15, 0.15]}
+  min_per_class: 1

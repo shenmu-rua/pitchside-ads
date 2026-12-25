@@ -1,0 +1,4 @@
+dataset: football-logo@latest
+trainer: {name: ultralytics, params: {model: yolo11s-obb.pt}}
+framework: {epochs: 80, imgsz: 960, batch: 4, seed: 42, deterministic: true, workers: 0}
+tracking: {mlflow: true, experiment: football-logo}

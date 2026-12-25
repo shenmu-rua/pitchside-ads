@@ -1,0 +1,98 @@
+# =====================================================================
+# ODPlatform 项目配置（PEP 621 标准格式）
+# 依赖列表不要手改：用 uv add / uv remove，它会同时更新 uv.lock。
+# =====================================================================
+
+[project]
+name = "odplatform"               # 项目名：安装、发布和代码里 import 都用它
+version = "0.9.0"                 # 版本号只写在这里，代码通过 importlib.metadata 读取
+description = "ODPlatform：通用视觉平台（目标检测优先）"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"  # 锁定 3.12：深度学习依赖对 Python 版本敏感，全员用同一个小版本
+dependencies = [
+    "click>=8.5.1",
+    "pillow>=13.0.0",
+    "pyyaml>=6.0.4",
+]
+
+# 命令入口：安装后，虚拟环境里会多出一个 odp 命令，它调用 odplatform.cli 模块里的 cli
+# 可选依赖组：训练框架会连带装上几个 GB 的 PyTorch，只在需要真实训练时安装：uv sync --extra train
+[project.optional-dependencies]
+train = ["ultralytics>=8.4", "mlflow>=3.1"]
+# 导出 ONNX 的电脑要装 export；只运行 ONNX 模型的电脑（比如现场的工控机）只需要 onnx 组：没有 PyTorch，小得多
+export = ["ultralytics>=8.4", "onnx>=1.17", "onnxslim>=0.1.50", "onnxruntime>=1.20"]
+onnx = ["onnxruntime>=1.20"]
+# 推理读视频、摄像头、网络流，保存视频、窗口显示，都要 OpenCV（D8）
+infer = ["opencv-python>=4.10"]
+# TensorRT 只能装在有 NVIDIA 显卡的 Linux、Windows 上（选做）。只装这一组还不够：Windows 上要换成 CUDA 版 PyTorch，
+# TensorRT 11 起还要 ModelOpt。它们取决于显卡驱动，不写进锁文件，装法见 ADR 0027
+tensorrt = ["ultralytics>=8.4", "tensorrt>=10.0; sys_platform != 'darwin'"]
+
+[project.scripts]
+odp = "odplatform.cli:cli"
+
+# 开发依赖：只在开发、测试时需要，部署时 uv sync --no-dev 不安装它们
+[dependency-groups]
+dev = [
+    "pycocotools>=2.0.10",  # 只用于测试：拿官方实现对照平台算的指标（D6）
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+# uv 工作区（D9，ADR 0032）：核心库留在根目录，应用放在 apps/ 下，共用一份 uv.lock。
+# uv sync 只装核心库；uv sync --all-packages 连同应用一起装；uv sync --package odp-desktop 只装桌面端需要的；
+# uv sync --package odp-api 只装 Web 后端需要的（不装 PySide6）。前端 apps/web 是 Node 项目，不是工作区成员
+[tool.uv.workspace]
+members = ["apps/desktop", "apps/api"]
+
+# 打包工具：由 uv init 按你的 uv 版本生成，不要手改
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+# ---------------------------------------------------------------------
+# ruff：代码检查（uv run ruff check）+ 格式化（uv run ruff format）
+# ---------------------------------------------------------------------
+[tool.ruff]
+extend-exclude = [".study"]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle：基础代码风格
+    "F",       # pyflakes：未使用的导入、未定义的名字等真错误
+    "I",       # isort：导入语句排序
+    "B",       # bugbear：常见陷阱，例如可变对象当默认参数
+    "UP",      # pyupgrade：改用 Python 3.12 的写法
+    "SIM",     # 可以写得更简单的地方
+    "PTH",     # 路径一律用 pathlib，不用 os.path 拼字符串
+    "T20",     # 禁止 print：输出走日志或命令行框架
+    "TID252",  # 只许绝对导入：架构测试按模块的完整名字检查依赖方向（ADR 0006）
+    "RUF",     # ruff 自有规则
+]
+ignore = [
+    "E501",    # 行宽交给格式化器处理；中文注释、长字符串不强行折行
+    "RUF001",  # 以下三条会把中文全角标点（逗号、冒号、括号等）
+    "RUF002",  #   当作“容易和英文符号混淆的字符”报错，
+    "RUF003",  #   中文项目里必须关闭
+]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"  # from . 和 from .. 都不许写，一律写 from odplatform.xxx import ...
+
+[tool.ruff.lint.isort]
+known-first-party = ["odplatform", "odp_desktop", "odp_api"]
+
+# ---------------------------------------------------------------------
+# pytest：测试（uv run pytest）
+# ---------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests", "apps/desktop/tests", "apps/api/tests"]
+addopts = [
+    "-ra",                      # 结尾汇总每个跳过、失败用例的原因
+    "--strict-markers",         # 用了未声明的标记直接报错，防止拼写错误
+    "--strict-config",          # 配置项写错直接报错
+    "--import-mode=importlib",  # pytest 官方推荐新项目使用的导入方式
+]
+xfail_strict = true             # 标记为“预期失败”的用例意外通过，也算失败

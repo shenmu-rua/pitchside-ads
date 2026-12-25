@@ -1,0 +1,9 @@
+name: football-smoke
+task: segment
+source: {format: yolo, dir: football-smoke, missing_label: unlabeled}
+classes: [board]
+display_names: {board: 合成广告栏}
+split:
+  method: group
+  params: {group_by: regex, pattern: '^(?:images/)?([^/]+)/', ratios: [0.7, 0.15, 0.15]}
+  min_per_class: 1

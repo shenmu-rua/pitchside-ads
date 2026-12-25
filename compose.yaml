@@ -1,0 +1,59 @@
+# ODPlatform 单机部署（D10，ADR 0034）。完整步骤见 README 的“用 Docker 部署”一节：
+#
+#   cp deploy/env.example .env          改好 ODP_WORKSPACE 等几项（.env 不进 git）
+#   docker compose run --rm cli init    第一次：在工作区目录里建好工作区
+#   docker compose up -d --build        构建并启动 Web 端：http://127.0.0.1:8000
+#   docker compose run --rm cli <子命令>   在同一个工作区里执行 odp 命令（数据、训练、评估、推理）
+#
+# 镜像里没有工作区：工作区目录必须在 .env 里明确给出（ODP_WORKSPACE），不给就报错，避免“以为在用 A，实际在用 B”。
+name: odplatform
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: web
+      args:
+        ODP_VERSION: ${ODP_VERSION:-dev}
+        ODP_CODE_COMMIT: ${ODP_CODE_COMMIT:-}
+        ODP_API_EXTRAS: ${ODP_API_EXTRAS-onnx}
+    image: odplatform-web:${ODP_VERSION:-dev}
+    # 容器里的账号与宿主机目录的属主一致，才写得进工作区（Linux 上用 id -u、id -g 查）
+    user: "${ODP_UID:-1000}:${ODP_GID:-1000}"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ${ODP_WORKSPACE:?请在 .env 里设置 ODP_WORKSPACE（工作区目录，见 deploy/env.example）}:/workspace
+      - ${ODP_BACKUP_DIR:-../odp-backups}:/backups
+    # 默认只绑宿主机的 127.0.0.1：Web 端没有登录（NG-03）。要让内网访问，在 .env 里明确改成 ODP_BIND=0.0.0.0
+    ports:
+      - "${ODP_BIND:-127.0.0.1}:${ODP_PORT:-8000}:8000"
+    restart: unless-stopped
+    init: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # 命令行：只在 docker compose run --rm cli <子命令> 时用，up 不会启动它（profile）。
+  cli:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+      target: cli
+      args:
+        ODP_VERSION: ${ODP_VERSION:-dev}
+        ODP_CODE_COMMIT: ${ODP_CODE_COMMIT:-}
+        ODP_CLI_EXTRAS: ${ODP_CLI_EXTRAS-onnx infer}
+    image: odplatform-cli:${ODP_VERSION:-dev}
+    profiles: ["cli"]
+    user: "${ODP_UID:-1000}:${ODP_GID:-1000}"
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ${ODP_WORKSPACE:?请在 .env 里设置 ODP_WORKSPACE（工作区目录，见 deploy/env.example）}:/workspace
+    # 训练的数据加载用共享内存：Docker 默认只给 64 MB，多进程加载时会因为共享内存不够而崩溃
+    shm_size: "2gb"
+    init: true

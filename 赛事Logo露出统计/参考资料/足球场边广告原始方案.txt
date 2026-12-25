@@ -1,0 +1,81 @@
+**这题我建议用 `YOLO11s-OBB + DINOv2 ViT-S/14 + 视频时间轴统计`。** YOLO 只学一个类别 `logo`，负责找出候选标志的位置。DINOv2 把候选框里的图案和本场赞助商的参考图做匹配，负责判断品牌。最后按合同规则累计有效露出秒数，并生成可点击回放的证据。**新增赞助商时，先录入参考图，就可以用同一套权重识别。** 前提是 YOLO 能把新标志检出来，且图案有足够细节供匹配。这种先定位、再查参考图库的做法有开放集 Logo 识别研究可参考。 ([docs.ultralytics.com](https://docs.ultralytics.com/models/yolo11?utm_source=openai))
+
+## 一、系统实际怎么用
+
+第一版做**足球赛后核验，先统计场边广告牌**。赛事运营人员上传一场录像，登记要核验的品牌、参考图、约定时长和计入范围。系统输出一张表，列出每个品牌的有效露出时长、待复核时长、距约定目标还差多少，以及相应的证据片段。用户点击某个区间，播放器跳到原视频并显示检测框。业务上省的是**逐场看视频、记时间、回头找证据**的工时。Nielsen 的赞助分析也使用品牌在屏时长等指标。 ([nielsen.com](https://www.nielsen.com/report/sponsorship-media-value-benchmarking-report/?utm_source=openai))
+
+```text
+赛事视频 → 按时间戳抽帧 → YOLO 定位 Logo → 从原图裁剪候选框
+                                               ↓
+  品牌参考图 → 提取参考特征 ──────────→ DINOv2 特征匹配
+                                               ↓
+                          按品牌合并时间区间 → 人工复核 → 导出报告
+```
+
+场边广告会随镜头推拉、倾斜和遮挡，适合用旋转框检测。**OBB 的直接收益是裁剪更贴近倾斜的标志，减少把邻近广告裁进去的情况。** ExposureEngine 论文里，旋转框和水平框的检测成绩接近，因此论文可以实测它对**品牌匹配和计时**有没有帮助。`YOLO11s-OBB` 适合先跑基线，显存紧就用 `yolo11n-obb.pt`，有余力再比较 `yolo11m-obb.pt`。 ([arxiv.org](https://arxiv.org/html/2510.04739v1))
+
+## 二、训练集从哪来
+
+| 数据 | 有什么 | 在项目里怎么用 |
+|---|---|---|
+| **ExposureEngine** | 2024 年瑞典足球联赛 **32 场比赛、97 段集锦**中选出的 **1,103 帧**，带 YOLO 旋转框。论文报告 **670 个 Logo 类别**，文字版和图形版也可能各算一类。 | **主训练集。** 将标志类别统一为 `0 = logo`，训练通用定位。原始类别编号另存一份，用于查重和设计未见品牌实验。 ([huggingface.co](https://huggingface.co/datasets/SimulaMet-HOST/ExposureEngine?utm_source=openai)) |
+| **LogoDet-3K** | **158,652 张图、194,261 个框、3,000 类**，覆盖多行业。 | **可选补充。** 如果足球数据训练出来的模型只擅长特定广告牌，先抽一部分不同品牌、形态的图做通用 Logo 预训练，再用赛事图微调。它的水平框可以转成四角点作为零旋转框。 ([github.com](https://github.com/Wangjing1551/LogoDet-3K-Dataset/blob/master/README.md?plain=1&utm_source=openai)) |
+| **QMUL-OpenLogo** | 官方项目页列出 **27,083 张图、352 类**，有按品牌留出的开放集划分。 | **测试新增品牌。** 用参考图库和独立查询图测试匹配。它是多个数据集的汇总，和其他来源混用时要查重。 ([hangsu0730.github.io](https://hangsu0730.github.io/qmul-openlogo/index.html?utm_source=openai)) |
+| **连续赛事录像** | 用可用于项目的比赛录像，人工标目标品牌的**出现和消失时刻**，同时标记看不清、遮挡和不计入的回放。 | **验收计时。** 可以先标来自不同场次的连续片段，覆盖远景、近景、切镜和无目标画面。ExposureEngine 发布的是精选帧，适合测检测，无法直接当作连续露出时长的真值。 ([arxiv.org](https://arxiv.org/html/2510.04739v1)) |
+
+ExposureEngine 的网页 Dataset Viewer 当前显示格式推断错误，发布仓库仍能看到 `train/val/test` 的图像和标签文件，可以用 Hugging Face CLI 直接下载。公开文件首页没有看到可直接使用的 `data.yaml`，单类训练可以自己建配置。 ([huggingface.co](https://huggingface.co/datasets/SimulaMet-HOST/ExposureEngine?utm_source=openai))
+
+```powershell
+pip install huggingface_hub ultralytics
+hf download SimulaMet-HOST/ExposureEngine --repo-type dataset --local-dir datasets/exposureengine_raw --exclude "*.cache"
+```
+
+## 三、YOLO 怎么训练
+
+1. **先重分数据，再改标签。** 我检查了公开文件，`12048` 这个比赛编号前缀在 `train`、`val`、`test` 都能看到。自己的实验按**整场比赛**分组，同一场只进一个集合，避免相似广告和相邻画面同时出现在训练与测试。做未见品牌实验时，还要按**品牌身份**留出，连它的文字版、图形版都一起排除。仅删除新品牌的标注、保留含它的训练图，会把这些标志当成未标注背景。 ([huggingface.co](https://huggingface.co/datasets/SimulaMet-HOST/ExposureEngine/tree/main/train/labels))
+2. **把检测任务改成单类。** 每行保留 `class x1 y1 x2 y2 x3 y3 x4 y4`，只把首列类别号改成 `0`，四个归一化角点保留。补一批经确认**没有可辨认 Logo**的真实画面作为负样本，再可视化抽查标签。球衣、计分牌等如果确实有合法标志，统一标为候选 Logo 或按广告牌范围完整标注，避免同一类目标在不同图中被矛盾地处理。 ([docs.ultralytics.com](https://docs.ultralytics.com/datasets/obb?utm_source=openai))
+3. **加载预训练权重微调。** 先用 `640` 跑通，再用 `960` 做对照。广告牌远景漏检严重时，可以提高输入尺寸，或对原画面做重叠切片并合并重复框。训练里保留亮度、缩放和适度旋转，关闭左右翻转，避免把品牌文字变成镜像。`80` 轮和 `patience=20` 是起跑配置，实际以验证集表现为准。 ([docs.ultralytics.com](https://docs.ultralytics.com/usage/cfg?utm_source=openai))
+
+把重分后的图片和标签整理成 `images/train`、`labels/train` 等对应目录，`logo.yaml` 可以写成下面这样。把 `path` 换成你实际的数据集绝对路径。 ([docs.ultralytics.com](https://docs.ultralytics.com/datasets/obb?utm_source=openai))
+
+```yaml
+path: D:/datasets/sponsor_logo
+train: images/train
+val: images/val
+test: images/test
+names:
+  0: logo
+```
+
+```powershell
+yolo obb train model=yolo11s-obb.pt data=logo.yaml imgsz=960 epochs=80 patience=20 batch=-1 device=0 fliplr=0.0 seed=42
+```
+
+`device=0` 指第一块 GPU，`batch=-1` 让 Ultralytics 按可用显存估算批大小。训练以后，用 `best.pt` 在独立比赛上看 **mAP50–95、远景小标志召回率、每分钟误检数**。漏掉的框后续无法做品牌匹配，所以远景召回率值得单独看。 ([docs.ultralytics.com](https://docs.ultralytics.com/usage/cfg?utm_source=openai))
+
+## 四、训练集中没出现过的新 Logo 怎么统计
+
+**把品牌放在参考图库里，检测器的类别固定为 `logo`。** 实现时分四步。 ([assets.amazon.science](https://assets.amazon.science/60/f0/50c9d1d04a8cacecdc7c1c74f625/scalable-logo-recognition-using-proxies.pdf?utm_source=openai))
+
+1. **录入参考图。** 为品牌上传清晰的官方图案。可以从一张开始，实际最好再补几张广告牌上的参考截图，覆盖白底、反白字、图形版和文字版。参考截图从其他场次或独立片段取，测试用画面留作查询。
+2. **用同一模型提特征。** 固定预训练的 `dinov2_vits14`。把参考图和检测框从原分辨率画面裁出的图，用同样的旋正、保比例填充和归一化流程处理，各自生成 **384 维向量**。赛事只有少量赞助商时，用 NumPy 做余弦相似度就够。 ([github.com](https://github.com/facebookresearch/dinov2/blob/main/README.md?utm_source=openai))
+3. **允许拒识。** 每个品牌先取它各张参考图中的最高匹配分，再比较得分最高的**两个不同品牌**。第一名的分数够高，并且领先第二名足够多，才自动确认。否则进入待复核。阈值用验证集里的同款、相似款和非赞助品牌校准，别照抄固定数值。对纯文字标志，可以用 PaddleOCR 读出的品牌词辅助确认。 ([openaccess.thecvf.com](https://openaccess.thecvf.com/content/WACV2023/papers/Hubenthal_Image-Text_Pre-Training_for_Logo_Recognition_WACV_2023_paper.pdf?utm_source=openai))
+4. **按漏检原因改进。** **有框但认不出**，优先补一张真实转播参考图。**没有框**，先试原分辨率裁剪广告区或切片推理。对于长期漏检的标志形态，再补一批标注帧，混入旧数据微调单类检测器，并复测旧品牌。已有品牌换新图案，可以直接在同一品牌下增加参考图。完全没有参考图时，系统只能保留疑似标志供运营人员确认。 ([arxiv.org](https://arxiv.org/abs/2202.06934?utm_source=openai))
+
+如果想在论文里加一个**免训练的对照模型**，可以试 **YOLOE 的视觉提示**。给它一张带 Logo 框的参考图，让它直接在转播画面找相似目标。用同一批未见品牌视频比较两条路线的漏检、错认和计时误差。YOLOE 官方支持跨图视觉提示，具体到远景赛事 Logo 的表现需要自己测。 ([docs.ultralytics.com](https://docs.ultralytics.com/models/yoloe?utm_source=openai))
+
+## 五、露出时长怎么算，怎么证明有商业价值
+
+用 **PyAV** 读取视频播放时间戳，初版可以每秒取 **5 帧**。在出现、消失和低置信度的区间，再用更密的帧复算边界。同一品牌同一时刻出现三块广告牌，按品牌在屏时长只算一次。比如两个广告牌分别出现于 `12–16 秒` 和 `14–18 秒`，品牌的在屏时长为 **6 秒**。如果合同按广告位分别验收，再单独出每个广告位的统计。 ([pyav.org](https://pyav.org/docs/stable/api/time.html?utm_source=openai))
+
+把最小可见尺寸、最短连续露出、是否计入回放设成任务配置。首版可以由用户指定不计入的回放区间。在同一个镜头内，前后都认出同一品牌、中间一帧漏检时，可以把这段标成待确认。报告分别显示**已确认时长**和**待复核时长**。例如合同要求 60 秒，当前确认 58.4 秒、另有 3.2 秒待查，系统就把这几段优先列给审核员。 ([nielsen.com](https://www.nielsen.com/report/sponsorship-media-value-benchmarking-report/?utm_source=openai))
+
+答辩做这三组实验，能把模型表现和实际价值连起来。 ([docs.ultralytics.com](https://docs.ultralytics.com/guides/yolo-performance-metrics?utm_source=openai))
+
+| 实验 | 具体怎么做 | 看什么结果 |
+|---|---|---|
+| **Logo 检测** | 用未参与训练的比赛，对比 `640 / 960`，有余力再对比水平框和旋转框 | 小标志召回率、检测精度、每分钟视频处理耗时 |
+| **新品牌上线** | 留出几个训练阶段没见过的品牌，分别录入 **1 张、3 张**参考图，保持模型权重固定。视频里放入相似品牌和库外品牌 | 新品牌召回率、错认率、人工复核比例 |
+| **核验效率** | 对同一批连续录像，比较人工全看和系统辅助审核。先建立人工时间轴，再计算误差和审核用时 | **每品牌时长误差、漏掉的露出片段数、每小时录像少审核多少分钟** |
+
+我会把毕设交付定成四个操作：**新增品牌、上传视频、复核疑难片段、导出露出报告**。其中最有说服力的演示是现场录入一个从项目训练数据里完整留出的品牌，用未用过的比赛片段跑出可回放的露出时间轴。已核对数据发布页、样例标签和模型接口，尚未在你的机器上训练。文中的训练参数、抽帧频率和参考图数量都是实验起点，最终以独立比赛上的错认率、计时误差和审核用时来定。 ([huggingface.co](https://huggingface.co/datasets/SimulaMet-HOST/ExposureEngine/blob/main/train/labels/12048_000001.txt))

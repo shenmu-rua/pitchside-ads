@@ -1,0 +1,20 @@
+# GPU 训练（D10，FR-DP8）：叠加在 compose.yaml 之上，命令行镜像装上训练框架并申请全部 GPU。
+# 宿主机需要 NVIDIA 驱动与 NVIDIA Container Toolkit。用法（在仓库根目录）：
+#
+#   docker compose -f compose.yaml -f deploy/compose.gpu.yaml build cli
+#   docker compose -f compose.yaml -f deploy/compose.gpu.yaml run --rm cli train run <配方>
+#
+# 镜像有好几个 GB（PyTorch 与 CUDA 运行库），标签与普通命令行镜像分开。
+services:
+  cli:
+    build:
+      args:
+        ODP_CLI_EXTRAS: "train export onnx infer"
+    image: odplatform-cli-gpu:${ODP_VERSION:-dev}
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

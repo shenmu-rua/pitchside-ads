@@ -1,0 +1,4 @@
+source: {type: video, params: {path: data/raw/football-video/match.mp4}}
+model: football-board-prod
+outputs: [{type: json}]
+pipeline: {threads: true, mode: offline, queue_size: 4}

@@ -1,0 +1,35 @@
+# 构建上下文里不要的东西（D10，ADR 0034）。规矩：不进 git 的东西也不进镜像，镜像里更不能有工作区。
+# .gitignore（含 apps/web/.gitignore）每加一行，这里加对应的一行：tests/test_deploy_files.py 会核对。
+# 写法和 .gitignore 不同：这里的路径一律相对构建上下文的根目录；要匹配任意层级，前面写 **/。
+
+# ---- 不在 .gitignore 里、但也不进镜像 ----
+.git
+
+# ---- 对应 .gitignore ----
+.venv
+.study
+**/__pycache__
+**/*.py[cod]
+**/*.egg-info
+build
+dist
+**/.pytest_cache
+**/.ruff_cache
+playground
+runs
+.odp
+data/raw
+data/processed
+cache
+models
+mlflow
+var
+**/.idea
+**/.vscode
+**/.DS_Store
+**/Thumbs.db
+.env
+
+# ---- 对应 apps/web/.gitignore ----
+apps/web/node_modules
+apps/web/dist

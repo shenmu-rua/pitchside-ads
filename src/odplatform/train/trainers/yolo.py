@@ -1,0 +1,179 @@
+"""ultralytics 训练器：用 Ultralytics 训练 YOLO 检测模型（ADR 0021）。
+
+Ultralytics 会连带装上几个 GB 的 PyTorch，所以它属于可选依赖组 train（uv sync --extra train），并且只在方法内部
+导入：没装它的电脑上，只有这个训练器不可用，测试和 demo 训练器照常。
+
+平台交给它的只有三样：data.yaml、输出目录、framework 段的参数。framework 段的参数名、类型由 Ultralytics 自己检查，
+平台不抄一份参数清单（AGENTS.md 第 24 条）。
+"""
+
+from __future__ import annotations
+
+import difflib
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from odplatform.common.paths import get_workspace, pretrained_dir
+from odplatform.train.registry import TRAINERS, TrainJob, TrainResult
+
+PLATFORM_KEYS = (
+    "model",
+    "data",
+    "project",
+    "name",
+    "exist_ok",
+    "mode",
+    "task",
+)  # 由平台设置，配方里不要写
+METRIC_KEYS = {  # 平台的列名 → Ultralytics 的指标名
+    "mask_mAP50": "metrics/mAP50(M)",
+    "mask_mAP50-95": "metrics/mAP50-95(M)",
+    "precision": "metrics/precision(B)",
+    "recall": "metrics/recall(B)",
+    "mAP50": "metrics/mAP50(B)",
+    "mAP50-95": "metrics/mAP50-95(B)",
+}
+
+
+@TRAINERS.register(
+    "ultralytics",
+    description="用 Ultralytics 训练 YOLO 检测模型",
+    requires=("ultralytics",),
+    extra="train",
+    predictor="ultralytics",  # 训练出的模型用哪个预测器运行（D6）
+)
+class UltralyticsTrainer:
+    """Ultralytics 训练器。
+
+    Args:
+        model: 预训练权重的文件名，放在 models/pretrained/ 下。
+    """
+
+    def __init__(self, *, model: str = "yolo11n.pt") -> None:
+        self.model = model
+
+    def defaults(self) -> dict[str, Any]:
+        """Ultralytics 的全部默认参数（去掉由平台设置的那几项）。"""
+        from ultralytics.cfg import DEFAULT_CFG_DICT
+
+        return {k: v for k, v in DEFAULT_CFG_DICT.items() if k not in PLATFORM_KEYS}
+
+    def preflight(self, job: TrainJob) -> list[str]:
+        """权重在不在、参数名对不对、参数值合不合法（让 Ultralytics 自己检查），一次全部列出。"""
+        from ultralytics.cfg import DEFAULT_CFG_DICT, get_cfg
+
+        problems = []
+        weights = pretrained_dir() / self.model
+        if not weights.is_file():
+            have = (
+                sorted(p.name for p in pretrained_dir().glob("*.pt"))
+                if pretrained_dir().is_dir()
+                else []
+            )
+            where = weights.relative_to(get_workspace()).as_posix()
+            hint = f"已有的权重：{'、'.join(have)}" if have else "先下载预训练权重放到这里"
+            problems.append(
+                f"{where} 不存在。提示：{hint}，或者把 trainer.params.model 改成已有的权重"
+            )
+        unknown = []
+        for key in job.framework:
+            if key in PLATFORM_KEYS:
+                problems.append(f"framework.{key} 由平台设置，配方里不要写")
+            elif key not in DEFAULT_CFG_DICT:
+                unknown.append(key)
+                close = difflib.get_close_matches(key, list(DEFAULT_CFG_DICT), n=1, cutoff=0.6)
+                guess = f"是不是想写 {close[0]}？" if close else "查看 Ultralytics 的参数说明"
+                problems.append(f"framework.{key} 不是 Ultralytics 的参数。提示：{guess}")
+        if not unknown:  # 参数名都对，再让 Ultralytics 检查值的类型与范围
+            try:
+                get_cfg(
+                    overrides={k: v for k, v in job.framework.items() if k not in PLATFORM_KEYS}
+                )
+            except (TypeError, ValueError, SyntaxError) as exc:
+                problems.append(f"framework 段的参数值不合法：{exc}")
+        if not job.data_yaml.is_file():
+            problems.append(f"找不到 {job.data_yaml}")
+        return problems
+
+    def train(
+        self, job: TrainJob, out: Path, on_epoch: Callable[[dict[str, Any]], None]
+    ) -> TrainResult:
+        """调用 Ultralytics 训练，产物写在 out 里；每一轮结束把指标换成平台的列名交给 on_epoch。"""
+        from ultralytics import YOLO
+
+        model = YOLO(str(pretrained_dir() / self.model))
+        reported: set[int] = set()
+
+        def on_fit_epoch_end(trainer: Any) -> None:
+            epoch = trainer.epoch + 1
+            if (
+                epoch in reported or epoch > trainer.epochs
+            ):  # 训练结束后的最终验证也会触发一次，不重复记
+                return
+            reported.add(epoch)
+            losses = trainer.label_loss_items(trainer.tloss, prefix="train")
+            row = {"epoch": epoch, **{k.split("/")[1]: float(v) for k, v in losses.items()}}
+            row.update(
+                {
+                    mine: float(trainer.metrics[theirs])
+                    for mine, theirs in METRIC_KEYS.items()
+                    if theirs in trainer.metrics
+                }
+            )
+            row["lr"] = float(next(iter(trainer.lr.values()))) if trainer.lr else None
+            row["seconds"] = getattr(trainer, "epoch_time", None)
+            on_epoch(row)
+
+        model.add_callback("on_fit_epoch_end", on_fit_epoch_end)
+        args = {
+            **job.framework,
+            "data": str(job.data_yaml),
+            "project": str(out.parent),
+            "name": out.name,
+            "exist_ok": True,
+        }
+        with _mlflow_settings(job.tracking_uri):
+            results = model.train(**args)
+        final = getattr(results, "results_dict", {}) or {}
+        return TrainResult(
+            weights=Path(model.trainer.best),
+            metrics={
+                mine: float(final[theirs])
+                for mine, theirs in METRIC_KEYS.items()
+                if theirs in final
+            },
+            arch=Path(self.model).stem,
+            imgsz=int(job.framework.get("imgsz", 640)),
+        )
+
+
+class _mlflow_settings:
+    """训练期间让 Ultralytics 自己的 MLflow 记录与平台一致。
+
+    记录时：把地址告诉它（否则它会写到当前目录下的 mlflow.db），平台已经开启了一条记录，它就记进同一条；
+    不记录时：关掉它的 MLflow 集成。只改这一个进程里的设置，不写 Ultralytics 的全局设置文件，结束后恢复原样。
+    """
+
+    def __init__(self, uri: str | None) -> None:
+        self.uri = uri
+
+    def __enter__(self) -> None:
+        from ultralytics.utils import SETTINGS
+
+        self.settings, self.before = (
+            SETTINGS,
+            (SETTINGS.get("mlflow"), os.environ.get("MLFLOW_TRACKING_URI")),
+        )
+        dict.__setitem__(SETTINGS, "mlflow", self.uri is not None)  # 绕过它会写文件的 __setitem__
+        if self.uri:
+            os.environ["MLFLOW_TRACKING_URI"] = self.uri
+
+    def __exit__(self, *exc: object) -> None:
+        setting, uri = self.before
+        dict.__setitem__(self.settings, "mlflow", setting)
+        if uri is None:
+            os.environ.pop("MLFLOW_TRACKING_URI", None)
+        else:
+            os.environ["MLFLOW_TRACKING_URI"] = uri

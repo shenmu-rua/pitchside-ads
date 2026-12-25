@@ -1,0 +1,105 @@
+"""ultralytics 预测器：用 Ultralytics 加载训练出的权重做预测（ADR 0026）。
+
+和训练器一样属于可选依赖组 train，只在方法内部导入 ultralytics。框架的输出（Results 对象）在这里换成统一的
+预测结果：类别编号换成类别名，框取绝对像素坐标。
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from PIL import Image
+
+from odplatform.common.errors import OdpError
+from odplatform.models.catalog import ModelEntry
+from odplatform.models.prediction import Detection
+from odplatform.models.predictor import PREDICTORS
+
+
+class ClassMismatchError(OdpError):
+    """权重里记的类别表与模型说明不一致。"""
+
+
+@PREDICTORS.register(
+    "ultralytics",
+    description="用 Ultralytics 加载权重做预测",
+    requires=("ultralytics",),
+    extra="train",
+)
+class UltralyticsPredictor:
+    """Ultralytics 预测器。
+
+    Args:
+        model: 模型（平台传入）：权重和类别表。
+        conf: 置信度阈值。
+        iou: 非极大值抑制（NMS）的 IoU 阈值。
+        imgsz: 输入尺寸；0 表示用模型训练时的尺寸。
+        max_det: 每张图最多输出几个框。
+        device: 设备，例如 "cpu"、"0"；空表示让框架自己选。
+        batch: 每批几张图。
+        rect: 按图片的比例只填充到 32 的倍数（Ultralytics 默认的做法，更快）；False 表示填成 imgsz×imgsz 的正方形，
+            和导出的固定尺寸模型（ONNX、TensorRT）一样。核对导出结果时要用同样的输入（D7）。
+    """
+
+    def __init__(
+        self,
+        model: ModelEntry,
+        *,
+        conf: float = 0.25,
+        iou: float = 0.7,
+        imgsz: int = 0,
+        max_det: int = 300,
+        device: str = "",
+        batch: int = 16,
+        rect: bool = True,
+    ) -> None:
+        self.weights, self.classes = model.weights, list(model.card.classes)
+        self.args = {
+            "conf": conf,
+            "iou": iou,
+            "imgsz": imgsz or model.card.imgsz,
+            "max_det": max_det,
+            "rect": rect,
+            "verbose": False,
+        }
+        if device:
+            self.args["device"] = device
+        self.batch = batch
+        self._yolo: Any = None
+
+    def predict(self, images: list[Path | Image.Image]) -> list[list[Detection]]:
+        """分批预测，每张图一个列表。"""
+        yolo = self._load()
+        found: list[list[Detection]] = []
+        for start in range(0, len(images), self.batch):
+            # 文件交路径；内存里的图像（Pillow，RGB）原样交给 Ultralytics，它自己会转换
+            chunk = [
+                p if isinstance(p, Image.Image) else str(p)
+                for p in images[start : start + self.batch]
+            ]
+            for result in yolo.predict(chunk, **self.args):
+                boxes = (
+                    result.obb if getattr(result, "obb", None) is not None else result.boxes
+                )  # 平台通用评估使用外接水平框
+                rows = zip(
+                    boxes.xyxy.tolist(), boxes.conf.tolist(), boxes.cls.tolist(), strict=True
+                )
+                found.append(
+                    [Detection(self.classes[int(k)], float(s), *xyxy) for xyxy, s, k in rows]
+                )
+        return found
+
+    def _load(self) -> Any:
+        """第一次用到时才加载权重，并核对权重里的类别表。"""
+        if self._yolo is None:
+            from ultralytics import YOLO
+
+            self._yolo = YOLO(str(self.weights))
+            names = [self._yolo.names[i] for i in sorted(self._yolo.names)]
+            if names != self.classes:
+                raise ClassMismatchError(
+                    f"权重里的类别表是 {names}，模型说明里是 {self.classes}",
+                    hint="权重可能被替换过，用 odp model show 核对",
+                )
+        return self._yolo

@@ -1,0 +1,5 @@
+source: {type: folder, params: {path: data/raw/football-smoke, limit: 4}}
+model: football-demo
+thresholds: {board: 0.5}
+outputs: [{type: json}]
+pipeline: {threads: true, mode: offline, queue_size: 2}

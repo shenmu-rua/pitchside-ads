@@ -1,0 +1,31 @@
+# 足球广告栏工程开发说明
+
+## 来源和边界
+
+根据《ODPlatform 项目教程》《ODPlatform 毕设扩展指南》及 04_课程讲义.zip 中 D1–D10 分阶段完整文件整理课程平台。讲义未覆盖的 D0 公共工具、入口与部分测试来自同目录的 ODPlatform.zip。没有导入原仓库 Git 历史。保留课程 [架构](architecture.md)、[需求](requirements/)、[决策](adr/) 和变更记录作为参考。课程样例和平台功能应单列来源。
+
+本项目增加足球任务配置、接口、注册表、冒烟脚本及测试。训练导出向 YOLO 写出器传递 task，数据版本指纹包含任务类型，避免分割、旋转框被当成检测框。训练适配器兼容掩膜指标。现有通用评估和可视化仍取水平外接框，不能替代掩膜 IoU 或旋转框 AP。真实权重、分割和 OBB 的专用导出及部署验证均留待后续。
+
+## 平台模块与扩展点
+
+| 讲义 | 已接入的工程能力 |
+| --- | --- |
+| D0–D1 | uv 工作区、统一路径、异常与退出码、日志、性能记录、运行目录、安全回收与恢复 |
+| D2–D4 | 读取器与写出器、统一样本、分组划分、数据指纹、质检与清洗、版本核对 |
+| D5 | YAML 配方、训练预检、参数覆盖、每轮指标、MLflow、模型卡和别名 |
+| D6–D7 | 评估可比性、误差分析、验证集阈值、导出器、核对及基准测试入口 |
+| D8 | 帧源、预测器、输出注册表，有界队列和离线流水线 |
+| D9–D10 | 应用骨架、接口契约、SQLite 版本迁移、容器、CI、备份与恢复 |
+
+组件注册表通过 odp registry list 查询。新增业务阶段在 src/odplatform/football/plugins 下新建模块，导入 odplatform.football.registry.STAGES，用 @STAGES.register("名称", description="说明") 登记。名称用小写英文，构造参数放在 * 后，导入阶段不要加载权重或访问网络。执行 odp registry list football 核对。初始表为空。通用训练器、推理后端和帧源分别扩展 trainers、predictors、sources，避免业务层重复实现。
+
+本地 runs/<数据集>/<阶段>/<运行编号>/run.json 是追溯入口。MLflow 使用 mlflow/mlflow.db 和 mlflow/artifacts，通过 odp.ref 与 mlflow_run 双向关联。课程模型归档用模型卡及别名，组件注册表与 MLflow Tracking 分工独立。MLflow 不可用时课程训练器可降级，冒烟脚本要求追踪成功。
+
+## 后续接入真实数据
+
+1. 在 data/raw/football-board/ 放置 classes.txt（单行 board），每场比赛一个子目录，图像与同名 YOLO 多边形 txt 成对存放。空文件表示确认无目标。football-logo 使用单行 logo，四点旋转框与裁剪图对应。两套数据复用相同比赛目录名，避免跨任务泄漏。
+2. 对每套数据运行 odp data check、odp data prepare 和 odp data verify。确认三份都有样本且比赛互斥。配置按比赛名稳定分组，比例为目标值，少量场次可能出现空集。正式实验冻结测试集，配方锁定具体版本。
+3. 将匹配任务的预训练权重放到 models/pretrained/。先运行 odp train check football-board，再进行真实训练。仅在验证集上选阈值，使用模型别名 football-board-prod 指向通过验收的模型。视频入口见 configs/infer/football-board.yaml。
+4. 按扩展指南先做数据分布与质检两份报告、基线、同划分消融、多种子和分场景误差分析。候选扩展包括栏内区域筛选、品牌匹配与拒识、按时间戳合并曝光、质量加权、证据复核。每项配正常与异常测试及可追溯实验。之后再设计场次、品牌、曝光、复核表和业务页面。
+
+本地数据、模型、运行记录、应用数据库和 MLflow 目录均不进 Git。首次提交前运行记录没有提交号。
