@@ -5,14 +5,18 @@ use std::{
     time::Duration,
 };
 
-#[allow(dead_code)]\n#[derive(Debug, Deserialize)]\npub struct Health {
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+pub struct Health {
     pub status: String,
     pub version: String,
     pub core_version: String,
     pub current_model: Option<Model>,
 }
 
-#[allow(dead_code)]\n#[derive(Debug, Deserialize)]\npub struct Model {
+#[allow(dead_code)]
+#[derive(Debug, Deserialize)]
+pub struct Model {
     pub display_name: String,
     pub backend: String,
     pub classes: Vec<String>,
@@ -67,7 +71,9 @@ mod tests {
                 .set_read_timeout(Some(Duration::from_secs(4)))
                 .unwrap();
             let mut request = Vec::new();
-            while !request.ends_with(b"\r\n\r\n") {
+            while !request.ends_with(b"\r
+\r
+") {
                 let mut byte = [0];
                 stream.read_exact(&mut byte).unwrap();
                 request.push(byte[0]);
@@ -75,7 +81,11 @@ mod tests {
             assert!(request.starts_with(b"GET /api/v1/health "));
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                "HTTP/1.1 200 OK\r
+Content-Length: {}\r
+Connection: close\r
+\r
+{}",
                 body.len(),
                 body
             )
