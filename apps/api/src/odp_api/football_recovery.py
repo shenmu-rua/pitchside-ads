@@ -18,6 +18,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as ZlibError
 
 from odp_api import football_acceptance as acceptance
+from odp_api import football_operations as operations
 from odp_api import football_store as store
 
 _MIB = 1024**2
@@ -200,6 +201,9 @@ def _schema(c):
         if c.execute("SELECT 1 FROM sqlite_master WHERE name GLOB 'acceptance_*'").fetchone():
             acceptance._schema(c)
             acceptance._schema(ref, initialize=True)
+        if c.execute("SELECT 1 FROM sqlite_master WHERE name GLOB 'operations_*'").fetchone():
+            operations._schema(c)
+            operations._schema(ref, initialize=True)
         expected = list(ref.execute(query))
         _require(
             c.execute(query).fetchmany(len(expected) + 1) == expected,
@@ -218,6 +222,8 @@ def _schema(c):
                 _require(type(item) is not bytes, "业务记录包含未识别的二进制内容")
                 if type(item) is str:
                     store._safe(item)
+    if "operations_schema" in tables:
+        operations._verify_records(c)
     return "acceptance_schema" in tables
 
 
