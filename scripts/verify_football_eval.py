@@ -220,7 +220,9 @@ def _quads(target, rows, report):
     by_game = {}
     for game in report["games"][target.part]:
         pairs = [
-            (m, f) for m, f in zip(matches, frames, strict=True) if f["image"].split("/")[1] == game
+            (m, f)
+            for m, f in zip(matches, frames, strict=True)
+            if logo_obb._game_id(f["image"]) == game
         ]
         by_game[game] = logo_obb._summarize([m for m, _ in pairs], [f for _, f in pairs], threshold)
     keys = ("geometry", "dataset", "split_fp", "part", "params")

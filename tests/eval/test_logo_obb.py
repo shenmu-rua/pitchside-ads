@@ -129,12 +129,13 @@ def test_match_split_and_filename_guard():
 
 
 @pytest.fixture
-def pilot(workspace, monkeypatch):
+def pilot(workspace, monkeypatch, request):
     name = "football-logo-ee"
     parts, samples = {}, []
     for game, part in enumerate(("train", "val", "test"), 1):
         for crop in (1, 2):
-            sid = f"{part}/{game}/{game}_000001_{crop:02d}.png"
+            number = str(game).zfill(getattr(request, "param", 1))
+            sid = f"{part}/{number}/{number}_000001_{crop:02d}.png"
             parts[sid] = part
             samples.append(
                 Sample(sid, 6, 6, "labeled", (LOGO,))
@@ -201,7 +202,7 @@ def pilot(workspace, monkeypatch):
                 "2_000001_02.png": [(0.3, B)],
                 "3_000001_01.png": [(0.7, A), (0.9, B)],
                 "3_000001_02.png": [],
-            }[name]
+            }[name.lstrip("0")]
             boxes = SimpleNamespace(
                 cls=np.zeros(len(detections)),
                 conf=SimpleNamespace(tolist=lambda: [s for s, _ in detections], device="cpu"),
@@ -292,3 +293,11 @@ def test_reject_changed_weights_during_obb_validation(pilot, monkeypatch):
     monkeypatch.setattr(pilot.backend, "predict", replace)
     with pytest.raises(ConfigError, match="模型权重已变化"):
         evaluate_logo_obb("pilot", device="cpu")
+
+
+@pytest.mark.parametrize("pilot", [3], indirect=True)
+def test_game_totals_include_zero_padded_ids(pilot):
+    val = evaluate_logo_obb("pilot", device="cpu")
+    assert {name: g["images"] for name, g in val["by_game"].items()} == {"2": 2}
+    assert val["by_game"]["2"]["tp"] == val["tp"] == 1
+    assert sum(g["instances"] for g in val["by_game"].values()) == val["instances"]

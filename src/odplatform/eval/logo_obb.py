@@ -162,6 +162,11 @@ def _summarize(matches: list[ImageMatch], frames: list[dict], threshold: float) 
     }
 
 
+def _game_id(sid: str) -> str:
+    """已通过目录与文件名检查的裁剪图，按比赛号的整数值合并前导零。"""
+    return str(int(sid.split("/")[1]))
+
+
 def _games(split: Split) -> dict[str, list[str]]:
     """按比赛目录校验分组并交叉核对图名中的比赛号。"""
     owners = {}
@@ -171,7 +176,7 @@ def _games(split: Split) -> dict[str, list[str]]:
         match = re.fullmatch(r"(train|val|test)/([0-9]+)/\2_[0-9]+_[0-9]+\.png", sid)
         if not match or match[1] != part:
             raise ConfigError(f"{sid} 的划分、比赛目录或裁剪图名不一致")
-        game = str(int(match[2]))
+        game = _game_id(sid)
         if owners.setdefault(game, part) != part:
             raise ConfigError(f"比赛 {game} 跨划分，不能评估")
     return {p: sorted(k for k, v in owners.items() if v == p) for p in ("train", "val", "test")}
@@ -312,9 +317,7 @@ def evaluate_logo_obb(
         by_game = {}
         for game in identity["games"][part]:
             selected = [
-                (m, f)
-                for m, f in zip(matches, frames, strict=True)
-                if f["image"].split("/")[1] == game
+                (m, f) for m, f in zip(matches, frames, strict=True) if _game_id(f["image"]) == game
             ]
             by_game[game] = _summarize(
                 [m for m, _ in selected], [f for _, f in selected], threshold
