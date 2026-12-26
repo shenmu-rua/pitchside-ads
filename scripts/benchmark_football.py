@@ -1,0 +1,27 @@
+"""验证分区测速，不修改权重、阈值和正式测试凭据。"""
+
+import click
+
+from odplatform.common.errors import OdpError
+from odplatform.common.fingerprint import canonical_json
+from odplatform.common.logs import setup_logging
+from odplatform.football.bench import benchmark_football
+
+
+@click.command()
+@click.argument("model")
+@click.option("--calibration", required=True, help="同模型的原图分割或四角点验证引用。")
+@click.option("--warmup", type=click.IntRange(min=1), default=15, show_default=True)
+@click.option("--passes", type=click.IntRange(min=1), default=3, show_default=True)
+def main(model, calibration, warmup, passes):
+    """在验证分区按固定顺序测 MODEL 的单张图片解码至 CPU 几何输出耗时。"""
+    setup_logging()
+    try:
+        result = benchmark_football(model, calibration, warmup=warmup, passes=passes)
+    except (OdpError, OSError, ValueError, ImportError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(canonical_json(result))
+
+
+if __name__ == "__main__":
+    main()

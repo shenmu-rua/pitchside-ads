@@ -116,9 +116,16 @@ def benchmark(
         start = time.perf_counter()
         func(*args, **kwargs)
         times.append(time.perf_counter() - start)
-    times.sort()
+    return latency_summary(times)
+
+
+def latency_summary(samples: list[float]) -> dict[str, float]:
+    """与 benchmark 共用秒数分布统计。保留原始测量顺序，P95 用最近秩。"""
+    if not samples or any(v < 0 or not math.isfinite(v) for v in samples):
+        raise ValueError("耗时样本须为非空的有限非负数列")
+    times = sorted(samples)
     return {
-        "repeat": repeat,
+        "repeat": len(times),
         "mean_s": statistics.fmean(times),
         "median_s": statistics.median(times),
         "p95_s": _percentile(times, 0.95),
