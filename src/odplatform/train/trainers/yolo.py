@@ -60,6 +60,7 @@ class UltralyticsTrainer:
         span_px: 水平缺口向左右各自搜索的距离，单位为网络输入像素。
         logo_strip: 为单类栏内标志 OBB 训练启用四角约束长条拼接。
         logo_window: 只对长条拼接的附图随机取完整标志子窗。
+        logo_prototype: 在训练副本上初始化单类标志分类投影，保留原生推理结构。
         optimizer_trace: 记录固定批次 logo OBB 训练的 AdamW 更新和实际学习率。
     """
 
@@ -73,6 +74,7 @@ class UltralyticsTrainer:
         span_px: int = 32,
         logo_strip: bool = False,
         logo_window: bool = False,
+        logo_prototype: bool = False,
         optimizer_trace: bool = False,
     ) -> None:
         if Path(model).name != model or "/" in model or "\\" in model or not model.endswith(".pt"):
@@ -80,6 +82,7 @@ class UltralyticsTrainer:
         self.model = model
         self.logo_strip = logo_strip
         self.logo_window = logo_window
+        self.logo_prototype = logo_prototype
         self.optimizer_trace = optimizer_trace
         # 固定标志对照只需在训练期间读写训练、验证副本，框架缓存随该副本释放。
         self.temporary_train_val = optimizer_trace
@@ -93,6 +96,8 @@ class UltralyticsTrainer:
             files["logo_strip"] = Path(__file__).resolve().parents[1] / "logo_strip.py"
         if self.logo_window:
             files["logo_window"] = Path(__file__).resolve().parents[1] / "logo_window.py"
+        if self.logo_prototype:
+            files["logo_prototype"] = Path(__file__).resolve().parents[1] / "logo_prototype.py"
         if self.optimizer_trace:
             files["optimizer_trace"] = Path(__file__).resolve().parents[1] / "optimizer_trace.py"
         return files
@@ -158,6 +163,28 @@ class UltralyticsTrainer:
                 or any(f.get(k) for k in ("compile", "resume", "time"))
             ):
                 problems.append("附图子窗需要启用 logo_strip、全量拼接和固定轮次的单图收尾")
+        if self.logo_prototype:
+            from odplatform.train.prototype_audit import VERSION
+
+            f = job.framework
+            if (
+                job.task != "obb"
+                or job.classes != ("logo",)
+                or f"{job.version.dataset}@{job.version.version}" != VERSION
+                or not self.optimizer_trace
+                or self.model != "yolo11s-obb.pt"
+                or f.get("pretrained") is not True
+                or f.get("fraction") != 1.0
+                or f.get("batch") != 4
+                or f.get("imgsz") != 960
+                or f.get("workers") != 0
+                or f.get("nbs") != 8
+                or f.get("optimizer") != "AdamW"
+                or f.get("resume")
+            ):
+                problems.append(
+                    "原型初始化需要固定版本的完整单类标志、960 输入、4 图批次和 nbs=8 的 AdamW 对照"
+                )
         if self.optimizer_trace:
             f = job.framework
             if job.task != "obb" or job.classes != ("logo",):
@@ -234,7 +261,21 @@ class UltralyticsTrainer:
             "name": out.name,
             "exist_ok": True,
         }
-        if self.logo_window:
+        if self.logo_prototype:
+            from odplatform.train.logo_prototype import (
+                LogoPrototypeTrainer,
+                LogoStripPrototypeTrainer,
+                LogoWindowPrototypeTrainer,
+            )
+
+            args["trainer"] = (
+                LogoWindowPrototypeTrainer
+                if self.logo_window
+                else LogoStripPrototypeTrainer
+                if self.logo_strip
+                else LogoPrototypeTrainer
+            )
+        elif self.logo_window:
             from odplatform.train.logo_window import LogoWindowTrainer
 
             args["trainer"] = LogoWindowTrainer
@@ -261,6 +302,8 @@ class UltralyticsTrainer:
             write_json(out / "logo_strip.json", model.trainer.strip_evidence())
         if self.logo_window:
             write_json(out / "logo_window.json", model.trainer.window_evidence())
+        if self.logo_prototype:
+            write_json(out / "logo_prototype.json", model.trainer.prototype_evidence())
         final = getattr(results, "results_dict", {}) or {}
         return TrainResult(
             weights=Path(model.trainer.best),

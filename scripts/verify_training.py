@@ -21,6 +21,7 @@ from odplatform.data.core.version import find_version, verify_version
 from odplatform.models.card import MODEL_JSON, read_card
 from odplatform.models.catalog import ModelEntry, verify_weights
 from odplatform.train.metrics import METRICS_CSV, read_metrics
+from odplatform.train.prototype_audit import verify_prototype
 from odplatform.train.registry import TRAINERS
 from odplatform.train.tracking import MLFLOW_DB, _flatten
 from odplatform.train.trainers.yolo import METRIC_KEYS
@@ -363,6 +364,9 @@ def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
         "boundary": _check_boundary(folder, config, inputs, args),
         "logo_strip": strip,
         "logo_window": _check_window(folder, config, inputs, args, strip),
+        "logo_prototype": verify_prototype(
+            folder, config, inputs, args, train_images=counts["train"]
+        ),
         "optimizer_trace": _check_optimizer(
             folder, config, inputs, args, train_images=counts["train"]
         ),
