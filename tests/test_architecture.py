@@ -254,6 +254,7 @@ API_ALLOWED = (  # Web 后端能用的核心库模块（docs/requirements/D9-web
     "odplatform.football.export",
     "odplatform.football.media",
     "odplatform.football.model_sources",
+    "odplatform.football.playback",
     "odplatform.football.registry",
 )
 INFERENCE_LIBRARIES = ("ultralytics", "onnxruntime", "tensorrt", "torch", "cv2")
