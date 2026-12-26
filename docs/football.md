@@ -4,7 +4,7 @@
 
 根据《ODPlatform 项目教程》《ODPlatform 毕设扩展指南》及 04_课程讲义.zip 中 D1–D10 分阶段完整文件整理课程平台。讲义未覆盖的 D0 公共工具、入口与部分测试来自同目录的 ODPlatform.zip。没有导入原仓库 Git 历史。保留课程 [架构](architecture.md)、[需求](requirements/)、[决策](adr/) 和变更记录作为参考。课程样例和平台功能应单列来源。
 
-桌面端已迁移为独立 Rust 客户端，见 [ADR 0035](adr/0035-rust-desktop.md)。本项目增加足球任务配置、接口、注册表、冒烟脚本及测试。训练导出向 YOLO 写出器传递 task，数据版本指纹包含任务类型，避免分割、旋转框被当成检测框。训练适配器兼容掩膜指标。现有通用评估和可视化仍取水平外接框，不能替代掩膜 IoU 或旋转框 AP。真实权重、分割和 OBB 的专用导出及部署验证均留待后续。
+桌面端已迁移为独立 Rust 客户端，见 [ADR 0035](adr/0035-rust-desktop.md)。本项目增加足球任务配置、接口、注册表、冒烟脚本及测试。训练导出向 YOLO 写出器传递 task，数据版本指纹包含任务类型，避免分割、旋转框被当成检测框。训练适配器兼容掩膜指标。现有通用评估和可视化仍取水平外接框，不能替代掩膜 IoU 或旋转框 AP。分割和 OBB 的专用导出及部署仍待验证。
 
 课程各阶段的检查入口和暂缓范围见[工程验收清单](engineering-audit.md)。数据版本和训练隔离策略见 [ADR 0036](adr/0036-experiment-evidence.md)。
 
@@ -23,7 +23,13 @@
 
 本地 runs/<数据集>/<阶段>/<运行编号>/run.json 是追溯入口。MLflow 使用 mlflow/mlflow.db 和 mlflow/artifacts，通过 odp.ref 与 mlflow_run 双向关联。课程模型归档用模型卡及别名，组件注册表与 MLflow Tracking 分工独立。MLflow 不可用时课程训练器可降级，冒烟脚本要求追踪成功。
 
-## 后续接入真实数据
+## 已接入的真实数据
+
+- [SoccerNet 分割](soccernet-training.md)沿用官方 train、valid 和 test。调色板索引 1 表示可见栏面，每张图的预测掩膜取并集。[实验记录](soccernet-results.md)列出可回查的运行编号。
+- [ExposureEngine 裁剪](exposure-training.md)按比赛隔离，保存原图偏移和原始四角点。对整帧自动找到栏内标志的能力仍需独立验证。
+- `scripts/verify_training.py` 交叉检查归档、数据版本和 MLflow。`scripts/evaluate_board_masks.py` 与 `scripts/evaluate_logo_obb.py` 分别保存 `mask-eval` 与 `obb-eval`。测试阶段从验证记录继承参数。专项阈值保存在运行记录里，不写入面向水平框的默认阈值或生产别名。
+
+## 后续接入自有比赛数据
 
 1. 在 data/raw/football-board/ 放置 classes.txt（单行 board），每场比赛一个子目录，图像与同名 YOLO 多边形 txt 成对存放。空文件表示确认无目标。football-logo 使用单行 logo，四点旋转框与裁剪图对应。两套数据复用相同比赛目录名，避免跨任务泄漏。
 2. 对每套数据运行 odp data check、odp data prepare 和 `odp data verify <名称> <版本> --deep`。再执行 `odp data report <名称> <版本>`，在 `runs/<名称>/report/<编号>/` 核对分布、质检及处置明细。确认三份都有样本且比赛互斥。配置按比赛名稳定分组，比例为目标值，少量场次可能出现空集。正式实验冻结测试集，配方锁定具体版本。

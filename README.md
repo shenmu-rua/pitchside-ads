@@ -1,8 +1,17 @@
 # 足球比赛场边广告栏检测 · 工程框架
 
-当前版本用于后续开发。目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。现有 Web 和桌面端用于调试平台，业务数据库、品牌识别、曝光时间轴和估值页面尚未实现。
+当前版本包含两套真实数据的训练配方和专项评估。目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。现有 Web 和桌面端用于调试平台，业务数据库、品牌识别、曝光时间轴和估值页面尚未实现。
 
 查看[课程逐项验收与毕设扩展边界](docs/engineering-audit.md)。仅验收合成流程可在独立环境运行 `uv sync --locked --extra tracking` 和 `uv run --no-sync python scripts/smoke.py`。
+
+## 真实足球实验
+
+| 输入与任务 | 训练入口 | 评估口径 |
+| --- | --- | --- |
+| 整帧可见栏面分割 | [football-board-sn](docs/soccernet-training.md) | [原图掩膜并集 IoU 与分场景记录](docs/soccernet-results.md) |
+| 已裁好的栏内标志定位 | [football-logo-ee](docs/exposure-training.md) | 原生四角点 AP 和冻结阈值下的精确率、召回率 |
+
+两者各自训练和评估。单类标志不区分品牌。原始数据、权重、报告和追踪库只在本地保存，Git 记录有版本号的配方、数据清单和实验结果。运行前按相应实验说明准备输入。通用界面的水平外接框结果不能代替专项评估。
 
 ## 本地启动
 
@@ -35,7 +44,7 @@ uv run --no-sync odp-api --web apps/web/dist --alarm-class board
 
 | 目录 | 用途 |
 | --- | --- |
-| [configs](configs/) | football-board 分割、football-logo 旋转框、football-demo 冒烟测试 |
+| [configs](configs/) | football-board-sn 和 football-logo-ee 固定版本实验、通用模板与模拟配方 |
 | [核心库](src/odplatform/) | 数据、训练、归档、评估、导出、推理及 CLI |
 | [足球扩展](src/odplatform/football/) | 业务数据契约和插件发现，暂不包含算法 |
 | [应用](apps/) | FastAPI、SQLite 迁移和备份、Vue 3 + TypeScript、[Rust 桌面端](apps/desktop/README.md) |
