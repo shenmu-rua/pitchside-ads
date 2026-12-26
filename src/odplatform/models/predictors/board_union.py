@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from odplatform.common.errors import ConfigError
-from odplatform.models.board_union import ARCH, TASK, load_network, probability_map
+from odplatform.models.board_union import ARCH, PHASE_ARCH, TASK, load_network, probability_map
 from odplatform.models.catalog import ModelEntry
 from odplatform.models.prediction import Detection
 from odplatform.models.predictor import PREDICTORS
@@ -31,10 +31,15 @@ class BoardPredictor:
         imgsz: int = 0,
         device: str = "",
     ):
-        if model.card.task != TASK or model.card.classes != ["board"] or model.card.arch != ARCH:
+        if (
+            model.card.task != TASK
+            or model.card.classes != ["board"]
+            or model.card.arch not in (ARCH, PHASE_ARCH)
+        ):
             raise ConfigError("需要单类 board 稠密分割模型卡")
         if not 0 < conf < 1 or imgsz not in (0, model.card.imgsz):
             raise ConfigError("需要 (0, 1) 内的像素概率阈值，输入长边须与训练一致")
+        self.arch = model.card.arch
         self.weights = model.weights
         self.conf = conf
         self.imgsz = model.card.imgsz
@@ -50,7 +55,7 @@ class BoardPredictor:
             device = self.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
             if device.isdecimal():
                 device = f"cuda:{device}"
-            model, args = load_network(self.weights, torch.device(device))
+            model, args = load_network(self.weights, torch.device(device), expected_arch=self.arch)
             if args["imgsz"] != self.imgsz:
                 raise ConfigError("权重与模型卡的输入尺寸冲突")
             self.mask_device = str(next(model.parameters()).device)

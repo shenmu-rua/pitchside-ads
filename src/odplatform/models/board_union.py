@@ -7,6 +7,7 @@ from pathlib import Path
 from odplatform.common.errors import ConfigError
 
 ARCH = "yolo11s-board-union-v1"
+PHASE_ARCH = "yolo11s-board-phase-v1"
 TASK = "segment"
 
 
@@ -64,13 +65,39 @@ def build_network(pretrained: Path | None = None):
             mid = self.middle(torch.cat([context, self.p2(saved[2])], 1))
             mid = F.interpolate(mid, size=saved[0].shape[-2:], mode="nearest")
             logits = self.detail(torch.cat([mid, self.p1(saved[0])], 1))
+            if logits.shape[1] == 4:
+                return F.pixel_shuffle(logits.float(), 2)[:, 0]
             # 确定性训练时避免双线性反向中的原子加。只在推理时细化到原图。
             return F.interpolate(logits.float(), size=size, mode="nearest")[:, 0]
 
     return VisibleBoard()
 
 
-def load_network(path: Path, device):
+def expand_projection(model):
+    """将单相位末层升为四相位。必须早于构建优化器和 EMA。"""
+    import torch
+    from torch import nn
+
+    old = model.detail[-1]
+    if (
+        not isinstance(old, nn.Conv2d)
+        or (old.in_channels, old.out_channels, old.kernel_size) != (24, 1, (1, 1))
+        or old.bias is None
+    ):
+        raise ConfigError("四相位迁移要求原始单通道投影")
+    # 以 CPU 上的空层接收四份父权重，避免空层初始化推进后续随机数序列。
+    with torch.random.fork_rng(devices=[]):
+        new = nn.Conv2d(24, 4, 1, device="cpu", dtype=old.weight.dtype).to(old.weight.device)
+    with torch.no_grad():
+        new.weight.copy_(old.weight.expand_as(new.weight))
+        new.bias.copy_(old.bias.expand_as(new.bias))
+    new.weight.requires_grad_(old.weight.requires_grad)
+    new.bias.requires_grad_(old.bias.requires_grad)
+    model.detail[-1] = new.train(old.training)
+    return model
+
+
+def load_network(path: Path, device, *, expected_arch: str | None = None):
     """只反序列化张量和基本元数据，按版本严格重建并验证层名。"""
     import torch
 
@@ -81,13 +108,19 @@ def load_network(path: Path, device):
         or type(state["args"].get("imgsz")) is not int
         or state["args"]["imgsz"] <= 0
         or not isinstance(state.get("model"), dict)
-        or state.get("arch") != ARCH
+        or state.get("arch") not in (ARCH, PHASE_ARCH)
+        or (expected_arch is not None and state["arch"] != expected_arch)
+        or (
+            "phase" in state["args"] and state["args"]["phase"] is not (state["arch"] == PHASE_ARCH)
+        )
         or state.get("task") != TASK
         or state.get("classes") != ["board"]
     ):
         raise ConfigError("权重的稠密分割结构版本、任务或类别不符")
     with torch.random.fork_rng(devices=[]):
         model = build_network()
+        if state["arch"] == PHASE_ARCH:
+            expand_projection(model)
     try:
         model.load_state_dict(state["model"], strict=True)
     except RuntimeError as exc:

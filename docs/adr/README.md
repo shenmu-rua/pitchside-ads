@@ -49,3 +49,5 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | [0034](0034-single-host-containers.md) | 单机容器化交付：一份多阶段 Dockerfile，工作区挂卷，Web 端单进程 |
 | [0035](0035-rust-desktop.md) | 独立 Rust 桌面端通过本地 FastAPI 使用 Python 核心库 |
 | [0036](0036-experiment-evidence.md) | 数据发布、训练副本隔离、模拟用途与 MLflow 追溯 |
+| [0037](0037-board-union.md) | 直接学习可见广告栏的原图并集 |
+| [0038](0038-board-refinement.md) | 以同种子父模型做四相位迁移与二阶段全层微调 |

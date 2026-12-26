@@ -6,7 +6,14 @@ import pytest
 from PIL import Image
 
 from odplatform.common.errors import ConfigError
-from odplatform.models.board_union import ARCH, build_network, load_network, probability_map
+from odplatform.models.board_union import (
+    ARCH,
+    PHASE_ARCH,
+    build_network,
+    expand_projection,
+    load_network,
+    probability_map,
+)
 from odplatform.models.predictor import PREDICTORS, load_predictor
 
 
@@ -134,3 +141,59 @@ def test_reject_corrupt_logits_before_unpadding_or_sigmoid(case):
 
     with pytest.raises(ConfigError, match="输出尺寸错误或含非有限值"):
         probability_map(invalid, np.zeros((35, 64, 3), dtype=np.uint8), 64, "cpu")
+
+
+def test_phase_migration_keeps_logits_then_learns_independent_offsets(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("ultralytics")
+    model = build_network().eval()
+    x = torch.randn(2, 3, 64, 96)
+    with torch.no_grad():
+        expected = model(x)
+    count = sum(p.numel() for p in model.parameters())
+    state = torch.random.get_rng_state()
+    assert expand_projection(model) is model
+    assert torch.equal(state, torch.random.get_rng_state())
+    assert not model.detail[-1].training
+    assert sum(p.numel() for p in model.parameters()) == count + 75
+    with pytest.raises(ConfigError, match="单通道"):
+        expand_projection(model)
+    logits = model(x)
+    torch.testing.assert_close(logits, expected, rtol=2e-5, atol=2e-6)
+    # 只改变左下角。其余三个相位的末层梯度严格为零。
+    logits[:, 1::2, ::2].sum().backward()
+    bias = model.detail[-1].bias
+    assert bias.grad.tolist() == [0, 0, 2 * 32 * 48, 0]
+    with torch.no_grad():
+        bias.add_(torch.arange(4, dtype=bias.dtype))
+        for i in range(4):
+            torch.testing.assert_close(
+                model(x)[:, i // 2 :: 2, i % 2 :: 2],
+                expected[:, ::2, ::2] + i,
+                rtol=2e-5,
+                atol=2e-6,
+            )
+    entry = _entry(tmp_path, arch=PHASE_ARCH)
+    payload = dict(
+        arch=PHASE_ARCH,
+        classes=["board"],
+        task="segment",
+        model=model.state_dict(),
+        args={"imgsz": 64, "phase": True},
+    )
+    torch.save(payload, entry.weights)
+    restored, _ = load_network(entry.weights, "cpu", expected_arch=PHASE_ARCH)
+    with torch.no_grad():
+        assert torch.equal(restored(x), model(x))
+    image = Image.new("RGB", (71, 49), "orange")
+    assert load_predictor(entry, device="cpu").predict_probabilities(image).shape == (49, 71)
+    with pytest.raises(ConfigError, match="结构版本"):
+        load_predictor(_entry(tmp_path), device="cpu").predict_probabilities(image)
+    payload["args"]["phase"] = False
+    torch.save(payload, entry.weights)
+    with pytest.raises(ConfigError, match="结构版本"):
+        load_network(entry.weights, "cpu")
+    payload["arch"] = ARCH
+    torch.save(payload, entry.weights)
+    with pytest.raises(ConfigError, match="参数"):
+        load_network(entry.weights, "cpu")
