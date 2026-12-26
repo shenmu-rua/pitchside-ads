@@ -13,5 +13,6 @@ groups:
     - football-board-sn/mask-eval/20261226-165718-6285
     - football-board-sn/mask-eval/20261226-171908-8848
     - football-board-sn/mask-eval/20261226-174009-dba0
-  union: []
+  union:
+    - football-board-sn/mask-eval/20261226-174558-5cc1
   union_edge: []
