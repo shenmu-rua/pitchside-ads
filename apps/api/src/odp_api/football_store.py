@@ -492,14 +492,33 @@ class FootballStore:
         operator: str,
         reason: str,
         summary: dict | None = None,
+        expected_seq: int | None = None,
     ) -> dict:
         if type(expected_revision) is not int or expected_revision < 1:
             raise StoreError("复核须提供有效报告版本")
         return self._publish(
-            job_id, expected_revision, report, summary, _text(operator), _text(reason), None
+            job_id,
+            expected_revision,
+            report,
+            summary,
+            _text(operator),
+            _text(reason),
+            None,
+            expected_seq=expected_seq,
         )
 
-    def _publish(self, job_id, expected, report, summary, operator, reason, observations):
+    def _publish(
+        self,
+        job_id,
+        expected,
+        report,
+        summary,
+        operator,
+        reason,
+        observations,
+        *,
+        expected_seq=None,
+    ):
         if not isinstance(report, dict):
             raise StoreError("需要完整的曝光报告")
         body, brief = _object(report), _object(summary)
@@ -512,6 +531,20 @@ class FootballStore:
                 or row["revision"] != expected
             ):
                 raise StoreConflict("任务状态或报告版本已改变，请刷新后重算")
+            if expected_seq is not None:
+                # BEGIN IMMEDIATE 已取得写锁。预览与提交之间也可能只变更了签认事件。
+                if type(expected_seq) is not int or expected_seq < 0:
+                    raise StoreError("须提供有效的验收事件序号")
+                if not c.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='acceptance_events'"
+                ).fetchone():
+                    raise StoreConflict("未初始化验收事件表")
+                seen = c.execute(
+                    "SELECT coalesce(max(seq),0),count(*) FROM acceptance_events WHERE job_id=?",
+                    (job_id,),
+                ).fetchone()
+                if seen[0] != expected_seq or seen[1] != expected_seq:
+                    raise StoreConflict("签认已改变，请重新核对修订")
             if row["video_id"] != snapshot.get("video_id"):
                 raise StoreError("报告与播出编号不匹配")
             if expected:

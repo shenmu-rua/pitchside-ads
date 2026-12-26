@@ -328,3 +328,114 @@ def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):
         assert len(client.get(path + "/revisions").json()) == 2
         assert not client.post(ROOT + "/verify", json=pub).json()["current"]
         assert client.get(path + "/acceptance").json()["state"] == "stale"
+
+
+def _preview_request():
+    return {
+        "operator": "reviewer",
+        "reason": "按示例条款演练",
+        "expected_revision": 1,
+        "expected_seq": 0,
+        "rules": {"version": "example-q2", "min_duration_ms": 137},
+        "rates": [
+            {
+                "price": "0.000100",
+                "start_ms": 0,
+                "end_ms": 2100,
+                "currency": "CNY",
+                "scenario": True,
+            }
+        ],
+    }
+
+
+def _terms_for(job):
+    return {
+        "contract_id": "fixture",
+        "video_id": job["video_id"],
+        "brand_id": "x",
+        "party_a": {"id": "alpha", "name": "甲方"},
+        "party_b": {"id": "beta", "name": "乙方"},
+        "metric": "effective_seconds",
+        "condition": "gte",
+        "minimum_seconds": "1.25",
+    }
+
+
+def test_preview_is_read_only_deterministic_and_binds_reason_operator_rates(client, tmp_path):
+    client.app.state.football.models = _Models()
+    path, item = _wait(client, _post(client, _video(tmp_path), "clip.avi"))
+    url = path + "/revisions"
+    body = _preview_request()
+
+    def preview(**update):
+        return client.post(url + "/preview", json={**body, **update})
+
+    reply = preview()
+    assert reply.status_code == 200, reply.text
+    result = reply.json()
+    assert "no-store" in reply.headers["cache-control"]
+    assert result == preview().json()
+    assert result["report"]["rules"]["min_duration_ms"] == 137
+    assert result["report"]["rates"][0]["price"] == "0.000100"
+    assert result["job_id"] == item["id"] and result["expected_seq"] == 0
+    assert preview(expected_revision=2).status_code == 409
+    assert preview(expected_seq=1).status_code == 409
+    assert preview(expected_seq=False).status_code == 422
+    assert preview(preview_sha256="0" * 64).status_code == 422
+    assert preview(operator="").status_code == 422
+    assert preview(rates=[*body["rates"], *body["rates"]]).status_code == 400
+    assert client.get(path + "/detail").json() == item
+    approved = {**body, "preview_sha256": result["preview_sha256"]}
+    for change in [
+        {"operator": "other"},
+        {"reason": "other"},
+        {"rates": []},
+        {"rules": {"version": "another"}},
+        {"preview_sha256": "0" * 64},
+        {"expected_seq": None},
+    ]:
+        assert client.post(url, json={**approved, **change}).status_code == 409
+    assert client.get(path + "/detail").json() == item
+    saved = client.post(url, json=approved)
+    assert saved.status_code == 200, saved.text
+    result2 = saved.json()
+    assert result2["report"] == result["report"]
+    assert result2["revision"] == 2 and len(result2["exports"]) == 2
+    assert client.post(url, json=approved).status_code == 409
+    assert client.get(path + "/report?revision=1").json() == item["report"]
+
+
+def test_revision_cannot_race_a_change_in_contract(client, tmp_path, monkeypatch):
+    service = client.app.state.football
+    service.models = _Models()
+    path, item = _wait(client, _post(client, _video(tmp_path), "clip.avi"))
+    body = _preview_request()
+    preview = client.post(path + "/revisions/preview", json=body).json()
+    revise = service.store.revise
+
+    def changed(*args, **kwargs):
+        service.acceptance.save_terms(
+            item["id"], terms=_terms_for(item), expected_revision=1, expected_seq=0
+        )
+        return revise(*args, **kwargs)
+
+    monkeypatch.setattr(service.store, "revise", changed)
+    submitted = client.post(
+        path + "/revisions", json={**body, "preview_sha256": preview["preview_sha256"]}
+    )
+    assert submitted.status_code == 409, submitted.text
+    assert client.get(path + "/acceptance").json()["seq"] == 1
+    assert client.get(path + "/detail").json()["revision"] == 1
+    assert client.get(path + "/report").json() == item["report"]
+    assert len(client.get(path + "/revisions").json()) == 1
+    assert client.post(path + "/revisions/preview", json=body).status_code == 409
+
+
+def test_preview_requires_operator_before_reading_body(client, monkeypatch):
+    key = secrets.token_urlsafe(30)
+    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("ODP_FOOTBALL_READ_KEY", key)
+    url = ROOT + "/jobs/" + "0" * 32 + "/revisions/preview"
+    assert client.post(url, content=b"broken").status_code == 401
+    assert client.post(url, content=b"broken", headers={"X-API-Key": key}).status_code == 403

@@ -256,7 +256,18 @@ def report(jobs: Jobs, job_id: JobId, revision: Positive | None = None) -> spec.
     return jobs.report(job_id, revision)
 
 
-@router.post("/jobs/{job_id}/revisions", summary="用完整复核集合、规则或费率重算，未传项沿用")
+@router.post(
+    "/jobs/{job_id}/revisions/preview", summary="按当前报告和签认序号预览完整重算，不写入版本"
+)
+def preview_revision(jobs: Jobs, job_id: JobId, body: spec.Preview) -> spec.DraftResult:
+    return spec.DraftResult.model_validate(
+        jobs.preview(job_id, **body.model_dump(exclude_none=True))
+    )
+
+
+@router.post(
+    "/jobs/{job_id}/revisions", summary="重算并写入新修订，未传项沿用。可绑定预览摘要和签认序号"
+)
 def revise(jobs: Jobs, job_id: JobId, body: spec.Revision) -> spec.Item:
     return spec.Item.model_validate(jobs.revise(job_id, **body.model_dump(exclude_none=True)))
 

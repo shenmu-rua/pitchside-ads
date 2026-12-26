@@ -462,7 +462,7 @@ export interface paths {
         /** 版本记录和修改理由 */
         get: operations["revisions_api_v1_football_jobs__job_id__revisions_get"];
         put?: never;
-        /** 用完整复核集合、规则或费率重算，未传项沿用 */
+        /** 重算并写入新修订，未传项沿用。可绑定预览摘要和签认序号 */
         post: operations["revise_api_v1_football_jobs__job_id__revisions_post"];
         delete?: never;
         options?: never;
@@ -481,6 +481,23 @@ export interface paths {
         get: operations["report_api_v1_football_jobs__job_id__report_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/football/jobs/{job_id}/revisions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 按当前报告和签认序号预览完整重算，不写入版本 */
+        post: operations["preview_revision_api_v1_football_jobs__job_id__revisions_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -958,6 +975,29 @@ export interface components {
             /** Candidate Id */
             candidate_id?: string | null;
         };
+        /** DraftResult */
+        DraftResult: {
+            /** Job Id */
+            job_id: string;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Expected Seq */
+            expected_seq: number;
+            /** Operator */
+            operator: string;
+            /** Reason */
+            reason: string;
+            /** Preview Sha256 */
+            preview_sha256: string;
+            /** Summary */
+            summary: {
+                [key: string]: unknown;
+            };
+            /** Report */
+            report: {
+                [key: string]: unknown;
+            };
+        };
         /**
          * ErrorBody
          * @description 所有出错响应的格式（IF-APP-03）：说明发生了什么，提示怎么改。
@@ -1157,6 +1197,22 @@ export interface components {
             /** Clutter Penalty */
             clutter_penalty?: number | null;
         };
+        /** Preview */
+        Preview: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Operator */
+            operator: string;
+            /** Reason */
+            reason: string;
+            /** Reviews */
+            reviews?: components["schemas"]["Change"][] | null;
+            rules?: components["schemas"]["Policy"] | null;
+            /** Rates */
+            rates?: components["schemas"]["Price"][] | null;
+            /** Expected Seq */
+            expected_seq: number;
+        };
         /** Price */
         Price: {
             /** Start Ms */
@@ -1337,6 +1393,10 @@ export interface components {
             rules?: components["schemas"]["Policy"] | null;
             /** Rates */
             rates?: components["schemas"]["Price"][] | null;
+            /** Expected Seq */
+            expected_seq?: number | null;
+            /** Preview Sha256 */
+            preview_sha256?: string | null;
         };
         /** Samples */
         Samples: {
@@ -4253,6 +4313,122 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description 请求不对，按提示修改 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 缺少本机访问密钥 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 来源、角色或签认身份不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 找不到 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 当前状态下不能这样做（例如模型没有阈值） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 上传的内容太大 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 不是能检测的图片 */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 参数格式不对 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 队列已满 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 暂时不能处理（例如还没有可用的模型） */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_revision_api_v1_football_jobs__job_id__revisions_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftResult"];
                 };
             };
             /** @description 请求不对，按提示修改 */

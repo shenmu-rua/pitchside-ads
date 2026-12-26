@@ -66,13 +66,33 @@ class Change(Input):
     reason: str | None = Field(None, max_length=512)
 
 
-class Revision(Input):
+class Draft(Input):
     expected_revision: int = Field(ge=1)
     operator: Name
     reason: str = Field(min_length=1, max_length=512)
     reviews: list[Change] | None = Field(None, max_length=2000)
     rules: Policy | None = None
     rates: list[Price] | None = Field(None, max_length=256)
+
+
+class Preview(Draft):
+    expected_seq: int = Field(ge=0)
+
+
+class Revision(Draft):
+    expected_seq: int | None = Field(None, ge=0)
+    preview_sha256: Digest | None = None
+
+
+class DraftResult(BaseModel):
+    job_id: str
+    expected_revision: int
+    expected_seq: int
+    operator: str
+    reason: str
+    preview_sha256: Digest
+    summary: Object
+    report: Object
 
 
 class Party(Input):

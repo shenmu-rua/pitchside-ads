@@ -297,6 +297,65 @@ class FootballReports:
             raise StoreNotFound("没有保存该帧图片，请检查帧号和图片预算")
         return verified(job_dir(self.root, job_id) / path, frame[kind + "_sha256"])
 
+    def _draft(
+        self,
+        job_id: str,
+        *,
+        expected_revision: int,
+        operator: str,
+        reason: str,
+        expected_seq: int | None = None,
+        reviews: list[dict] | None = None,
+        rules: dict | None = None,
+        rates: list[dict] | None = None,
+    ) -> dict:
+        """复用同一核算路径。预览不写业务表、审计或文件。"""
+        operator, reason = text(operator, 96), text(reason, 512)
+        view = self.acceptance.get(job_id)
+        if expected_seq is not None and (
+            type(expected_seq) is not int or expected_seq != view["seq"]
+        ):
+            raise StoreConflict("验收记录已变化，请重新核对")
+        row = _published(self.store.get(job_id, detail=True))
+        if (
+            type(expected_revision) is not int
+            or row["revision"] != expected_revision
+            or view["revision"] != expected_revision
+        ):
+            raise StoreConflict("当前报告已改变，请先核对最新修订")
+        if row["source_kind"] == "image":
+            raise StoreConflict("单图只提供定位，不能进行计时复核或计价")
+        old = row["report"]
+        policy, prices = pricing(
+            old["rules"] if rules is None else rules,
+            old["rates"] if rates is None else rates,
+        )
+        edits = _edits(old, reviews, operator, reason)
+        report = STAGES.get("exposure")()(
+            row["video_id"],
+            _observations(row["observations"]),
+            policy,
+            reviews=edits,
+            rates=prices,
+        )
+        if report == old:
+            raise StoreConflict("报告内容没有变化")
+        draft = {
+            "job_id": job_id,
+            "expected_revision": expected_revision,
+            "expected_seq": view["seq"],
+            "operator": operator,
+            "reason": reason,
+            "summary": summarize(row["summary"], report),
+            "report": report,
+        }
+        draft["preview_sha256"] = hashlib.sha256(_json(draft).encode("utf-8")).hexdigest()
+        return draft
+
+    def preview(self, job_id: str, **fields) -> dict:
+        with self._export_lock:
+            return self._draft(job_id, **fields)
+
     def revise(
         self,
         job_id: str,
@@ -307,38 +366,34 @@ class FootballReports:
         reviews: list[dict] | None = None,
         rules: dict | None = None,
         rates: list[dict] | None = None,
+        expected_seq: int | None = None,
+        preview_sha256: str | None = None,
     ) -> dict:
-        operator, reason = text(operator, 96), text(reason, 512)
         with self._export_lock:
-            row = _published(self.store.get(job_id, detail=True))
-            if type(expected_revision) is not int or row["revision"] != expected_revision:
-                raise StoreConflict("当前报告已改变，请先核对最新修订")
-            if row["source_kind"] == "image":
-                raise StoreConflict("单图只提供定位，不能进行计时复核或计价")
-            old = row["report"]
-            policy, prices = pricing(
-                old["rules"] if rules is None else rules,
-                old["rates"] if rates is None else rates,
+            draft = self._draft(
+                job_id,
+                expected_revision=expected_revision,
+                operator=operator,
+                reason=reason,
+                expected_seq=expected_seq,
+                reviews=reviews,
+                rules=rules,
+                rates=rates,
             )
-            edits = _edits(old, reviews, operator, reason)
-            report = STAGES.get("exposure")()(
-                row["video_id"],
-                _observations(row["observations"]),
-                policy,
-                reviews=edits,
-                rates=prices,
-            )
-            if report == old:
-                raise StoreConflict("报告内容没有变化")
+            if preview_sha256 is not None and (
+                expected_seq is None or preview_sha256 != draft["preview_sha256"]
+            ):
+                raise StoreConflict("提交与预览不一致，请重新核对")
             self.store.revise(
                 job_id,
                 expected_revision,
-                report,
-                operator=operator,
-                reason=reason,
-                summary=summarize(row["summary"], report),
+                draft["report"],
+                operator=draft["operator"],
+                reason=draft["reason"],
+                summary=draft["summary"],
+                expected_seq=draft["expected_seq"],
             )
-            del old, row, report
+            del draft
             self._automatic(job_id, expected_revision + 1)
             return self.get(job_id, detail=True)
 
