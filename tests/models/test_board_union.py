@@ -215,3 +215,22 @@ def test_context_residual_is_optional_exact_and_trainable():
     for wrong in (delta[0], delta[:1], delta[:, :63], delta[:, :, :0], delta.byte()):
         with pytest.raises(ConfigError, match="残差"):
             decoder(sample, residual=wrong)
+
+
+def test_probability_map_uses_fp32_inside_outer_autocast():
+    torch = pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    conv = torch.nn.Conv2d(3, 1, 1).eval()
+    x = np.arange(38 * 65 * 3, dtype=np.uint8).reshape(38, 65, 3)
+
+    def infer(batch):
+        logits = conv(batch)
+        assert logits.dtype == torch.float32
+        return logits[:, 0]
+
+    normal = probability_map(infer, x, 96, "cpu")
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        reduced = probability_map(infer, x, 96, torch.device("cpu"))
+        assert torch.is_autocast_enabled("cpu")
+    assert np.array_equal(normal, reduced)

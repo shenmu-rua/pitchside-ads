@@ -155,7 +155,8 @@ def probability_map(model, image, imgsz: int, device):
     x, y = dw // 2, dh // 2
     padded = np.full((h + dh, w + dw, 3), 114, dtype=np.uint8)
     padded[y : y + h, x : x + w] = cv2.resize(image, (w, h), interpolation=cv2.INTER_LINEAR)
-    with torch.inference_mode():
+    # inference_mode 仅关闭梯度。调用方可能在更外层开启了混合精度。
+    with torch.inference_mode(), torch.autocast(torch.device(device).type, enabled=False):
         batch = torch.from_numpy(padded).permute(2, 0, 1).unsqueeze(0).to(device).float().div_(255)
         logits = model(batch)
         # sigmoid 会将正负无穷映射到 1 和 0。先检查包括补边在内的完整输出。
