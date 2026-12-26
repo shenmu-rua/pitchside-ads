@@ -606,83 +606,82 @@ impl ContractDesk {
         } else {
             "保存无署名条款草稿"
         };
-        egui::Window::new("提交前核对")
-            .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
-            .collapsible(false)
-            .resizable(false)
-            .default_width(480.)
-            .max_height(ctx.screen_rect().height() - 75.)
-            .vscroll(true)
-            .show(ctx, |ui| {
-                ui.set_max_width(488.);
-                ui.label(text(title, 19., LIME).strong());
-                ui.label(text(
-                    format!(
-                        "{}    /    R{:02}    /    E{:02}",
-                        d.job.match_name, a.revision, a.seq
-                    ),
-                    13.,
-                    TYPE,
-                ));
-                read_terms(ui, &f.terms);
-                if let Some(p) = &a.current {
-                    if request.action == ContractAction::Decide {
-                        pair(ui, "本次签认版次", format!("V{}", label(p, "version")));
-                        evidence_label(ui, &label(p, "sha256"));
-                    } else {
-                        pair(ui, "已有发布版", format!("V{}", label(p, "version")));
-                    }
-                }
-                if let Some(id) = request.body["candidate_id"].as_str() {
-                    pair(ui, "关联候选", id);
-                }
-                if let Some(n) = request.body["dispute_id"].as_u64() {
-                    pair(ui, "处置争议", format!("#{n}"));
-                }
-                if let Some(s) = request.body["reason"].as_str().filter(|s| !s.is_empty()) {
-                    pair(ui, "说明", s);
-                }
-                if request.action != ContractAction::Terms {
-                    for limit in &a.limitations {
-                        ui.label(text(limit, 12., GOLD));
-                    }
-                }
-                ui.separator();
-                if request.signed {
-                    pair(ui, "操作账号", &f.actor);
-                    password(
-                        ui,
-                        &mut self.credential,
-                        "contract-secret",
-                        "此账号的签认凭据，仅本次提交",
-                    );
-                } else {
+        let modal = egui::Modal::new(egui::Id::new("confirm_contract")).show(ctx, |ui| {
+            ui.set_width(488.);
+            ScrollArea::vertical()
+                .max_height(ctx.screen_rect().height() - 75.)
+                .id_salt("confirm_contract_content")
+                .show(ui, |ui| {
+                    ui.set_max_width(478.);
+                    ui.label(text(title, 19., LIME).strong());
                     ui.label(text(
-                        "身份尚未启用。本次不会产生签名或双方意见。",
-                        12.,
-                        GOLD,
+                        format!(
+                            "{}    /    R{:02}    /    E{:02}",
+                            d.job.match_name, a.revision, a.seq
+                        ),
+                        13.,
+                        TYPE,
                     ));
-                }
-                ui.checkbox(&mut self.acknowledged, "已核对本次内容、操作身份和结论限制");
-                ui.horizontal(|ui| {
-                    if ui.button("返回检查").clicked() {
-                        close = true;
+                    read_terms(ui, &f.terms);
+                    if let Some(p) = &a.current {
+                        if request.action == ContractAction::Decide {
+                            pair(ui, "本次签认版次", format!("V{}", label(p, "version")));
+                            evidence_label(ui, &label(p, "sha256"));
+                        } else {
+                            pair(ui, "已有发布版", format!("V{}", label(p, "version")));
+                        }
                     }
-                    let enabled =
-                        self.acknowledged && (!request.signed || !self.credential.is_empty());
-                    if ui.add_enabled(enabled, action(title)).clicked() {
-                        next = Some(Next::Write(request, mem::take(&mut self.credential)));
-                        close = true;
+                    if let Some(id) = request.body["candidate_id"].as_str() {
+                        pair(ui, "关联候选", id);
                     }
+                    if let Some(n) = request.body["dispute_id"].as_u64() {
+                        pair(ui, "处置争议", format!("#{n}"));
+                    }
+                    if let Some(s) = request.body["reason"].as_str().filter(|s| !s.is_empty()) {
+                        pair(ui, "说明", s);
+                    }
+                    if request.action != ContractAction::Terms {
+                        for limit in &a.limitations {
+                            ui.label(text(limit, 12., GOLD));
+                        }
+                    }
+                    ui.separator();
+                    if request.signed {
+                        pair(ui, "操作账号", &f.actor);
+                        password(
+                            ui,
+                            &mut self.credential,
+                            "contract-secret",
+                            "此账号的签认凭据，仅本次提交",
+                        );
+                    } else {
+                        ui.label(text(
+                            "身份尚未启用。本次不会产生签名或双方意见。",
+                            12.,
+                            GOLD,
+                        ));
+                    }
+                    ui.checkbox(&mut self.acknowledged, "已核对本次内容、操作身份和结论限制");
+                    ui.horizontal(|ui| {
+                        if ui.button("返回检查").clicked() {
+                            close = true;
+                        }
+                        let enabled =
+                            self.acknowledged && (!request.signed || !self.credential.is_empty());
+                        if ui.add_enabled(enabled, action(title)).clicked() {
+                            next = Some(Next::Write(request, mem::take(&mut self.credential)));
+                            close = true;
+                        }
+                    });
                 });
-            });
-        if close || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        });
+        if close || modal.should_close() {
             self.dismiss();
         }
         next
     }
 }
-use egui::Vec2;
+
 impl Desktop {
     pub(super) fn contract_ui(&mut self, ctx: &Context) {
         let (Some(d), Some(a)) = (&self.work.detail, &self.work.acceptance) else {

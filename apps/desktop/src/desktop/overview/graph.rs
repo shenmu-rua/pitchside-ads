@@ -31,9 +31,15 @@ pub(super) fn plot(ui: &mut Ui, t: &Timeline, p: &Profile) -> Option<u64> {
     let scale = ((max * 100.).ceil().max(1.)) / 100.;
     ui.horizontal_wrapped(|ui| {
         ui.label(text("栏面占画面比例", 14., TYPE).strong());
-        ui.label(text("■  时长加权均值", 11., LIME));
-        ui.label(text("▬  峰值", 11., AQUA));
-        ui.label(text("■  间断或缺图", 11., GOLD));
+        for (label, col, height) in [
+            ("时长加权均值", LIME, 8.),
+            ("峰值", AQUA, 2.),
+            ("间断或缺图", GOLD, 5.),
+        ] {
+            let (r, _) = ui.allocate_exact_size(vec2(9., height), Sense::hover());
+            ui.painter().rect_filled(r, 0., col);
+            ui.label(text(label, 11., DIM));
+        }
         if ui.available_width() > 160. {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(text("单击定位原始采样", 11., DIM));

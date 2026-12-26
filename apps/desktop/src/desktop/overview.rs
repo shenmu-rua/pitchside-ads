@@ -5,6 +5,7 @@ use odp_desktop::{
     timeline::{Timeline, timecode},
 };
 use serde_json::Value;
+mod delivery;
 mod graph;
 mod sections;
 
@@ -23,6 +24,7 @@ pub(super) struct Dashboard {
     profile: Option<(usize, Profile)>,
     filter: String,
     issue: usize,
+    pending: Option<delivery::Authorization>,
 }
 #[derive(Default)]
 struct Response {
@@ -31,6 +33,7 @@ struct Response {
     goto: Option<Space>,
     retry: bool,
     refresh: bool,
+    release: Option<delivery::Authorization>,
 }
 fn ms(row: &Value, key: &str) -> String {
     row[key]
@@ -114,7 +117,7 @@ fn totals(ui: &mut Ui, d: &Detail) {
     };
     let metrics = [
         ("栏面可见估计", ms(s, "board_visible_ms"), portion, LIME),
-        ("有效观察窗口", ms(s, "observed_ms"), note, TYPE),
+        ("已观察时长", ms(s, "observed_ms"), note, TYPE),
         ("品牌有效覆盖", duration, desc.to_owned(), c),
         (
             "解码帧数",
@@ -263,7 +266,11 @@ impl Dashboard {
         ui.add(egui::Label::new(text(&d.job.title, 13., DIM)).truncate())
             .on_hover_text(&d.job.id);
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.;
+            ui.spacing_mut().item_spacing.x = if ui.available_width() >= 590. {
+                19.
+            } else {
+                11.
+            };
             for (item, label) in [
                 (Page::Summary, "播出总览"),
                 (Page::Brands, "品牌明细"),
@@ -368,6 +375,13 @@ impl Desktop {
                                     &mut answer,
                                 ),
                             }
+                            answer.release = self.dashboard.approval(
+                                ui,
+                                d,
+                                a,
+                                self.connection.catalog.as_ref(),
+                                allowed && !self.download.busy && !self.show_service,
+                            );
                         });
                 } else {
                     ui.label(text(&job.match_name, 23., TYPE).strong());
@@ -435,6 +449,9 @@ impl Desktop {
                     } else {
                         self.error("未能匹配当前采样时间，请核对来源或等待帧清单载入。");
                     }
+                }
+                if let Some(request) = answer.release {
+                    self.export(ctx, request);
                 }
                 if answer.refresh {
                     self.open(ctx, &id);

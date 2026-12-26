@@ -130,7 +130,8 @@ enum Event {
     Picked(Result<Option<PathBuf>>),
     Submitted(Result<Box<Job>>),
     Updated(Result<Box<Job>>),
-    Saved(Result<Option<PathBuf>>),
+    Saved(String, Result<Option<(PathBuf, bool)>>),
+    Rendered(Result<String>),
     Proof(Result<odp_desktop::publication::Proof>),
     Write(Result<String>),
 }
@@ -362,14 +363,22 @@ impl Desktop {
                 } else {
                     Some(PathBuf::from(typed))
                 };
-                if let Some(dest) = path.as_ref() {
-                    c.download(&id, &item, dest, |n, len| {
-                        progress.store(n * 100 / len, Ordering::Relaxed)
-                    })?;
+                let Some(dest) = path else {
+                    return Ok(None);
+                };
+                let current = || {
+                    c.acceptance(&id)
+                        .map(|a| a.revision == item.revision && a.seq == item.acceptance_seq)
+                };
+                if !current()? {
+                    return Err("报告或签认已更新，请刷新后选择当前核验包。".into());
                 }
-                Ok(path)
+                c.download(&id, &item, &dest, |n, len| {
+                    progress.store(n * 100 / len, Ordering::Relaxed)
+                })?;
+                Ok(Some((dest, current().unwrap_or(false))))
             })();
-            Event::Saved(result)
+            Event::Saved(id, result)
         })
     }
     fn handle(&mut self, ctx: &Context, event: Event) {
@@ -476,12 +485,37 @@ impl Desktop {
                     }
                 }
             }
-            Event::Saved(r) => {
+            Event::Rendered(result) => {
+                self.working = false;
+                match result {
+                    Ok(msg) => {
+                        self.notice(msg);
+                        self.open(ctx, &self.work.selected.clone());
+                    }
+                    Err(err) => {
+                        self.work.stale = true;
+                        self.error(err);
+                    }
+                }
+            }
+            Event::Saved(job, r) => {
                 self.download.busy = false;
                 match r {
-                    Ok(Some(path)) => {
-                        self.download.path.clear();
-                        self.notice(format!("摘要已核对，已保存至 {}", path.display()));
+                    Ok(Some((path, current))) => {
+                        if job == self.work.selected {
+                            self.download.path.clear();
+                        }
+                        if current {
+                            self.notice(format!("摘要和版本已核对，已保存至 {}", path.display()));
+                        } else {
+                            if job == self.work.selected {
+                                self.work.stale = true;
+                            }
+                            self.error(format!(
+                                "文件摘要正确，当前有效性需重新核查。已保存至 {}",
+                                path.display()
+                            ));
+                        }
                     }
                     Err(e) => self.error(e),
                     _ => {}
@@ -541,7 +575,12 @@ impl Desktop {
     fn bar(&mut self, ui: &mut Ui) {
         ui.horizontal_centered(|ui| {
             brand(ui);
-            ui.add_space(14.);
+            ui.spacing_mut().item_spacing.x = if ui.available_width() >= 880. {
+                20.
+            } else {
+                10.
+            };
+            ui.add_space(9.);
             if nav(ui, "素材导入", self.space == Space::Import) {
                 self.space = Space::Import
             }
@@ -772,6 +811,9 @@ impl eframe::App for Desktop {
             Space::Results => self.overview_ui(ctx),
             Space::Review => self.review_ui(ctx),
             Space::Contract => self.contract_ui(ctx),
+        }
+        if self.space != Space::Results || self.show_service {
+            self.dashboard.clear_release();
         }
         if self.space != Space::Contract || self.show_service {
             self.contracts.dismiss();
