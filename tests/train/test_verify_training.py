@@ -105,3 +105,137 @@ def test_boundary_hook_evidence_must_match_recipe(tmp_path):
         write_json(path, {**report, **changed})
         with pytest.raises(ValueError, match="边界加权"):
             check(tmp_path, config, info, args)
+
+
+@pytest.mark.parametrize(
+    "change", [None, "step", "wrong_tie", "count", "loss", "device", "arch", "source"]
+)
+def test_union_validation_and_history(tmp_path, change):
+    from odplatform.common.fileio import write_json
+    from odplatform.models.board_union import ARCH
+    from odplatform.train.trainers.board_union import DEFAULTS
+
+    details = {"model": "yolo11s-seg.pt"}
+    framework = {
+        **DEFAULTS,
+        "epochs": 2,
+        "warmup_epochs": 1,
+        "imgsz": 64,
+        "device": "cpu",
+        "amp": "fp32",
+    }
+    args = {**framework, "model": details["model"], "task": "segment", "optimizer": "AdamW"}
+    scores = {"union_iou": 0.5, "pixel_precision": 0.75, "pixel_recall": 0.6}
+    card = SimpleNamespace(
+        arch=ARCH, task="segment", classes=["board"], mlflow_run="record", metrics=scores
+    )
+    entry = SimpleNamespace(dir=tmp_path, card=card)
+    row = {
+        **scores,
+        "seg_loss": 1.5,
+        "bce_loss": 0.8,
+        "dice_loss": 0.7,
+        "lr": 0.0005,
+        "encoder_lr": 0.000075,
+    }
+    for i in (1, 2):
+        append_epoch(tmp_path / "metrics.csv", {"epoch": i, **row})
+        append_csv_row(tmp_path / "framework/results.csv", {"epoch": i, **row})
+    doc = {
+        "arch": ARCH,
+        "best": {"epoch": 1, "metrics": scores},
+        "train": 5,
+        "val": 2,
+        "updates": 4,
+        "selection": "max(union_iou, -epoch)",
+        "validation_threshold": 0.5,
+        "device": "cpu",
+        "shape": [32, 64],
+        "parameters": 123,
+        "torch": "2",
+        "ultralytics": "8",
+    }
+    source = {
+        k + "_sha256": "c" * 64 for k in ("union_data", "union_train", "union_optim", "decoder")
+    }
+    if change == "wrong_tie":
+        doc["best"]["epoch"] = 2
+    elif change == "count":
+        doc["updates"] = 2
+    elif change == "device":
+        doc["device"] = "cuda:0"
+    elif change == "arch":
+        card.arch = "unrelated"
+    elif change == "source":
+        source["decoder_sha256"] = "truncated"
+    write_json(tmp_path / "framework/union.json", doc)
+
+    def history(run, key):
+        value = 1.51 if change == "loss" and key == "seg_loss" else row[key]
+        return [
+            SimpleNamespace(step=i, value=value) for i in ((1, 1) if change == "step" else (1, 2))
+        ]
+
+    def check():
+        config = {"framework": framework, "trainer": {"params": details}}
+        return audit["_union_evidence"](
+            entry,
+            config,
+            args,
+            source,
+            {"train": 5, "val": 2},
+            SimpleNamespace(get_metric_history=history),
+            False,
+        )
+
+    if change is None:
+        verified = check()
+        assert verified["epochs"] == 2 and verified["union"]["best"]["epoch"] == 1
+        assert verified["checkpoint"] is None
+    else:
+        with pytest.raises(ValueError):
+            check()
+
+
+def test_logo_guard_checks_actual_augmented_samples(tmp_path):
+    from odplatform.common.fileio import write_json
+
+    args = dict(
+        task="obb",
+        workers=0,
+        degrees=20.0,
+        mosaic=1.0,
+        close_mosaic=10,
+        rect=False,
+        scale=0.5,
+        translate=0.1,
+        flipud=0.0,
+        fliplr=0.5,
+        shear=0,
+        perspective=0,
+        mixup=0,
+        cutmix=0,
+        copy_paste=0,
+    )
+    config = {"framework": args, "trainer": {"params": {"logo_strip": True}}}
+    inputs = {"logo_strip_sha256": "b" * 64}
+    path = tmp_path / "framework/logo_strip.json"
+    evidence = {
+        "outputs": 1520,
+        "stacked": 1330,
+        "boxes": 17800,
+        "filtered": 0,
+        "min_margin": 8.2,
+        "min_side": 12.0,
+        "margin_px": 8,
+        "gap_px": 16,
+    }
+    check = audit["_check_logo"]
+    write_json(path, evidence)
+    assert check(tmp_path, config, inputs, args)["stacked"] == 1330
+    with pytest.raises(ValueError, match="degrees"):
+        check(tmp_path, config, inputs, {**args, "degrees": 0.0})
+    for bad in ({"stacked": 0}, {"filtered": 1}, {"min_side": 1.9}, {"min_margin": -0.1}):
+        write_json(path, {**evidence, **bad})
+        with pytest.raises(ValueError, match="长条拼接"):
+            check(tmp_path, config, inputs, args)

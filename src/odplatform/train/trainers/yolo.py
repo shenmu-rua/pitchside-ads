@@ -46,6 +46,7 @@ METRIC_KEYS = {  # 平台的列名 → Ultralytics 的指标名
     requires=("ultralytics",),
     extra="train",
     predictor="ultralytics",  # 训练出的模型用哪个预测器运行（D6）
+    evidence="yolo",
 )
 class UltralyticsTrainer:
     """Ultralytics 训练器。

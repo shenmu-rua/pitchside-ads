@@ -1,4 +1,4 @@
-"""只读回查足球 YOLO 训练、发布版本和本地 MLflow，向标准输出写一行 JSON。
+"""只读回查足球训练、发布版本和本地 MLflow，向标准输出写一行 JSON。
 
 用法：uv run --no-sync python scripts/verify_training.py 数据集/train/运行编号
 核对训练证据，默认不加载模型，不对测试集推理，不修改别名和阈值。
@@ -20,6 +20,7 @@ from odplatform.data.core.version import find_version, verify_version
 from odplatform.models.card import MODEL_JSON, read_card
 from odplatform.models.catalog import ModelEntry, verify_weights
 from odplatform.train.metrics import METRICS_CSV, read_metrics
+from odplatform.train.registry import TRAINERS
 from odplatform.train.tracking import MLFLOW_DB, _flatten
 from odplatform.train.trainers.yolo import METRIC_KEYS
 
@@ -69,7 +70,7 @@ def _check_tracking(info, config, client):
     return remote
 
 
-def _check_epochs(folder, client, card, framework):
+def _check_epochs(folder, client, card, framework, *, columns=None, bounded=None):
     rows = read_metrics(folder / METRICS_CSV)
     raw = read_csv(folder / "framework" / "results.csv")
     _check(rows and len(rows) == len(raw), "平台与训练框架的记录轮数不符或为空")
@@ -80,9 +81,13 @@ def _check_epochs(folder, client, card, framework):
         _check(len(rows) == n or 0 < patience < len(rows) < n, "实际轮数与训练配方不符")
     for i, (row, original) in enumerate(zip(rows, raw, strict=True), 1):
         _check(row["epoch"] == i == float(original["epoch"]), f"第 {i} 轮编号不符")
-    metrics = {k: v for k, v in METRIC_KEYS.items() if card.task == "segment" or "(M)" not in v}
+    metrics = columns or {
+        k: v for k, v in METRIC_KEYS.items() if card.task == "segment" or "(M)" not in v
+    }
+    bounded = metrics.keys() if bounded is None else bounded
     for key, column in metrics.items():
-        _check(0 <= card.metrics[key] <= 1, f"模型卡 {key} 无效")
+        if key in bounded:
+            _check(0 <= card.metrics[key] <= 1, f"模型卡 {key} 无效")
         history = client.get_metric_history(card.mlflow_run, key.replace("-", "_"))
         _check(len(history) == len(rows), f"MLflow {key} 记录轮数不符")
         for item in sorted(history, key=lambda m: m.step):
@@ -91,9 +96,15 @@ def _check_epochs(folder, client, card, framework):
             value = item.value
             # 平台 CSV 四舍五入至六位小数，框架 results.csv 使用有效数字。
             _check(
-                0 <= value <= 1
+                math.isfinite(value)
+                and value >= 0
+                and (key not in bounded or value <= 1)
                 and rows[i - 1][key] == round(value, 6)
-                and math.isclose(value, float(raw[i - 1][column]), rel_tol=5e-5, abs_tol=5e-7),
+                and (
+                    value == float(raw[i - 1][column])
+                    if columns is not None
+                    else math.isclose(value, float(raw[i - 1][column]), rel_tol=5e-5, abs_tol=5e-7)
+                ),
                 f"第 {i} 轮 {key} 在 MLflow 与两份 CSV 中不一致",
             )
         _check(len({item.step for item in history}) == len(rows), f"MLflow {key} 步数重复")
@@ -204,6 +215,108 @@ def _checkpoint(entry, framework):
     }
 
 
+def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
+    framework = config["framework"]
+    card, folder = entry.card, entry.dir
+    return {
+        "framework": _check_runtime(framework, args, card.task),
+        "boundary": _check_boundary(folder, config, inputs, args),
+        "logo_strip": _check_logo(folder, config, inputs, args),
+        "epochs": _check_epochs(folder, client, card, framework),
+        "checkpoint": _checkpoint(entry, framework) if trusted else None,
+    }
+
+
+def _union_evidence(entry, config, args, inputs, counts, client, trusted):
+    """按逐像素指标核对缩放验证记录、优化步数、最佳轮次和张量归档。"""
+    from odplatform.models.board_union import ARCH, load_network
+    from odplatform.train.trainers.board_union import TRAIN_METRICS, VAL_METRICS, _issues
+
+    framework = config["framework"]
+    card, folder = entry.card, entry.dir
+    expected = {
+        **framework,
+        "task": "segment",
+        "model": config["trainer"]["params"]["model"],
+        "optimizer": "AdamW",
+    }
+    _check(
+        card.arch == ARCH
+        and card.classes == ["board"]
+        and card.task == "segment"
+        and args == expected
+        and not _issues(framework)
+        and all(type(args[k]) is type(v) for k, v in expected.items())
+        and set(card.metrics) == set(VAL_METRICS),
+        "并集训练模型卡或框架参数不符",
+    )
+    source_keys = ("union_data", "union_train", "union_optim", "decoder")
+    sources = {k: inputs[k + "_sha256"] for k in source_keys}
+    _check(
+        all(len(v) == 64 and set(v) <= set("0123456789abcdef") for v in sources.values()),
+        "并集训练代码摘要无效",
+    )
+    columns = {k: k for k in VAL_METRICS + TRAIN_METRICS}
+    epochs = _check_epochs(folder, client, card, framework, columns=columns, bounded=VAL_METRICS)
+    raw = read_csv(folder / "framework" / "results.csv")
+    for row in raw:
+        _check(
+            math.isclose(float(row["seg_loss"]), float(row["bce_loss"]) + float(row["dice_loss"])),
+            "并集损失分量与总损失不符",
+        )
+    best = max(raw, key=lambda row: float(row["union_iou"]))
+    best_metrics = {k: float(best[k]) for k in VAL_METRICS}
+    doc = read_json(folder / "framework" / "union.json")
+    device = args["device"]
+    expected_device = "cpu" if device == "cpu" else f"cuda:{int(device)}"
+    _check(
+        doc["best"] == {"epoch": int(best["epoch"]), "metrics": best_metrics}
+        and best_metrics == card.metrics
+        and doc["arch"] == ARCH
+        and doc["selection"] == "max(union_iou, -epoch)"
+        and doc["validation_threshold"] == 0.5
+        and doc["updates"] == math.ceil(counts["train"] / args["batch"]) * epochs
+        and doc["train"] == counts["train"]
+        and doc["val"] == counts["val"]
+        and doc["device"] == expected_device
+        and len(doc["shape"]) == 2
+        and all(x > 0 and x % 32 == 0 for x in doc["shape"])
+        and max(doc["shape"]) == math.ceil(args["imgsz"] / 32) * 32
+        and doc["parameters"] > 0
+        and doc["torch"]
+        and doc["ultralytics"],
+        "并集训练最佳轮次、数据形状或实际更新次数不符",
+    )
+    checkpoint = None
+    if trusted:
+        import torch
+
+        saved = torch.load(entry.weights, weights_only=True, map_location="cpu")
+        _check(
+            saved["epoch"] == doc["best"]["epoch"]
+            and saved["metrics"] == best_metrics
+            and saved["args"] == expected,
+            "并集权重的最佳轮次、指标或参数不符",
+        )
+        model, _ = load_network(entry.weights, "cpu")
+        _check(
+            sum(p.numel() for p in model.parameters()) == doc["parameters"]
+            and all(torch.isfinite(t).all() for t in model.state_dict().values()),
+            "并集网络的参数量或权重数值异常",
+        )
+        checkpoint = {**expected, "epoch": saved["epoch"], "ultralytics": doc["ultralytics"]}
+    return {
+        "epochs": epochs,
+        "framework": args,
+        "union": doc,
+        "sources": sources,
+        "checkpoint": checkpoint,
+    }
+
+
+AUDITORS = {"yolo": _instance_evidence, "board_union": _union_evidence}
+
+
 def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     """仅接受完整训练引用。所有核对通过才返回成功结果。"""
     _check(RUN_REF.fullmatch(ref), "请提供完整训练引用")
@@ -221,11 +334,16 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     summary, inputs = info["summary"], info["inputs"]
     config = read_yaml(folder / CONFIG_FILE)
     card = read_card(folder)
+    trainer = TRAINERS.entry(config["trainer"]["name"])
+    audit = AUDITORS.get(trainer.meta.get("evidence"))
     _check(
         dataset != "football-smoke"
         and not card.simulated
-        and card.predictor == summary["trainer"] == config["trainer"]["name"] == "ultralytics",
-        "拒绝模拟训练或非 Ultralytics 模型",
+        and not trainer.meta.get("simulated")
+        and audit is not None
+        and card.predictor == trainer.meta.get("predictor")
+        and summary["trainer"] == config["trainer"]["name"],
+        "拒绝模拟训练或缺少专项核验能力的训练器",
     )
     _check(
         config["tracking"]["mlflow"] is True
@@ -260,9 +378,6 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
         and (card.task, card.classes) in (("segment", ["board"]), ("obb", ["logo"])),
         "训练任务或类别不符",
     )
-    booked = _check_runtime(config["framework"], args, card.task)
-    boundary = _check_boundary(folder, config, inputs, args)
-    strip = _check_logo(folder, config, inputs, args)
     split = version.split()
     counts = {part: len(split.ids(part)) for part in PARTS}
     _check(all(counts.values()), "训练、验证、测试必须都有样本")
@@ -287,7 +402,7 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     client = _client()
     remote = _check_tracking(info, config, client)
     artifacts = _check_artifacts(folder, client, remote)
-    epochs = _check_epochs(folder, client, card, config["framework"])
+    details = audit(entry, config, args, inputs, counts, client, trusted_checkpoint)
     return {
         "ok": True,
         "ref": ref,
@@ -304,12 +419,9 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
         "mlflow_run": card.mlflow_run,
         "mlflow_status": remote.info.status,
         "artifacts": artifacts,
-        "epochs": epochs,
+        "trainer": summary["trainer"],
         "validation": card.metrics,
-        "framework": booked,
-        "boundary": boundary,
-        "logo_strip": strip,
-        "checkpoint": _checkpoint(entry, config["framework"]) if trusted_checkpoint else None,
+        **details,
     }
 
 
