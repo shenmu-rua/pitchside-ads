@@ -21,6 +21,7 @@ use std::{
 mod intake;
 mod library;
 mod overview;
+mod review;
 
 pub(super) const PAGE: usize = 50;
 
@@ -29,6 +30,7 @@ enum Space {
     #[default]
     Import,
     Results,
+    Review,
 }
 #[derive(Default)]
 struct Workspace {
@@ -144,6 +146,7 @@ pub struct Desktop {
     input: Input,
     library: Library,
     work: Workspace,
+    review: review::Review,
     space: Space,
     polling: Instant,
     working: bool,
@@ -167,6 +170,7 @@ impl Desktop {
             },
             library: Library::default(),
             work: Workspace::default(),
+            review: review::Review::default(),
             space: Space::Import,
             polling: Instant::now(),
             working: false,
@@ -208,6 +212,7 @@ impl Desktop {
         self.connection.error = None;
         self.library = Library::default();
         self.work = Workspace::default();
+        self.review.reset();
         self.space = Space::Import;
         self.confirm_abort = None;
         self.message = None;
@@ -243,6 +248,7 @@ impl Desktop {
         self.work.loading = true;
         self.work.ticket += 1;
         if self.work.selected != id {
+            self.review.reset();
             self.work.selected = id.to_owned();
             self.work.detail = None;
             self.work.acceptance = None;
@@ -500,6 +506,11 @@ impl Desktop {
             {
                 self.space = Space::Results
             }
+            if self.work.detail.as_ref().is_some_and(|d| d.job.done())
+                && nav(ui, "证据复核", self.space == Space::Review)
+            {
+                self.space = Space::Review
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
                     .add_enabled(!self.working, action("  +   导入录像  "))
@@ -680,7 +691,15 @@ impl eframe::App for Desktop {
             .exact_height(30.)
             .frame(frame(BASE, 12, 0))
             .show(ctx, |ui| self.foot(ui));
-        if self.show_library {
+        if self.space == Space::Review {
+            self.prepare_review(ctx)
+        } else {
+            self.review.pause();
+            self.review.monitor.collect(ctx);
+        }
+        if self.show_library
+            && (self.space != Space::Review || ctx.available_rect().width() >= 1020.)
+        {
             let top = (ctx.screen_rect().width() * 0.28).min(410.);
             egui::SidePanel::left("library")
                 .default_width(254.)
@@ -692,6 +711,7 @@ impl eframe::App for Desktop {
         match self.space {
             Space::Import => self.intake_ui(ctx),
             Space::Results => self.overview_ui(ctx),
+            Space::Review => self.review_ui(ctx),
         }
         self.service(ctx);
         if let Some(id) = self.confirm_abort.clone() {

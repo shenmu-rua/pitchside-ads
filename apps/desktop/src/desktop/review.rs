@@ -1,0 +1,394 @@
+//! Archived observations and temporary source replay have separate labels and selection keys.
+use super::{overview::pair, *};
+use egui::{Align2, Color32, FontId, Key as Hotkey, Pos2, Rect, Sense, Stroke, Vec2, pos2};
+use odp_desktop::{
+    evidence::{Layer, Target},
+    monitor::{Key, Monitor, Picture, Source as Clip},
+    timeline::{Sample, Timeline, parse_timecode, timecode},
+};
+
+mod canvas;
+mod transport;
+
+#[derive(Clone, Copy, Default, Eq, PartialEq, Debug)]
+pub(super) enum Mode {
+    Original,
+    #[default]
+    Overlay,
+    Mask,
+    Wipe,
+    Source,
+}
+impl Mode {
+    fn keys(self, t: &Timeline) -> (Option<Key>, Option<Key>) {
+        let index = t.index_at(t.cursor());
+        let layer = |l| index.map(|i| Key::Evidence(i, l));
+        match self {
+            Self::Original => (layer(Layer::Original), None),
+            Self::Overlay => (layer(Layer::Overlay), None),
+            Self::Mask => (layer(Layer::Mask), None),
+            Self::Wipe => (layer(Layer::Original), layer(Layer::Overlay)),
+            Self::Source => (Some(Key::Replay(Target::Time(t.cursor()))), None),
+        }
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Original => "原图",
+            Self::Overlay => "叠加",
+            Self::Mask => "掩膜",
+            Self::Wipe => "对比",
+            Self::Source => "原片定位",
+        }
+    }
+}
+pub(super) struct Review {
+    pub(super) monitor: Monitor,
+    pub(super) mode: Mode,
+    last_tick: Option<Instant>,
+    time_input: String,
+    time_error: bool,
+    inspect: bool,
+    zoom: f32,
+    offset: Vec2,
+    split: f32,
+    by_frame: bool,
+    requested_frame: Option<u64>,
+    show_info: bool,
+    drag_window: Option<u64>,
+}
+impl Default for Review {
+    fn default() -> Self {
+        Self {
+            monitor: Monitor::default(),
+            mode: Mode::Overlay,
+            last_tick: None,
+            time_input: String::new(),
+            time_error: false,
+            inspect: true,
+            zoom: 1.,
+            offset: Vec2::ZERO,
+            split: 0.48,
+            by_frame: false,
+            requested_frame: None,
+            show_info: true,
+            drag_window: None,
+        }
+    }
+}
+impl Review {
+    pub(super) fn reset(&mut self) {
+        self.monitor.reset();
+        // Retain the two read lanes until outstanding transfers have completed.
+        let monitor = std::mem::take(&mut self.monitor);
+        *self = Self {
+            monitor,
+            ..Self::default()
+        };
+    }
+    pub(super) fn pause(&mut self) {
+        self.last_tick = None;
+        if let Some(t) = self.monitor.timeline.as_mut() {
+            t.playing = false
+        }
+    }
+    fn keys(&self) -> (Option<Key>, Option<Key>) {
+        let Some(t) = self.monitor.timeline.as_ref() else {
+            return (None, None);
+        };
+        if self.mode == Mode::Source && self.by_frame {
+            let pos = self
+                .requested_frame
+                .or_else(|| t.current().map(|f| f.frame_index));
+            return (pos.map(|i| Key::Replay(Target::Frame(i))), None);
+        }
+        self.mode.keys(t)
+    }
+    fn set_mode(&mut self, mode: Mode) {
+        if mode == Mode::Source {
+            self.pause();
+        }
+        self.mode = mode;
+        self.requested_frame = None;
+    }
+    fn read(
+        &mut self,
+        client: &Client,
+        ctx: &Context,
+    ) -> (Option<Result<Picture>>, Option<Result<Picture>>) {
+        let (a, b) = self.keys();
+        let mut request = |k: Option<Key>| k.and_then(|key| self.monitor.picture(key, client, ctx));
+        (request(a), request(b))
+    }
+    pub(super) fn ready(&mut self, client: &Client, ctx: &Context) -> bool {
+        let (a, b) = self.read(client, ctx);
+        a.is_some_and(|r| r.is_ok()) && (self.mode != Mode::Wipe || b.is_some_and(|r| r.is_ok()))
+    }
+    fn controls(&mut self, ctx: &Context, shortcuts: bool) {
+        let Some(t) = self.monitor.timeline.as_mut() else {
+            return;
+        };
+        let before = t.cursor();
+        let now = Instant::now();
+        if t.playing
+            && let Some(prev) = self.last_tick
+        {
+            t.advance(now.duration_since(prev).as_secs_f64());
+        }
+        self.last_tick = Some(now);
+        if shortcuts && !ctx.wants_keyboard_input() {
+            let key = |k| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, k));
+            if key(Hotkey::ArrowLeft) {
+                t.step(false)
+            }
+            if key(Hotkey::ArrowRight) {
+                t.step(true)
+            }
+            if key(Hotkey::Home) {
+                t.seek(t.full().start)
+            }
+            if key(Hotkey::End) {
+                t.seek(t.full().end - 1)
+            }
+            if key(Hotkey::M) {
+                t.mark()
+            }
+            if key(Hotkey::I) {
+                t.set_in()
+            }
+            if key(Hotkey::O) {
+                t.set_out()
+            }
+            if key(Hotkey::Num1) {
+                self.mode = Mode::Original
+            }
+            if key(Hotkey::Num2) {
+                self.mode = Mode::Overlay
+            }
+            if key(Hotkey::Num3) {
+                self.mode = Mode::Mask
+            }
+            if key(Hotkey::Num4) {
+                self.mode = Mode::Wipe
+            }
+            if key(Hotkey::F) {
+                t.fit_all()
+            }
+            if key(Hotkey::Space) {
+                if self.mode == Mode::Source {
+                    self.mode = Mode::Overlay;
+                }
+                t.toggle()
+            }
+        }
+        if t.cursor() != before {
+            self.requested_frame = None;
+        }
+        if t.playing {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        }
+    }
+    fn frame_info(&mut self, ui: &mut Ui, detail: &Detail) {
+        let Some(t) = self.monitor.timeline.as_ref() else {
+            return;
+        };
+        let Some(f) = t.current() else {
+            ui.label(text(
+                "此处为采样缺口。没有证据帧，不能沿用上一帧结果。",
+                13.,
+                GOLD,
+            ));
+            return;
+        };
+        caption(ui, "采样检视器", &format!("F {:06}", f.frame_index));
+        ui.label(text(
+            if self.mode == Mode::Source {
+                "以下为归档采样，非临时画面"
+            } else {
+                "画面中可见栏面占比"
+            },
+            12.,
+            DIM,
+        ));
+        let ratio = 100. * f.area_ratio;
+        ui.horizontal(|ui| {
+            ui.label(text(format!("{ratio:.2}"), 33., LIME).strong().monospace());
+            ui.label(text("%", 15., LIME));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(text(format!("{} px", f.board_pixels), 11., DIM).monospace());
+            });
+        });
+        ui.add(
+            egui::ProgressBar::new(f.area_ratio as f32)
+                .desired_height(4.)
+                .fill(LIME),
+        );
+        pair(ui, "分辨率", format!("{} × {}", f.width, f.height));
+        if !t.is_still() {
+            pair(ui, "区间起点", timecode(f.start_ms));
+            pair(ui, "区间终点", timecode(f.end_ms));
+            if f.end_estimated {
+                ui.label(text("尾帧终点为估算", 12., GOLD));
+            }
+            if f.gap_before_ms > 0 {
+                ui.label(text(format!("前方缺口  {} ms", f.gap_before_ms), 12., GOLD));
+            }
+            if let Some(src) = f.source_ms {
+                pair(ui, "源时间戳", timecode(src));
+            }
+            pair(ui, "镜头", f.cut_id.to_string());
+        }
+        if let Some(threshold) = detail.config["models"]["board"]["threshold"].as_f64() {
+            pair(ui, "栏面阈值", format!("{threshold:.3}"));
+        }
+        ui.add_space(5.);
+        caption(ui, "标志与品牌", "LOGO");
+        logo_info(ui, f);
+        ui.add_space(5.);
+        caption(ui, "留存摘要", "SHA-256");
+        for (name, sha) in [
+            ("原图", &f.original_sha256),
+            ("叠加", &f.overlay_sha256),
+            ("掩膜", &f.mask_sha256),
+        ] {
+            ui.horizontal(|ui| {
+                ui.label(text(name, 12., DIM));
+                if let Some(hash) = sha {
+                    let short = hash.chars().take(12).collect::<String>();
+                    ui.label(text(short, 11., AQUA).monospace())
+                        .on_hover_text(hash);
+                    if ui
+                        .small_button("复制")
+                        .on_hover_text("复制完整摘要")
+                        .clicked()
+                    {
+                        ui.ctx().copy_text(hash.clone());
+                    }
+                } else {
+                    ui.label(text("未留存", 12., GOLD));
+                }
+            });
+        }
+        ui.label(text("加载时复算摘要，缩略图和原片定位仅供查看。", 11., DIM));
+    }
+}
+fn logo_info(ui: &mut Ui, row: &Sample) {
+    if row.logos.is_empty() {
+        let msg = match row.logo_status.as_str() {
+            "no_model" => "未配置标志模型，品牌未评估",
+            "no_board" => "未检出栏面，本帧未检索",
+            _ => "本帧没有标志候选",
+        };
+        ui.label(text(
+            msg,
+            12.,
+            if row.logo_status == "no_model" {
+                GOLD
+            } else {
+                DIM
+            },
+        ));
+    }
+    for logo in &row.logos {
+        frame(ALT, 8, 7).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(text(logo.brand_id.as_deref().unwrap_or("品牌未确认"), 14., AQUA).strong());
+            pair(ui, "检出置信度", format!("{:.1}%", logo.score * 100.));
+            pair(ui, "覆盖比", format!("{:.1}%", logo.coverage * 100.));
+            if let Some(hint) = logo
+                .recognition
+                .as_ref()
+                .and_then(|m| m["best_id"].as_str())
+            {
+                pair(ui, "近邻候选", hint);
+            }
+            if !logo.reasons.is_empty() {
+                ui.label(text(logo.reasons.join(" · "), 12., GOLD));
+            }
+            ui.label(text(&logo.id, 10., DIM).monospace());
+        });
+    }
+}
+impl Desktop {
+    pub(super) fn prepare_review(&mut self, ctx: &Context) {
+        let (Some(d), Some(client)) = (&self.work.detail, &self.connection.client) else {
+            return;
+        };
+        if !d.job.done() {
+            return;
+        }
+        let src = Clip {
+            job: d.job.id.clone(),
+            still: d.job.source_kind == "image",
+            frames_sha256: d.job.summary["frames_sha256"].as_str().map(str::to_owned),
+            file_sha256: (d.job.source_kind == "file" && self.connection.write())
+                .then(|| d.config["source"]["sha256"].as_str().map(str::to_owned))
+                .flatten(),
+        };
+        if self.review.monitor.source().is_some_and(|cur| cur != &src) {
+            self.review.reset();
+        }
+        let r = &mut self.review;
+        r.monitor.attach(src, client, ctx);
+        r.controls(ctx, !self.show_service && self.confirm_abort.is_none());
+        let Some(t) = r.monitor.timeline.as_ref() else {
+            return;
+        };
+        if t.is_still() {
+            return;
+        }
+        let h = ctx.available_rect().height();
+        let height = (h * 0.29).clamp(136., 248.);
+        egui::TopBottomPanel::bottom("tracks")
+            .resizable(true)
+            .height_range(123.0..=(h * 0.48).max(123.))
+            .default_height(height)
+            .frame(frame(PANEL, 12, 7))
+            .show(ctx, |ui| r.transport(ui, client));
+    }
+    pub(super) fn review_ui(&mut self, ctx: &Context) {
+        let (Some(d), Some(c)) = (&self.work.detail, &self.connection.client) else {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.label("请先选择已完成的分析。");
+            });
+            return;
+        };
+        let r = &mut self.review;
+        let w = ctx.available_rect().width();
+        let inline = w >= 665.;
+        if r.inspect && inline && r.monitor.timeline.is_some() {
+            egui::SidePanel::right("inspect")
+                .resizable(true)
+                .default_width(255.)
+                .width_range(218.0..=(w * 0.42).min(420.))
+                .frame(frame(PANEL, 13, 11))
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("inspect_scroll")
+                        .show(ui, |ui| r.frame_info(ui, d));
+                });
+        }
+        if r.inspect && !inline && r.monitor.timeline.is_some() {
+            egui::Window::new("检视器")
+                .default_width(245.)
+                .vscroll(true)
+                .default_open(false)
+                .show(ctx, |ui| r.frame_info(ui, d));
+        }
+        egui::CentralPanel::default()
+            .frame(frame(Color32::from_rgb(9, 11, 13), 10, 8))
+            .show(ctx, |ui| {
+                if let Some(err) = r.monitor.error.clone() {
+                    ui.label(text(err, 13., GOLD));
+                    if ui.button("重新读取帧清单").clicked() {
+                        r.monitor.error = None;
+                        ctx.request_repaint();
+                    }
+                } else if r.monitor.timeline.is_none() {
+                    ui.spinner();
+                    ui.label("正在读取时间轴和留存摘要…");
+                } else {
+                    r.canvas(ui, c, d);
+                }
+            });
+    }
+}

@@ -219,6 +219,12 @@ impl Desktop {
                 );
             }
         } else {
+            if ui
+                .add(action("打开证据时间轴").min_size(vec2(144., 32.)))
+                .clicked()
+            {
+                self.space = Space::Review;
+            }
             facts(ui, d);
             ui.add_space(12.);
             caption(ui, "交付文件", "DELIVERY");
