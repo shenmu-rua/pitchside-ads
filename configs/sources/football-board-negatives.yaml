@@ -1,0 +1,31 @@
+# 从上游 train 的 157 帧中逐帧筛查，按 1280×720 原图复核。
+# 保留两个测试场次的无栏全帧。近邻帧并非相互独立，仅供冻结后的补充误报检查。
+source: https://huggingface.co/datasets/SimulaMet-HOST/ExposureEngine
+revision: a652cd0df28c889535adb0dfdd4aad30652cca6b
+split: train
+size: [1280, 720]
+frames:
+  - stem: "12243_000012"
+    scene: 白绿球员倒地特写，草坪和其他人员局部入镜
+    sha256: 4808098e2faeecc9ba4ac975a9f383ec829a54ea37acb8f33ea26d60f82756ae
+  - stem: "12243_000015"
+    scene: 黄衣球员围拢庆祝，背景为草坪和白色场线
+    sha256: 84871f5846fc321caf914b38c03293a07c4aa3319a4d6cde01809c010bb83acb
+  - stem: "12243_000154"
+    scene: 两名球员在草坪上倒地，右下有人物局部
+    sha256: 44d2817881f6b50b80e2ea5b1f9094a2731469d68c9d75e7d379e6751981acab
+  - stem: "15542_000001"
+    scene: 白衣球员正面近景，球衣上有多处赞助标识，背景为草坪
+    sha256: de9c50ebbbb165ec7e92e00c64877660a2c4937563d2e75befd96be038ec35ce
+  - stem: "15542_000046"
+    scene: 白衣14号球员回头跑动，背景为草坪
+    sha256: 5074cf2bfb6a15817e6be1fe95b225b70ee69a08bca96698253e759e6f388545
+  - stem: "15542_000048"
+    scene: 白衣14号球员背面，草坪上叠加换人信息
+    sha256: 90d95c6a709a94502a082a08b1b4a0091a1e516fa6ff22f12991c80e714feecd
+  - stem: "15542_000052"
+    scene: 白衣14号球员近景，身后是草坪和其他球员
+    sha256: 6e6072de2f2592a79356f85a12cc09fafce081246b595fdeb088f4b5a5f239c6
+  - stem: "15542_000054"
+    scene: 白衣14号与黄衣球员入镜，背景为草坪和场线
+    sha256: 3a66cbbf8d1c1f61c460706da18ec9978badbbd3ddde1454fc1deb4be276cd15

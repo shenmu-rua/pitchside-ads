@@ -26,6 +26,14 @@
 
 主要指标是原图上单帧所有栏面预测的并集与可见栏面真值的交集像素总和，除以并集像素总和。附报有栏帧的平均 IoU、无栏帧误检计数和验证集实例掩膜 AP。只在验证集从 0.05 至 0.95 每隔 0.05 选置信度阈值，取全局 IoU 最高者，并列时取较高阈值。NMS IoU 固定为 0.70，最多保留 300 个预测。以三次验证集全局 IoU 均值决定方案，平手保留基线。该方案中取验证全局 IoU 最高的种子，并列取较小种子。冻结权重、阈值和推理参数后只评估一次测试集。没有普遍误检率保证，不设置生产别名。
 
+### 框架指标和原图指标
+
+本机 Ultralytics 8.4.255 的 `v8SegmentationLoss` 会将分割原型插值到监督掩膜的尺寸。960 方形输入下，两组的监督网格分别为 240×240 和 480×480，分割头原生输出尺寸相同。两组都使用重叠实例索引图。框架按框和掩膜的 mAP50–95 之和选择 `best.pt`。框架验证时真值掩膜的重采样路径随倍率不同，实例 AP 仅作诊断。主比较统一使用原始 PNG 上的可见栏面并集 IoU，按实际生效的 batch 和输入尺寸检查可比性。
+
+### 无栏补充检查
+
+从[标志数据来源](exposure-training.md)中预先固定 12243、15542 两场的 8 张无栏整帧。包含球衣标志、草坪、倒地或庆祝特写和转播图层。[帧清单](../configs/sources/football-board-negatives.yaml)记录场景、尺寸和 SHA-256。只用最终选中分割模型和其验证集参数评估一次，阈值以上非空掩膜的并集计为一张误报帧。保留误报像素数、掩膜和分场计数。样本由逐帧筛查选出，包含同一镜头的相邻帧，以独立的 `mask-negatives` 运行保存，不合并到官方测试，也不用于调整阈值。
+
 ## 复现入口
 
 在仓库根目录使用 Python 3.12、uv、train 和 infer 依赖组，确保激活支持 BF16 的 CUDA 版 PyTorch。此次本机从独立的 `cache/cu126` 加载 torch 2.14.1+cu126 和 torchvision 0.29.1+cu126，使用 Ultralytics 8.4.255 和 MLflow 3.19.0。缓存不随仓库分发。将三份 ZIP 放入 `cache/sources`，将核对过摘要的权重放入 `models/pretrained`。原始数据首次导入才执行不带 `--verify` 的命令。
@@ -40,7 +48,13 @@ uv run --no-sync odp data report football-board-sn f0ada83eb26d
 uv run --no-sync odp train check football-board-sn
 uv run --no-sync odp train run football-board-sn
 # 其余组合用 --set framework.seed=137 等覆盖种子，对照组再加 --set framework.mask_ratio=2
-uv run --no-sync python scripts/verify_training.py 'football-board-sn/train/<运行编号>'
+$model = 'football-board-sn/train/<运行编号>'
+uv run --no-sync python scripts/verify_training.py $model
+uv run --no-sync python scripts/evaluate_board_masks.py $model --part val --device 0 --nms-iou 0.70 --max-det 300
+# 仅对冻结的获选模型执行
+$calibration = 'football-board-sn/mask-eval/<验证编号>'
+uv run --no-sync python scripts/evaluate_board_masks.py $model --part test --calibration $calibration
+uv run --no-sync python scripts/evaluate_board_negatives.py $model --calibration $calibration
 ```
 
 每次训练自动复制独立数据目录，并在结束后深度核对发布版本。模型卡记录相对权重路径，核验脚本回读对应 MLflow 运行、逐轮指标及归档文件。追踪未完成或核对失败时，该次运行不进入对照表。
