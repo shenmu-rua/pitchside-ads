@@ -70,7 +70,12 @@ def split_samples(
     method, params = resolve_method(cfg)
     assignment = SPLITTERS.get(method)(samples, **params)
     if frozen_test is not None:
-        factory = SPLITTERS.entry(method).meta.get("freeze_key")
+        metadata = SPLITTERS.entry(method).meta
+        if metadata.get("strict_test") and frozen_test != {
+            k for k, v in assignment.items() if v == "test"
+        }:
+            raise ConfigError("冻结名单与本次划分的测试名单不一致，拒绝改变比赛、时间或场景边界")
+        factory = metadata.get("freeze_key")
         assignment = freeze_test(
             assignment,
             frozen_test,
