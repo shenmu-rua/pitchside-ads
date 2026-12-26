@@ -1,4 +1,5 @@
 //! Desktop-only presentation and transport state for the local football API.
+pub mod agreement;
 pub mod client;
 pub mod evidence;
 pub mod monitor;
