@@ -64,6 +64,7 @@ groups:
   fusion:
     - football-board-sn/mask-eval/20261226-231357-0f00
     - football-board-sn/mask-eval/20261226-232743-2d88
+    - football-board-sn/mask-eval/20261226-235839-ce09
   fusion_native: []
   fusion_tilt: []
   light: []
