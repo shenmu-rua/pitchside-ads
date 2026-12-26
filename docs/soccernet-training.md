@@ -2,7 +2,7 @@
 
 ## 数据与适用范围
 
-本次只训练转播画面中可见栏面这一类。使用 [SoccerNet-Banner](https://github.com/SoccerNet/sn-banner) 的[公开数据版本](https://huggingface.co/datasets/SoccerNet/BannerReplacement/tree/9a427d4fd1c8f31ac62468326bd8318eafcf3811)，仅作本地学术实验，原图、标签和模型不纳入 Git。按 [Gaspar 等，CVPR Workshops 2025，第 4 节](https://openaccess.thecvf.com/content/CVPR2025W/CVSPORTS/papers/Gaspar_An_End-to-End_Pipeline_for_Virtual_Banner_Replacement_in_Football_Broadcasts_CVPRW_2025_paper.pdf) 沿用官方按比赛划分的三个分区。可出现同一球场。压缩包内没有每帧的比赛或播出版本编号，不能独立逐场复核。保留分区前缀，避免同名图片混淆。
+本次只训练转播画面中可见栏面这一类。使用 [SoccerNet-Banner](https://github.com/SoccerNet/sn-banner) 的[公开数据版本](https://huggingface.co/datasets/SoccerNet/BannerReplacement/tree/9a427d4fd1c8f31ac62468326bd8318eafcf3811)，仅作本地学术实验，原图、标签和模型不纳入 Git。按 [Gaspar 等，CVPR Workshops 2025](https://openaccess.thecvf.com/content/CVPR2025W/CVSPORTS/papers/Gaspar_An_End-to-End_Pipeline_for_Virtual_Banner_Replacement_in_Football_Broadcasts_CVPRW_2025_paper.pdf) 沿用官方按比赛划分的三个分区。可出现同一球场。压缩包内没有每帧的比赛或播出版本编号，不能独立逐场复核。保留分区前缀，避免同名图片混淆。
 
 导入脚本固定三份压缩包的 SHA-256。读取调色板索引 1，排除背景、球网和遮挡。每个可表示的连通域形成一条轮廓，保留反向内环，逐像素回填检查，整图只有退化像素时拒绝作为负样本。碎片数不代表实体广告牌数。所有图片均为 1920×1080。
 
@@ -17,6 +17,8 @@
 - 质检运行 `football-board-sn/data/20261226-134827-14ca`，发布运行 `football-board-sn/data/20261226-134848-1e48`，两份报告在 `runs/football-board-sn/report/20261226-134940-ed76/`。
 - 数据版本 `football-board-sn@f0ada83eb26d`。数据指纹 `fp1:sha256:b4d7620c46f3d95d4d1d10241a92e2853d272a5d050750006828f52e5001b242`。
 - 划分指纹 `fp1:sha256:19f9c0109eeb819319daa93c75508759eb915cc625ee93439679b5dcc7c0e63c`。
+
+[逐次训练与验证记录](soccernet-results.md)
 
 ## 训练前约定
 
