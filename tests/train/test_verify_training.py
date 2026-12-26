@@ -310,3 +310,80 @@ def test_checked_refinement_counts_have_correct_area_and_bounds():
             check(doc, args | {key: 0})
     off = {k: (n if k in ("steps", "min_area", "band_radius") else 0) for k, n in report.items()}
     check({**doc, "refinement": off}, args | dict(fragment_gain=0, background_gain=0))
+
+
+@pytest.mark.parametrize("fusion, phase", [(False, True), (True, True), (True, False)])
+def test_audit_semantic_counts_and_identity(tmp_path, monkeypatch, fusion, phase):
+    from odplatform.common.fingerprint import hash_file
+    from odplatform.models import dino_features as features
+
+    check = audit["_context_counts"]
+    assert audit["AUDITORS"]["board_context"] is audit["_context_evidence"]
+    monkeypatch.setitem(check.__globals__, "pretrained_dir", lambda: tmp_path)
+    file = tmp_path / features.FILENAME
+    file.write_bytes(b"origin")
+    monkeypatch.setattr(features, "SHA256", hash_file(file))
+    monkeypatch.setattr(features, "N_BYTES", file.stat().st_size)
+    inputs = {"semantic_sha256": features.SHA256} if fusion else {}
+    args = dict(fusion=fusion, phase=phase, **inputs)
+    record = {
+        "steps": 2000,
+        "frozen": features.PARAMETERS if fusion else 0,
+        "trainable": 61,
+        "semantic_shape": ([504, 896] if phase else [476, 840]) if fusion else None,
+        "semantic_sha256": inputs.get("semantic_sha256"),
+    }
+    doc = dict(
+        parameters=61 + record["frozen"],
+        shape=[864, 1536] if phase else [544, 960],
+        updates=2000,
+        context=record,
+    )
+    check(doc, args, inputs)
+    for key, value in (
+        ("steps", 1999),
+        ("frozen", 1),
+        ("trainable", 60),
+        ("semantic_sha256", "a" * 64),
+        ("semantic_shape", [896, 504]),
+    ):
+        with pytest.raises(ValueError, match="语义训练"):
+            check({**doc, "context": record | {key: value}}, args, inputs)
+    with pytest.raises(ValueError, match="语义训练"):
+        check(doc, args, {"semantic_sha256": "a" * 64})
+    file.write_bytes(b"tamper")
+    if fusion:
+        with pytest.raises(ValueError, match="发布版本"):
+            check(doc, args, inputs)
+    else:
+        check(doc, args, inputs)
+
+
+def test_detects_drift_even_when_saved_digest_is_correct(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    from odplatform.common.fingerprint import hash_file
+    from odplatform.models import dino_features as features
+
+    check = audit["_context_counts"]
+    monkeypatch.setitem(check.__globals__, "pretrained_dir", lambda: tmp_path)
+    model = torch.nn.Module()
+    model.reader = torch.nn.Linear(2, 1).requires_grad_(False)
+    model.projection = torch.nn.Linear(1, 1)
+    path = tmp_path / features.FILENAME
+    torch.save(model.reader.state_dict(), path)
+    monkeypatch.setattr(features, "PARAMETERS", 3)
+    monkeypatch.setattr(features, "SHA256", hash_file(path))
+    monkeypatch.setattr(features, "N_BYTES", path.stat().st_size)
+    inputs = {"semantic_sha256": features.SHA256}
+    args = dict(fusion=True, phase=True, **inputs)
+    record = dict(steps=2000, frozen=3, trainable=2, semantic_shape=[504, 896], **inputs)
+    doc = dict(updates=2000, shape=[864, 1536], parameters=5, context=record)
+    check(doc, args, inputs, model)
+    model.reader.requires_grad_(True)
+    with pytest.raises(ValueError, match="可训练参数量"):
+        check(doc, args, inputs, model)
+    model.reader.requires_grad_(False)
+    with torch.no_grad():
+        model.reader.bias.add_(0.001)
+    with pytest.raises(ValueError, match="冻结张量"):
+        check(doc, args, inputs, model)

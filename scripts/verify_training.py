@@ -372,7 +372,67 @@ def _refine_evidence(entry, config, args, inputs, counts, client, trusted):
     return result
 
 
-def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, refine=False):
+def _context_counts(doc, args, inputs, model=None):
+    """核对语义分支是否真实启用。可信回读时逐张量复核冻结特征没有漂移。"""
+    from odplatform.models import dino_features as features
+
+    fusion, phase = args["fusion"], args["phase"]
+    expected_sha = features.SHA256 if fusion else None
+    target = list(features.patch_size(*doc["shape"], 24 if phase else 16)) if fusion else None
+    record = doc.get("context")
+    frozen = features.PARAMETERS if fusion else 0
+    _check(
+        isinstance(record, dict)
+        and type(record.get("steps")) is int
+        and type(record.get("trainable")) is int
+        and type(record.get("frozen")) is int
+        and record["steps"] == doc["updates"]
+        and record["frozen"] == frozen
+        and record["trainable"] > 0
+        and record["trainable"] + frozen == doc["parameters"]
+        and record["semantic_shape"] == target
+        and record["semantic_sha256"] == expected_sha
+        and ("semantic_sha256" in inputs) == fusion
+        and ("semantic_sha256" in args) == fusion
+        and inputs.get("semantic_sha256") == args.get("semantic_sha256") == expected_sha,
+        "语义训练的更新、投影尺寸、冻结参数或预训练摘要不符",
+    )
+    if fusion:
+        path = pretrained_dir() / features.FILENAME
+        _check(
+            path.is_file()
+            and path.stat().st_size == features.N_BYTES
+            and hash_file(path) == expected_sha,
+            "本机语义预训练文件与发布版本不符",
+        )
+    if model is None:
+        return
+    _check(
+        sum(p.numel() for p in model.parameters() if p.requires_grad) == record["trainable"]
+        and sum(p.numel() for p in model.parameters() if not p.requires_grad) == frozen,
+        "回读网络的可训练参数量不符",
+    )
+    if fusion:
+        import torch
+
+        origin = features.read_pretrained(path)
+        actual = model.reader.state_dict()
+        _check(
+            actual.keys() == origin.keys()
+            and all(
+                t.dtype == origin[k].dtype and torch.equal(t, origin[k]) for k, t in actual.items()
+            ),
+            "语义冻结张量与预训练文件不一致",
+        )
+
+
+def _context_evidence(entry, config, args, inputs, counts, client, trusted):
+    return _union_evidence(entry, config, args, inputs, counts, client, trusted, context=True)
+
+
+def _union_evidence(
+    entry, config, args, inputs, counts, client, trusted, *, refine=False, context=False
+):
     """按逐像素指标核对缩放验证记录、优化步数、最佳轮次和张量归档。"""
     from odplatform.models.board_union import ARCH, PHASE_ARCH, load_network
     from odplatform.train.trainers.board_union import TRAIN_METRICS, VAL_METRICS, _issues
@@ -387,6 +447,20 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, ref
     }
     arch = ARCH
     issues = _issues
+    loader = load_network
+    if context:
+        from functools import partial
+
+        from odplatform.models import board_context, dino_features
+        from odplatform.train.trainers.board_union_context import context_issues
+
+        fusion = config["trainer"]["params"]["fusion"]
+        expected["fusion"] = fusion
+        if fusion:
+            expected["semantic_sha256"] = dino_features.SHA256
+        arch = board_context.context_arch(framework["phase"], fusion)
+        issues = partial(context_issues, fusion=fusion)
+        loader = board_context.load_context
     if refine:
         from odplatform.train.trainers.board_union_refine import refinement_issues
 
@@ -404,6 +478,8 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, ref
         "并集训练模型卡或框架参数不符",
     )
     source_keys = ("union_data", "union_train", "union_optim", "decoder")
+    if context:
+        source_keys += ("context_train", "context_model", "context_features")
     sources = {k: inputs[k + "_sha256"] for k in source_keys}
     _check(
         all(_sha256(v) for v in sources.values()),
@@ -426,7 +502,8 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, ref
         doc["best"] == {"epoch": int(best["epoch"]), "metrics": best_metrics}
         and best_metrics == card.metrics
         and doc["arch"] == arch
-        and (refine or "refinement" not in doc)
+        and ("refinement" in doc) == refine
+        and ("context" in doc) == context
         and doc["selection"] == "max(union_iou, -epoch)"
         and doc["validation_threshold"] == 0.5
         and doc["updates"] == math.ceil(counts["train"] / args["batch"]) * epochs
@@ -441,7 +518,7 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, ref
         and doc["ultralytics"],
         "并集训练最佳轮次、数据形状或实际更新次数不符",
     )
-    checkpoint = None
+    checkpoint = model = None
     if trusted:
         import torch
 
@@ -452,13 +529,15 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, ref
             and saved["args"] == expected,
             "并集权重的最佳轮次、指标或参数不符",
         )
-        model, _ = load_network(entry.weights, "cpu", expected_arch=arch)
+        model, _ = loader(entry.weights, "cpu", expected_arch=arch)
         _check(
             sum(p.numel() for p in model.parameters()) == doc["parameters"]
             and all(torch.isfinite(t).all() for t in model.state_dict().values()),
             "并集网络的参数量或权重数值异常",
         )
         checkpoint = {**expected, "epoch": saved["epoch"], "ultralytics": doc["ultralytics"]}
+    if context:
+        _context_counts(doc, args, inputs, model)
     return {
         "epochs": epochs,
         "framework": args,
@@ -472,6 +551,7 @@ AUDITORS = {
     "yolo": _instance_evidence,
     "board_union": _union_evidence,
     "board_refine": _refine_evidence,
+    "board_context": _context_evidence,
 }
 
 
