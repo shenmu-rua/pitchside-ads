@@ -273,3 +273,40 @@ def test_logo_guard_checks_actual_augmented_samples(tmp_path):
         write_json(path, {**evidence, **bad})
         with pytest.raises(ValueError, match="长条拼接"):
             check(tmp_path, config, inputs, args)
+
+
+def test_checked_refinement_counts_have_correct_area_and_bounds():
+    check = audit["_refinement_counts"]
+    args = dict(imgsz=1536, epochs=32, fragment_gain=2.0, background_gain=4.0)
+    report = dict(
+        steps=800,
+        min_area=1311,
+        band_radius=8,
+        fragment_steps=545,
+        fragments=1000,
+        region_pixels=2400000,
+        background_steps=800,
+        background_pixels=4000000000,
+        background_at_half=40000000,
+    )
+    doc = dict(updates=800, train=100, shape=[864, 1536], refinement=report)
+    check(doc, args)
+    for key, bad in dict(
+        steps=799,
+        min_area=1310,
+        band_radius=7,
+        fragment_steps=801,
+        fragments=544,
+        region_pixels=1310999,
+        background_steps=True,
+        background_pixels=5000000000,
+        background_at_half=4000000001,
+        extra=1,
+    ).items():
+        with pytest.raises(ValueError):
+            check({**doc, "refinement": report | {key: bad}}, args)
+    for key in ("fragment_gain", "background_gain"):
+        with pytest.raises(ValueError, match="未启用"):
+            check(doc, args | {key: 0})
+    off = {k: (n if k in ("steps", "min_area", "band_radius") else 0) for k, n in report.items()}
+    check({**doc, "refinement": off}, args | dict(fragment_gain=0, background_gain=0))

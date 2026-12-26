@@ -259,9 +259,83 @@ def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
     }
 
 
-def _union_evidence(entry, config, args, inputs, counts, client, trusted):
+def _refinement_counts(doc, args):
+    """核对几何加权的实际激活量。仅由形状可以导出上界，不能替代逐帧重算。"""
+    from odplatform.train.board_refinement import geometry
+
+    report = doc["refinement"]
+    expected = {
+        "steps",
+        "min_area",
+        "band_radius",
+        "fragment_steps",
+        "fragments",
+        "region_pixels",
+        "background_steps",
+        "background_pixels",
+        "background_at_half",
+    }
+    _check(
+        set(report) == expected and all(type(n) is int and n >= 0 for n in report.values()),
+        "微调计数存在额外字段、缺项或非整数",
+    )
+    steps = doc["updates"]
+    area, band = geometry(args["imgsz"])
+    pixels = math.prod(doc["shape"]) * doc["train"] * args["epochs"]
+    _check(
+        report["steps"] == steps and report["min_area"] == area and report["band_radius"] == band,
+        "微调总更新次数或区域尺度不符",
+    )
+    used, components, region = (report[k] for k in ("fragment_steps", "fragments", "region_pixels"))
+    if args["fragment_gain"]:
+        _check(
+            0 < used <= steps and used <= components and components * area <= region <= pixels,
+            "微调片段计数不符",
+        )
+    else:
+        _check(used == components == region == 0, "未启用的片段加权出现记录")
+    bg, total, high = (
+        report[k] for k in ("background_steps", "background_pixels", "background_at_half")
+    )
+    if args["background_gain"]:
+        _check(bg == steps and 0 < total <= pixels and high <= total, "微调背景计数不符")
+    else:
+        _check(bg == total == high == 0, "未启用的背景加权出现记录")
+
+
+def _refine_evidence(entry, config, args, inputs, counts, client, trusted):
+    from types import SimpleNamespace
+
+    from odplatform.train.trainers.board_union_refine import BoardRefinementTrainer
+
+    trainer = BoardRefinementTrainer(**config["trainer"]["params"])
+    _check(
+        args["parent"] == trainer.parent and args["parent_sha256"] == trainer.parent_sha256,
+        "微调父训练引用或摘要不匹配",
+    )
+    sources = trainer.input_files()
+    _check(
+        inputs["parent_sha256"] == trainer.parent_sha256 == hash_file(sources["parent"])
+        and all(_sha256(inputs[f"{key}_sha256"]) for key in ("refine_objective", "refine_train")),
+        "微调父权重或附加训练代码摘要无效",
+    )
+    version = find_version(*inputs["dataset"].split("@"))
+    job = SimpleNamespace(version=version, framework=config["framework"])
+    _check(
+        trainer._parent_ok(job),
+        "微调父训练身份、初始化数据或追踪不一致",
+    )
+    result = _union_evidence(entry, config, args, inputs, counts, client, trusted, refine=True)
+    _refinement_counts(result["union"], args)
+    result["sources"].update(
+        {key: inputs[f"{key}_sha256"] for key in ("refine_objective", "refine_train")}
+    )
+    return result
+
+
+def _union_evidence(entry, config, args, inputs, counts, client, trusted, *, refine=False):
     """按逐像素指标核对缩放验证记录、优化步数、最佳轮次和张量归档。"""
-    from odplatform.models.board_union import ARCH, load_network
+    from odplatform.models.board_union import ARCH, PHASE_ARCH, load_network
     from odplatform.train.trainers.board_union import TRAIN_METRICS, VAL_METRICS, _issues
 
     framework = config["framework"]
@@ -272,12 +346,20 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted):
         "model": config["trainer"]["params"]["model"],
         "optimizer": "AdamW",
     }
+    arch = ARCH
+    issues = _issues
+    if refine:
+        from odplatform.train.trainers.board_union_refine import refinement_issues
+
+        expected.update({k: config["trainer"]["params"][k] for k in ("parent", "parent_sha256")})
+        arch = PHASE_ARCH if framework["phase"] else ARCH
+        issues = refinement_issues
     _check(
-        card.arch == ARCH
+        card.arch == arch
         and card.classes == ["board"]
         and card.task == "segment"
         and args == expected
-        and not _issues(framework)
+        and not issues(framework)
         and all(type(args[k]) is type(v) for k, v in expected.items())
         and set(card.metrics) == set(VAL_METRICS),
         "并集训练模型卡或框架参数不符",
@@ -304,7 +386,8 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted):
     _check(
         doc["best"] == {"epoch": int(best["epoch"]), "metrics": best_metrics}
         and best_metrics == card.metrics
-        and doc["arch"] == ARCH
+        and doc["arch"] == arch
+        and (refine or "refinement" not in doc)
         and doc["selection"] == "max(union_iou, -epoch)"
         and doc["validation_threshold"] == 0.5
         and doc["updates"] == math.ceil(counts["train"] / args["batch"]) * epochs
@@ -330,7 +413,7 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted):
             and saved["args"] == expected,
             "并集权重的最佳轮次、指标或参数不符",
         )
-        model, _ = load_network(entry.weights, "cpu")
+        model, _ = load_network(entry.weights, "cpu", expected_arch=arch)
         _check(
             sum(p.numel() for p in model.parameters()) == doc["parameters"]
             and all(torch.isfinite(t).all() for t in model.state_dict().values()),
@@ -346,7 +429,11 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted):
     }
 
 
-AUDITORS = {"yolo": _instance_evidence, "board_union": _union_evidence}
+AUDITORS = {
+    "yolo": _instance_evidence,
+    "board_union": _union_evidence,
+    "board_refine": _refine_evidence,
+}
 
 
 def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
