@@ -2,6 +2,8 @@
 
 mod api;
 mod desktop;
+mod source;
+mod style;
 
 use eframe::egui;
 
@@ -29,15 +31,15 @@ fn main() -> eframe::Result {
     }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([780., 510.])
-            .with_min_inner_size([480., 420.]),
+            .with_inner_size([1520., 920.])
+            .with_min_inner_size([860., 570.]),
         ..Default::default()
     };
     eframe::run_native(
-        "足球广告栏检测",
+        "SIDELINE   ·   场边视界    /    足球广告核验工作台",
         options,
         Box::new(move |cc| {
-            desktop::configure(&cc.egui_ctx);
+            style::configure(&cc.egui_ctx);
             Ok(Box::new(desktop::Desktop::new(port, &cc.egui_ctx)))
         }),
     )

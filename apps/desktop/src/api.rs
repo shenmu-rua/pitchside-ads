@@ -5,7 +5,6 @@ use std::{
     time::Duration,
 };
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct Health {
     pub status: String,
@@ -14,7 +13,6 @@ pub struct Health {
     pub current_model: Option<Model>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 pub struct Model {
     pub display_name: String,
@@ -71,9 +69,7 @@ mod tests {
                 .set_read_timeout(Some(Duration::from_secs(4)))
                 .unwrap();
             let mut request = Vec::new();
-            while !request.ends_with(b"\r
-\r
-") {
+            while !request.ends_with(b"\r\n\r\n") {
                 let mut byte = [0];
                 stream.read_exact(&mut byte).unwrap();
                 request.push(byte[0]);
@@ -81,11 +77,7 @@ mod tests {
             assert!(request.starts_with(b"GET /api/v1/health "));
             write!(
                 stream,
-                "HTTP/1.1 200 OK\r
-Content-Length: {}\r
-Connection: close\r
-\r
-{}",
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),
                 body
             )
