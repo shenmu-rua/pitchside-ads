@@ -302,11 +302,18 @@ def _configuration(target: EvalTarget, info: dict, config: dict, report: dict):
     return labels, expected
 
 
-def _verify(ref: str, *, calibration_for: str | None = None, mask_part=None, on_mask=None) -> dict:
+def _verify(
+    ref: str, *, calibration_for: str | None = None, mask_part=None, on_mask=None, on_logo_val=None
+) -> dict:
     folder, info = _run(ref, (board_masks.STAGE, logo_obb.STAGE))
     inputs, summary = info["inputs"], info["summary"]
     model, part = inputs["model"], summary["part"]
     _check(part in ("val", "test"), "评估划分无效")
+    if on_logo_val is not None:
+        _check(
+            info["stage"] == logo_obb.STAGE and part == "val",
+            "三种子标志诊断只允许 obb-eval 验证运行",
+        )
     if mask_part is not None or on_mask is not None:
         _check(
             info["stage"] == board_masks.STAGE and part == mask_part,
@@ -349,6 +356,9 @@ def _verify(ref: str, *, calibration_for: str | None = None, mask_part=None, on_
         lineage["calibration"] = report["thresholds_from"]
         lineage.update(football_holdout.audit(report, info))
     _same(inputs, lineage, "运行输入")
+    if on_logo_val is not None:
+        sizes = {s.id: (s.width, s.height) for s in target.samples}
+        on_logo_val(rows, sizes, report)
     return {
         "ok": True,
         "ref": ref,
@@ -369,12 +379,14 @@ def verify(
     predictions_sha256: str | None = None,
     mask_part: str | None = None,
     on_mask=None,
+    on_logo_val=None,
 ) -> dict:
     """复核完整引用及其校准来源。可按指定分区逐帧旁读，校准复核不触发回调。
 
-    on_mask 接收逐帧记录和两个原图布尔掩膜。仅在本函数成功返回后才可发布分析结果。
+    on_mask 接收逐帧记录和两个原图布尔掩膜。on_logo_val 只接受验证归档，
+    接收完整复算后的旋转框记录、尺寸与指标。仅在本函数成功返回后才可发布分析结果。
     """
-    result = _verify(ref, mask_part=mask_part, on_mask=on_mask)
+    result = _verify(ref, mask_part=mask_part, on_mask=on_mask, on_logo_val=on_logo_val)
     if masks_fp is not None:
         _check(masks_fp == result.get("masks_fp"), "外部 masks_fp 不符")
     if predictions_sha256 is not None:

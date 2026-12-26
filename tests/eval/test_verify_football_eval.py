@@ -324,3 +324,25 @@ def test_sweep_rejects_impossible_nonwinning_counts(masks, case):
     _save(folder, val)
     with pytest.raises(ConfigError, match="候选统计"):
         verify(val["ref"])
+
+
+@with_cv2
+def test_logo_observer_rejects_test_before_reading_predictions_and_rehashed_drift(pilot):
+    val = logo_obb.evaluate_logo_obb("pilot", device="cpu")
+    held = logo_obb.evaluate_logo_obb("pilot", part="test", calibration=val["ref"])
+    seen = []
+
+    def observe(rows, sizes, report):
+        seen.append((len(rows), sizes, report["threshold"]))
+
+    verify(val["ref"], on_logo_val=observe)
+    assert seen == [(2, {"val/2/2_000001_01.png": (6, 6), "val/2/2_000001_02.png": (6, 6)}, 0.8)]
+    (runs_dir() / held["ref"] / "predictions.jsonl").unlink()
+    with pytest.raises(ConfigError, match="验证运行"):
+        verify(held["ref"], on_logo_val=observe)
+    folder = runs_dir() / val["ref"]
+    val["threshold"] = 0.3
+    _save(folder, val)
+    with pytest.raises(ConfigError):
+        verify(val["ref"], on_logo_val=observe)
+    assert len(seen) == 1
