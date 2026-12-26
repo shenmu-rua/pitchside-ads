@@ -238,6 +238,10 @@ impl Dashboard {
             out.at = graph::locations(ui, t, p).or(out.at);
         });
     }
+    #[cfg(debug_assertions)]
+    pub(super) fn inspect(&mut self, delivery: bool) {
+        self.page = if delivery { Page::Output } else { Page::Checks };
+    }
     fn nav(&mut self, ui: &mut Ui, d: &Detail, out: &mut Response) {
         ui.horizontal_wrapped(|ui| {
             ui.label(text(&d.job.match_name, 22., TYPE).strong());

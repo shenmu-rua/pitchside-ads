@@ -8,8 +8,9 @@ use std::{
     path::Path,
 };
 
-const FILES: [&str; 7] = [
-    "import", "results", "overlay", "compare", "mask", "source", "contract",
+const FILES: [&str; 11] = [
+    "import", "results", "overlay", "compare", "mask", "source", "contract", "policy", "rates",
+    "checks", "delivery",
 ];
 
 struct Capture {
@@ -58,6 +59,20 @@ impl Capture {
         }
         if self.current == 1 {
             return d.space == Space::Results && d.review.monitor.timeline.is_some();
+        }
+        if self.current == 7 || self.current == 8 {
+            d.space = Space::Revision;
+            d.revisions.tab = if self.current == 7 {
+                revisions::Tab::Rules
+            } else {
+                revisions::Tab::Rates
+            };
+            return d.work.acceptance.is_some();
+        }
+        if self.current == 9 || self.current == 10 {
+            d.space = Space::Results;
+            d.dashboard.inspect(self.current == 10);
+            return d.work.acceptance.is_some();
         }
         if self.current == 6 {
             d.space = Space::Contract;

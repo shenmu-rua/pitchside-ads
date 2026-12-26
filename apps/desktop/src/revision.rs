@@ -192,6 +192,19 @@ pub struct Inputs {
     pub rates: Vec<Rate>,
     pub reviews: Vec<Edit>,
 }
+impl Inputs {
+    pub fn read(r: &Value) -> Result<Self> {
+        let original = Inputs {
+            rules: Policy::load(&r["rules"])?,
+            rates: serde_json::from_value(r["rates"].clone())
+                .map_err(|_| "费率记录无法完整还原，已阻止编辑")?,
+            reviews: serde_json::from_value(r["reviews"].clone())
+                .map_err(|_| "历史复核无法完整还原，已阻止编辑")?,
+        };
+        ordered(&original.reviews, r)?;
+        Ok(original)
+    }
+}
 fn ordered(edits: &[Edit], report: &Value) -> Result<()> {
     if edits.len() > 2000 {
         return Err("复核不能超过 2000 条".into());
@@ -232,14 +245,7 @@ impl Draft {
             return Err("此报告不支持时间复核".into());
         }
         let video = r["video_id"].as_str().ok_or("未记录播出编号")?.to_owned();
-        let original = Inputs {
-            rules: Policy::load(&r["rules"])?,
-            rates: serde_json::from_value(r["rates"].clone())
-                .map_err(|_| "费率记录无法完整还原，已阻止编辑")?,
-            reviews: serde_json::from_value(r["reviews"].clone())
-                .map_err(|_| "历史复核无法完整还原，已阻止编辑")?,
-        };
-        ordered(&original.reviews, r)?;
+        let original = Inputs::read(r)?;
         Ok(Self {
             stamp: Stamp::of(a),
             video,

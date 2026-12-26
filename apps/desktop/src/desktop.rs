@@ -25,6 +25,7 @@ mod intake;
 mod library;
 mod overview;
 mod review;
+mod revisions;
 
 pub(super) const PAGE: usize = 50;
 
@@ -34,6 +35,7 @@ enum Space {
     Import,
     Results,
     Review,
+    Revision,
     Contract,
 }
 #[derive(Default)]
@@ -102,6 +104,7 @@ struct Input {
 }
 
 struct Snapshot {
+    revisions: revisions::Loaded,
     detail: Detail,
     acceptance: Option<Acceptance>,
 }
@@ -119,7 +122,12 @@ impl Snapshot {
         {
             return Err("读取期间报告已更新，请重新打开".into());
         }
-        Ok(Self { detail, acceptance })
+        let revisions = revisions::load(&detail, acceptance.as_ref());
+        Ok(Self {
+            detail,
+            acceptance,
+            revisions,
+        })
     }
 }
 
@@ -134,6 +142,8 @@ enum Event {
     Rendered(Result<String>),
     Proof(Result<odp_desktop::publication::Proof>),
     Write(Result<String>),
+    Correction(Result<Box<revisions::Readback>>),
+    Revised(Result<String>),
 }
 struct Envelope {
     epoch: u64,
@@ -156,6 +166,7 @@ pub struct Desktop {
     review: review::Review,
     dashboard: overview::Dashboard,
     contracts: contracts::ContractDesk,
+    revisions: revisions::Desk,
     space: Space,
     polling: Instant,
     working: bool,
@@ -182,6 +193,7 @@ impl Desktop {
             review: review::Review::default(),
             dashboard: overview::Dashboard::default(),
             contracts: contracts::ContractDesk::default(),
+            revisions: revisions::Desk::default(),
             space: Space::Import,
             polling: Instant::now(),
             working: false,
@@ -216,6 +228,10 @@ impl Desktop {
         if self.connection.connecting || self.working || self.download.busy || self.input.picking {
             return;
         }
+        if self.revisions.guard(revisions::Leave::Connect) {
+            return;
+        }
+        self.revisions = revisions::Desk::default();
         self.epoch += 1;
         self.connection.catalog = None;
         self.connection.client = None;
@@ -262,6 +278,7 @@ impl Desktop {
         self.work.loading = true;
         self.work.ticket += 1;
         if self.work.selected != id {
+            self.revisions = revisions::Desk::default();
             self.review.reset();
             self.contracts = contracts::ContractDesk::default();
             self.dashboard = overview::Dashboard::default();
@@ -280,6 +297,9 @@ impl Desktop {
     }
     fn select(&mut self, ctx: &Context, id: String) {
         if self.working || self.work.loading {
+            return;
+        }
+        if self.work.selected != id && self.revisions.guard(revisions::Leave::Open(id.clone())) {
             return;
         }
         self.space = Space::Results;
@@ -305,6 +325,9 @@ impl Desktop {
         ) else {
             return;
         };
+        if self.revisions.guard(revisions::Leave::Submit) {
+            return;
+        }
         let input = &self.input;
         let options = match input.options(catalog) {
             Ok(o) => o,
@@ -420,7 +443,12 @@ impl Desktop {
                 self.work.stale = result.is_err();
                 match result {
                     Ok(row) => {
-                        let Snapshot { detail, acceptance } = *row;
+                        let Snapshot {
+                            detail,
+                            acceptance,
+                            revisions,
+                        } = *row;
+                        self.revisions.replace(revisions);
                         self.work.detail = Some(detail);
                         self.work.acceptance = acceptance;
                     }
@@ -466,6 +494,32 @@ impl Desktop {
                     }
                     Ok(_) => self.error("发布记录不属于当前任务"),
                     Err(err) => self.error(err),
+                }
+            }
+            Event::Correction(result) => {
+                self.working = false;
+                if let Err(e) = &result {
+                    self.error(e.clone());
+                } else {
+                    self.message = None
+                }
+                self.revisions.received(result);
+            }
+            Event::Revised(result) => {
+                self.working = false;
+                match result {
+                    Ok(msg) => {
+                        self.revisions = revisions::Desk::default();
+                        self.contracts = contracts::ContractDesk::default();
+                        self.dashboard = overview::Dashboard::default();
+                        self.notice(msg);
+                        self.refresh(ctx, self.library.offset);
+                        self.open(ctx, &self.work.selected.clone());
+                    }
+                    Err(e) => {
+                        self.work.stale = true;
+                        self.error(e);
+                    }
                 }
             }
             Event::Write(res) => {
@@ -593,6 +647,24 @@ impl Desktop {
             {
                 self.space = Space::Review
             }
+            if self.work.acceptance.is_some()
+                && self
+                    .work
+                    .detail
+                    .as_ref()
+                    .is_some_and(|d| d.job.source_kind != "image")
+                && nav(
+                    ui,
+                    if self.revisions.pending() {
+                        "修订 •"
+                    } else {
+                        "核算修订"
+                    },
+                    self.space == Space::Revision,
+                )
+            {
+                self.space = Space::Revision;
+            }
             if self.work.acceptance.is_some() && nav(ui, "合同验收", self.space == Space::Contract)
             {
                 self.space = Space::Contract;
@@ -622,7 +694,8 @@ impl Desktop {
     }
     fn foot(&mut self, ui: &mut Ui) {
         ui.horizontal_centered(|ui| {
-            if self.space == Space::Review && ui.available_width() < 996. {
+            if matches!(self.space, Space::Review | Space::Revision) && ui.available_width() < 996.
+            {
                 if ui.small_button("项目列表").clicked() {
                     self.show_library = true;
                     self.space = Space::Results;
@@ -789,14 +862,15 @@ impl eframe::App for Desktop {
             .exact_height(30.)
             .frame(frame(BASE, 12, 0))
             .show(ctx, |ui| self.foot(ui));
-        if matches!(self.space, Space::Review | Space::Results) {
+        if matches!(self.space, Space::Review | Space::Results | Space::Revision) {
             self.prepare_review(ctx)
         } else {
             self.review.pause();
             self.review.monitor.collect(ctx);
         }
         if self.show_library
-            && (self.space != Space::Review || ctx.available_rect().width() >= 1020.)
+            && (!matches!(self.space, Space::Review | Space::Revision)
+                || ctx.available_rect().width() >= 1020.)
         {
             let top = (ctx.screen_rect().width() * 0.28).min(410.);
             egui::SidePanel::left("library")
@@ -811,6 +885,7 @@ impl eframe::App for Desktop {
             Space::Results => self.overview_ui(ctx),
             Space::Review => self.review_ui(ctx),
             Space::Contract => self.contract_ui(ctx),
+            Space::Revision => self.revision_ui(ctx),
         }
         if self.space != Space::Results || self.show_service {
             self.dashboard.clear_release();
@@ -818,7 +893,11 @@ impl eframe::App for Desktop {
         if self.space != Space::Contract || self.show_service {
             self.contracts.dismiss();
         }
+        if self.space != Space::Revision || self.show_service {
+            self.revisions.dismiss();
+        }
         self.service(ctx);
+        self.guard_leave(ctx);
         if let Some(id) = self.confirm_abort.clone() {
             egui::Window::new("取消分析")
                 .collapsible(false)

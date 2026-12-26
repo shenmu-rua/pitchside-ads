@@ -1,0 +1,527 @@
+use super::*;
+use egui::{Pos2, Rect, Stroke, pos2};
+use odp_desktop::{
+    evidence::Layer,
+    monitor::{Key, Monitor},
+};
+use std::time::Duration;
+#[derive(Default)]
+pub(super) struct Selection {
+    pos: usize,
+    filter: String,
+    only_unknown: bool,
+    editor: Option<Zone>,
+    times: Vec<(String, Duration)>,
+    zoomed: bool,
+}
+impl Selection {
+    pub(super) fn editing(&self) -> bool {
+        self.editor.is_some()
+    }
+    pub(super) fn target(&mut self, n: usize) {
+        if !self.editing() {
+            self.filter.clear();
+            self.only_unknown = false;
+            self.pos = n;
+        }
+    }
+    fn select(&mut self, ui: &mut Ui, cues: &[Cue], cursor: Option<u64>) -> Vec<usize> {
+        ui.add_enabled_ui(!self.editing(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.add(
+                    TextEdit::singleline(&mut self.filter)
+                        .hint_text("候选编号或原品牌")
+                        .desired_width(174.)
+                        .char_limit(200),
+                );
+                ui.checkbox(&mut self.only_unknown, "仅原始未知");
+                if ui.small_button("清除筛选").clicked() {
+                    self.filter.clear();
+                    self.only_unknown = false
+                }
+                if ui
+                    .add_enabled(cursor.is_some(), egui::Button::new("定位播放头").small())
+                    .clicked()
+                    && let Some(at) = cursor
+                {
+                    let i = cues.partition_point(|cue| cue.to <= at).min(cues.len() - 1);
+                    self.target(i);
+                }
+            });
+        });
+        let filter = self.filter.trim();
+        let keep = |c: &Cue| {
+            (!self.only_unknown || c.brand.is_none())
+                && (filter.is_empty()
+                    || c.id.contains(filter)
+                    || c.brand.as_deref().is_some_and(|s| s.contains(filter)))
+        };
+        let list: Vec<usize> = cues
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| keep(c).then_some(i))
+            .collect();
+        if let Some(first) = list.first().copied() {
+            let n = list.binary_search(&self.pos).unwrap_or_else(|_| {
+                self.pos = first;
+                0
+            });
+            ui.add_enabled_ui(!self.editing(), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(n > 0, egui::Button::new("上一项")).clicked() {
+                        self.pos = list[n - 1]
+                    }
+                    if ui
+                        .add_enabled(n + 1 < list.len(), egui::Button::new("下一项"))
+                        .clicked()
+                    {
+                        self.pos = list[n + 1]
+                    }
+                    let mut selected = n + 1;
+                    if ui
+                        .add(egui::DragValue::new(&mut selected).range(1..=list.len()))
+                        .changed()
+                    {
+                        self.pos = list[selected - 1];
+                    }
+                    ui.label(text(format!("/  {} 个候选", list.len()), 12., DIM));
+                    let page = n / 25 * 25;
+                    egui::ComboBox::from_id_salt("choose_cue")
+                        .width(222.)
+                        .selected_text(&cues[self.pos].id)
+                        .show_ui(ui, |ui| {
+                            for i in list.iter().skip(page).take(25) {
+                                let c = &cues[*i];
+                                ui.selectable_value(
+                                    &mut self.pos,
+                                    *i,
+                                    format!("{}    {}", timecode(c.from), c.id),
+                                );
+                            }
+                        })
+                        .response
+                        .on_hover_text("当前页 25 项，可直接输入左边的候选序号跳转");
+                });
+            });
+        }
+        list
+    }
+}
+struct Zone {
+    index: Option<usize>,
+    edit: Edit,
+    mode: Action,
+    brand: String,
+    asset: String,
+    started: Instant,
+}
+impl Zone {
+    fn from(index: Option<usize>, edit: Edit) -> Self {
+        Self {
+            index,
+            mode: edit.action(),
+            brand: edit.brand_id.clone().unwrap_or_default(),
+            asset: edit.asset_id.clone().unwrap_or_default(),
+            edit,
+            started: Instant::now(),
+        }
+    }
+    fn build(&self) -> Edit {
+        let mut e = self.edit.clone();
+        e.exclude = self.mode == Action::Exclude;
+        e.brand_id = (self.mode == Action::Identify).then(|| self.brand.clone());
+        e.asset_id =
+            (self.mode == Action::Identify && !self.asset.is_empty()).then(|| self.asset.clone());
+        e
+    }
+    fn draw(&mut self, ui: &mut Ui, c: &Cue) {
+        let elapsed = self.started.elapsed().as_secs();
+        caption(
+            ui,
+            if self.index.is_some() {
+                "修改区间"
+            } else {
+                "新增区间"
+            },
+            &format!("本次编辑    {elapsed} s"),
+        );
+        ui.ctx().request_repaint_after(Duration::from_secs(1));
+        ui.horizontal_wrapped(|ui| {
+            ui.label(text("起点", 12., DIM));
+            ui.add(egui::DragValue::new(&mut self.edit.start_ms).range(c.from..=c.to - 1));
+            ui.label(text("终点", 12., DIM));
+            ui.add(egui::DragValue::new(&mut self.edit.end_ms).range(c.from + 1..=c.to));
+            ui.label(text("毫秒，含起点不含终点", 12., DIM));
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.mode, Action::Identify, "确认品牌");
+            ui.selectable_value(&mut self.mode, Action::Unknown, "未知");
+            ui.selectable_value(&mut self.mode, Action::Exclude, "排除");
+        });
+        if self.mode == Action::Identify {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add(
+                        TextEdit::singleline(&mut self.brand)
+                            .desired_width(134.)
+                            .hint_text("品牌编号")
+                            .char_limit(200),
+                    )
+                    .changed()
+                {
+                    self.asset.clear();
+                }
+                ui.add(
+                    TextEdit::singleline(&mut self.asset)
+                        .desired_width(132.)
+                        .hint_text("素材编号（可选）")
+                        .char_limit(200),
+                );
+            });
+            ui.label(text(
+                "更换品牌会清空手填素材。面积、清晰度与连续时长仍须达标。",
+                12.,
+                DIM,
+            ));
+        }
+    }
+}
+
+fn padded_quad(quad: &[f64], w: f32, h: f32) -> Option<([Pos2; 4], Rect)> {
+    if w <= 0.
+        || h <= 0.
+        || !w.is_finite()
+        || !h.is_finite()
+        || quad.len() != 8
+        || quad.iter().any(|n| !n.is_finite())
+    {
+        return None;
+    }
+    let points: [Pos2; 4] =
+        std::array::from_fn(|i| pos2(quad[i * 2] as f32 / w, quad[i * 2 + 1] as f32 / h));
+    let unit = Rect::from_min_max(Pos2::ZERO, pos2(1., 1.));
+    if points.iter().any(|p| !unit.contains(*p)) {
+        return None;
+    }
+    let bounds = Rect::from_points(&points);
+    if bounds.width() <= 0. || bounds.height() <= 0. {
+        return None;
+    }
+    let pad = (bounds.size() * 0.36).max(vec2(4. / w, 4. / h));
+    Some((points, bounds.expand2(pad).intersect(unit)))
+}
+fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut bool) {
+    let Some(t) = mon.timeline.as_ref() else {
+        if let Some(e) = &mon.error {
+            ui.label(text(e, 13., GOLD));
+        } else {
+            ui.spinner();
+        }
+        return;
+    };
+    let Some((index, frame, logo)) = c.source(t) else {
+        ui.label(text("候选与帧索引未能对应，请核对原始证据。", 13., GOLD));
+        return;
+    };
+    let (w, h) = (frame.width as f32, frame.height as f32);
+    let Some((pts, window)) = padded_quad(&logo.quad, w, h) else {
+        ui.label(text("缺少有效的原帧四角坐标。", 13., GOLD));
+        return;
+    };
+    let number = frame.frame_index;
+    let has = frame.original_sha256.is_some();
+    let score = logo.score;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(text(
+            format!("原图   F{number}    ·    定位 {:.1}%", score * 100.),
+            12.,
+            AQUA,
+        ));
+        ui.checkbox(zoomed, "局部放大");
+    });
+    if !has {
+        ui.label(text("该帧未留存原图，不能从邻帧代替。", 13., GOLD));
+        return;
+    }
+    let key = Key::Evidence(index, Layer::Original);
+    match mon.picture(key, client, ui.ctx()) {
+        Some(Ok(pic)) => {
+            let uv = if *zoomed {
+                window
+            } else {
+                Rect::from_min_max(Pos2::ZERO, pos2(1., 1.))
+            };
+            let size = vec2(w * uv.width(), h * uv.height());
+            let len = (ui.available_width() / size.x).min(268. / size.y);
+            let (rect, resp) = ui.allocate_exact_size(size * len, egui::Sense::click());
+            let p = ui.painter_at(rect);
+            p.image(pic.texture.id(), rect, uv, egui::Color32::WHITE);
+            let map = egui::emath::RectTransform::from_to(uv, rect);
+            p.add(egui::Shape::closed_line(
+                pts.map(|v| map * v).to_vec(),
+                Stroke::new(1.65_f32, LIME),
+            ));
+            if resp
+                .on_hover_text("点击切换全帧与局部，四角框仅用于定位")
+                .clicked()
+            {
+                *zoomed = !*zoomed
+            }
+        }
+        Some(Err(e)) => {
+            ui.label(text(e, 13., GOLD));
+            if ui.small_button("重试读取原图").clicked() {
+                mon.retry(key);
+            }
+        }
+        None => {
+            ui.spinner();
+        }
+    }
+}
+fn kind(e: &Edit) -> &str {
+    if e.exclude {
+        "排除"
+    } else {
+        e.brand_id.as_deref().unwrap_or("未知")
+    }
+}
+fn stat(r: &Value, k: &str) -> String {
+    r[k].as_f64()
+        .map_or_else(|| "—".into(), |v| format!("{:.2}%", v * 100.))
+}
+
+impl Session {
+    pub(super) fn candidate_ui(
+        &mut self,
+        ui: &mut Ui,
+        r: &Value,
+        review: &mut review::Review,
+        client: &Client,
+        write: bool,
+        reply: &mut Option<Next>,
+    ) {
+        if self.cues.is_empty() {
+            caption(ui, "原始候选索引", "0  /  0");
+            ui.label(text("无可复核的标志候选", 18., GOLD).strong());
+            ui.label("本版没有进入品牌核算的原始候选。可在“证据复核”查看栏面和检出情况，或调整规则、费率并核对历史。");
+            ui.label(text(
+                "栏面出现时长不能直接认作任何品牌的曝光时长。",
+                13.,
+                DIM,
+            ));
+            return;
+        }
+        let cursor = review.monitor.timeline.as_ref().map(|t| t.cursor());
+        let list = self.picks.select(ui, &self.cues, cursor);
+        if list.is_empty() {
+            ui.label("没有符合条件的候选。");
+            return;
+        }
+        let cue = self.cues[self.picks.pos].clone();
+        let next = list
+            .binary_search(&self.picks.pos)
+            .ok()
+            .and_then(|i| list.get(i + 1).copied());
+        let Some(row) = r["evidence"].get(&cue.id) else {
+            ui.label(text("当前报告缺少此候选，已禁止编辑。", 13., GOLD));
+            return;
+        };
+        let found = review
+            .monitor
+            .timeline
+            .as_ref()
+            .and_then(|t| cue.source(t))
+            .is_some();
+        let enabled = write && found;
+        let mut left = |ui: &mut Ui, p: &mut Selection, reply: &mut Option<Next>| {
+            frame(PANEL, 10, 8).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        text(
+                            format!("{}  →  {}", timecode(cue.from), timecode(cue.to)),
+                            13.,
+                            TYPE,
+                        )
+                        .monospace(),
+                    );
+                    if ui.small_button("回时间轴").clicked() {
+                        *reply = Some(Next::Jump(cue.from))
+                    }
+                });
+                source(ui, &cue, &mut review.monitor, client, &mut p.zoomed);
+                pair(ui, "原候选", &cue.id);
+                pair(ui, "原品牌", cue.brand.as_deref().unwrap_or("尚未确认"));
+                if let Some(asset) = &cue.asset {
+                    pair(ui, "原素材", asset);
+                }
+                pair(
+                    ui,
+                    "原始面积 / 清晰度",
+                    format!("{}   /   {}", stat(row, "area_ratio"), stat(row, "clarity")),
+                );
+                if cue.brand.is_some() {
+                    pair(ui, "品牌核算分数", stat(row, "score"));
+                }
+                ui.label(text(
+                    "定位置信度只反映标志位置。近邻推荐不会自动确认为品牌。",
+                    12.,
+                    DIM,
+                ));
+            });
+        };
+        if ui.available_width() >= 777. {
+            ui.columns(2, |cols| {
+                left(&mut cols[0], &mut self.picks, reply);
+                self.zone(&mut cols[1], r, &cue, next, enabled);
+            });
+        } else {
+            left(ui, &mut self.picks, reply);
+            self.zone(ui, r, &cue, next, enabled);
+        }
+    }
+    fn zone(&mut self, ui: &mut Ui, r: &Value, c: &Cue, next: Option<usize>, enabled: bool) {
+        let mut change = None;
+        let mut del = None;
+        let editing = self.picks.editing();
+        caption(ui, "本候选的复核区间", "DRAFT");
+        for (i, e) in self
+            .draft
+            .edits
+            .reviews
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.candidate_id == c.id)
+        {
+            frame(ALT, 8, 5).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                pair(ui, &format!("[{}, {}) ms", e.start_ms, e.end_ms), kind(e));
+                if !e.operator.is_empty() {
+                    pair(ui, &e.operator, &e.reason);
+                } else {
+                    ui.label(text("按本次操作人和理由保存", 12., AQUA));
+                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(enabled && !editing, egui::Button::new("修改").small())
+                        .clicked()
+                    {
+                        change = Some(Zone::from(Some(i), e.clone()));
+                    }
+                    if ui
+                        .add_enabled(enabled && !editing, egui::Button::new("移除").small())
+                        .clicked()
+                    {
+                        del = Some(i);
+                    }
+                });
+            });
+        }
+        if let Some(i) = del {
+            let old = self.draft.edits.clone();
+            self.draft.edits.reviews.remove(i);
+            self.remember(old);
+        }
+        if !editing
+            && ui
+                .add_enabled(enabled, egui::Button::new("+  新增复核区间"))
+                .clicked()
+        {
+            let mut e = Edit::new(&c.id, c.from, c.to);
+            e.brand_id = c.brand.clone();
+            e.asset_id = c.asset.clone();
+            change = Some(Zone::from(None, e));
+        }
+        if let Some(zone) = change {
+            self.invalidate();
+            self.picks.editor = Some(zone);
+        }
+        let mut cancel = false;
+        let mut apply = false;
+        let mut skip = false;
+        if let Some(z) = &mut self.picks.editor {
+            ui.add_enabled_ui(enabled, |ui| z.draw(ui, c));
+            ui.horizontal_wrapped(|ui| {
+                cancel = ui.button("取消编辑").clicked();
+                apply = ui
+                    .add_enabled(enabled, egui::Button::new("应用到草稿"))
+                    .clicked();
+                skip = ui
+                    .add_enabled(enabled && next.is_some(), action("应用并下一项"))
+                    .clicked();
+            });
+            if skip || apply {
+                let old = self.draft.edits.clone();
+                match self.draft.set_edit(z.index, z.build(), r) {
+                    Ok(()) => {
+                        self.picks.times.push((c.id.clone(), z.started.elapsed()));
+                        cancel = true;
+                        self.remember(old);
+                        if let Some(to) = next.filter(|_| skip) {
+                            self.picks.pos = to;
+                        }
+                    }
+                    Err(e) => self.problem = Some(e),
+                }
+            }
+        }
+        if cancel {
+            self.picks.editor = None;
+        }
+        let times = &self.picks.times;
+        if let Some((last, elapsed)) = times.last() {
+            ui.separator();
+            pair(
+                ui,
+                "本次会话",
+                format!(
+                    "已应用 {} 次    /    总用时 {:.1} s",
+                    times.len(),
+                    times.iter().map(|p| p.1.as_secs_f64()).sum::<f64>()
+                ),
+            );
+            pair(ui, last, format!("上次 {:.1} s", elapsed.as_secs_f64()));
+            ui.collapsing("逐项耗时（含停顿，仅本机本轮）", |ui| {
+                for (id, delta) in times.iter().rev() {
+                    pair(ui, id, format!("{:.1} s", delta.as_secs_f64()));
+                }
+            });
+        }
+        ui.label(text(
+            "同一候选的不同区间可相邻，不可重叠。应用到草稿后仍须预演并确认保存。",
+            12.,
+            DIM,
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn locator_rejects_missing_na_or_invalid_corners() {
+        let q = [0., 0., 12., 0., 12., 12., 0., 12.];
+        let (_, uv) = padded_quad(&q, 80., 40.).unwrap();
+        assert_eq!(uv.min, Pos2::ZERO);
+        assert!(uv.width() > 0.15 && uv.height() > 0.3);
+        for bad in [&q[1..], &[0.; 8], &[f64::NAN; 8]] {
+            assert!(padded_quad(bad, 80., 40.).is_none());
+        }
+        assert!(padded_quad(&q, 10., 40.).is_none());
+    }
+    #[test]
+    fn markings_never_leak_brand_or_asset_into_rejections() {
+        let mut e = Edit::new("one", 10, 17);
+        e.brand_id = Some("A".into());
+        e.asset_id = Some("B".into());
+        let mut z = Zone::from(Some(0), e.clone());
+        assert_eq!(z.build(), e);
+        for mode in [Action::Unknown, Action::Exclude] {
+            z.mode = mode;
+            let v = z.build();
+            assert!(v.brand_id.is_none() && v.asset_id.is_none());
+            assert_eq!(v.action(), mode);
+        }
+    }
+}
