@@ -1,8 +1,9 @@
 //! Invoked via apps/api/tests/desktop_live_check.py with a freshly seeded test service.
 //! It has no caller-specified job. All writes target the generated fixture it uploads.
 use odp_desktop::{
-    agreement::{Form, Intent, Party, Terms},
+    agreement::{Form, Intent, Party, Stamp, Terms},
     client::{Client, Result},
+    lookup::{Lookup, Query, Vote},
     reconciliation::{Totals, cues, history},
     revision::{Draft, Edit, Preview, Rate},
     wire::{Acceptance, Role, Selection},
@@ -153,6 +154,34 @@ fn run() -> Result<()> {
     );
     let archive = c.release(id, 1, accepted.seq, false)?;
     assert_eq!(archive.acceptance_status.as_deref(), Some("accepted"));
+    let current = Stamp::of(&accepted);
+    let reply = read.inquire(&current, "合同要求曝光多少秒？")?;
+    assert!(reply.answered && !reply.sources.is_empty());
+    assert!(!read.inquire(&current, "帮我提交签认")?.answered);
+    let mut q = Query {
+        by: Lookup::JobId,
+        value: id.clone(),
+        ..Default::default()
+    };
+    let found = read.trace_publications(&q)?;
+    let hit = &found.items[0];
+    assert_eq!(hit.party_a, Vote::Confirm);
+    assert_eq!(hit.party_b, Vote::Confirm);
+    assert!(hit.current);
+    assert_eq!(
+        hit.package.as_ref().unwrap().archive_sha256,
+        archive.archive_sha256
+    );
+    q.by = Lookup::Reference;
+    q.value = hit.reference.clone();
+    assert!(
+        read.trace_publications(&q)?.items[0]
+            .package
+            .as_ref()
+            .unwrap()
+            .current
+    );
+
     c.download(id, &archive, &folder.join("signed.zip"), |_, _| {})?;
     let disputed = send(&c, &accepted, video, &f, Intent::Dispute, "buyer")?;
     assert_eq!(disputed.state, "disputed");
@@ -235,6 +264,17 @@ fn run() -> Result<()> {
     assert_eq!(returned.state, "returned");
     assert_eq!(returned.history[0]["state"], "accepted");
     assert_eq!(returned.seq, 8);
+    assert!(read.inquire(&current, "签认状态如何？").is_err());
+    let previous = read.trace_publications(&q)?;
+    assert!(!previous.items[0].current);
+    assert!(!previous.items[0].package.as_ref().unwrap().current);
+    q.by = Lookup::ContractId;
+    q.value = "SYNTHETIC".into();
+    let versions = read.trace_publications(&q)?;
+    assert_eq!(versions.items.len(), 2);
+    assert_eq!(versions.items[0].party_b, Vote::Return);
+    let basis = read.inquire(&Stamp::of(&returned), "第1条复核依据是什么？")?;
+    assert!(basis.answered && !basis.sources.is_empty());
     println!("fixture: R2 / E8 / V2 · accepted -> disputed -> stale -> pending -> returned");
     Ok(())
 }

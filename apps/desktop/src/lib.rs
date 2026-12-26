@@ -2,6 +2,7 @@
 pub mod agreement;
 pub mod client;
 pub mod evidence;
+pub mod lookup;
 pub mod monitor;
 pub mod profile;
 pub mod publication;

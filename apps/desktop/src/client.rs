@@ -152,7 +152,7 @@ impl Client {
     pub(crate) fn get<T: DeserializeOwned>(&self, route: &str) -> Result<T> {
         json_response(receive(self.request("GET", route).call())?)
     }
-    fn post<T: DeserializeOwned>(
+    pub(crate) fn post<T: DeserializeOwned>(
         &self,
         route: &str,
         value: &impl Serialize,
