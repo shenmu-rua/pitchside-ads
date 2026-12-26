@@ -67,7 +67,8 @@ def _validate_bundle(path: Path, *, selected: dict | None = None) -> tuple[Model
         or card.thresholds != {card.classes[0]: frozen.get("threshold")}
     ):
         raise ConfigError("模型卡权重、别名或校准引用不匹配")
-    entry = ModelEntry(card, path)
+    # 后端会对路径字符串做 strip。固定绝对路径，保留目录名前导空格和校验时的定位。
+    entry = ModelEntry(card, path.resolve())
     _settings(entry, frozen)
     if selected is not None:
         expected = {

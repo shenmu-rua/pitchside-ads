@@ -113,3 +113,19 @@ def test_keep_existing_directory_and_remove_partial_output(tmp_path):
     with pytest.raises(ConfigError, match="已经存在"), bundle.new_output(target):
         pytest.fail("不得覆盖")
     assert (target / "prior").read_bytes() == b"123"
+
+
+def test_relative_bundle_uses_the_verified_absolute_path(source, tmp_path, monkeypatch):
+    record, _, proof = source
+    monkeypatch.chdir(tmp_path)
+    package = Path(" 模型 A")
+    other = Path("模型 A")
+    other.mkdir()
+    (other / "best.pt").write_bytes(b"another model")
+    bundle.pack(record["model"], record["ref"], package, choice=proof)
+
+    entry, _ = bundle.open_bundle(package, choice=proof)
+    expected = (package / "best.pt").resolve()
+    assert Path(str(entry.weights).strip()) == expected
+    monkeypatch.chdir(other)
+    assert entry.weights.read_bytes() == b"fixture"
