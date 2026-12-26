@@ -159,3 +159,19 @@ def test_failed_import_is_atomic(archives, tmp_path):
     archive.unlink()
     assert "缺少压缩包" in invoke().output
     assert not dest.exists()
+
+
+def test_mask_decoder_fallback_failure_is_scoped_to_sample(
+    reader, tmp_path, make_image, monkeypatch
+):
+    path = pair(tmp_path, make_image, Image.new("P", (64, 48)))
+    original = Image.open
+
+    def decode(file):
+        if file == path:
+            raise ModuleNotFoundError("optional codec")
+        return original(file)
+
+    monkeypatch.setattr(Image, "open", decode)
+    with pytest.raises(AnnotationError, match=r"000\.png 掩膜读取失败"):
+        reader(tmp_path)

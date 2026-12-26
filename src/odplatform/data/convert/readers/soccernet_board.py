@@ -50,7 +50,7 @@ def read_boards(src: Path, *, missing_label: str = "unlabeled") -> SourceData:
                 ):
                     raise AnnotationError(f"{name} 需要同尺寸的 0–3 索引色 PNG 掩膜")
                 objects = _objects(im, name)
-        except OSError as exc:
+        except (OSError, ImportError) as exc:
             raise AnnotationError(f"{name} 掩膜读取失败：{exc}") from exc
         samples.append(
             Sample(

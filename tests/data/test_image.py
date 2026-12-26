@@ -71,3 +71,12 @@ def test_shapes_follow_exif_together_with_the_box(tmp_path, make_image, task_obj
     assert turned.box == Box(min(xs), min(ys), max(xs), max(ys)) == Box(23, 10, 43, 30)
     assert turned.keypoints == ((40.0, 12.0, 2), (40.0, 28.0, 1), (0.0, 0.0, 0))
     assert turned.difficult  # 只换坐标，别的字段原样保留
+
+
+def test_fallback_codec_missing_is_a_read_error(monkeypatch, tmp_path):
+    def unavailable(path):
+        raise ModuleNotFoundError("missing fallback decoder")
+
+    monkeypatch.setattr(Image, "open", unavailable)
+    with pytest.raises(ImageReadError, match=r"bad\.png"):
+        read_image_info(tmp_path / "bad.png")

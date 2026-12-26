@@ -48,7 +48,7 @@ def read_image_info(path: Path) -> ImageInfo:
         with Image.open(path) as image:  # Image.open 是惰性的：此时只读了文件头
             raw_width, raw_height = image.size
             orientation = int(image.getexif().get(ORIENTATION_TAG, 1) or 1)
-    except OSError as exc:  # 打不开、不认识的格式都是 OSError（UnidentifiedImageError 是它的子类）
+    except (OSError, ImportError) as exc:  # 可选解码器缺失也属于该文件的读取失败
         raise ImageReadError(
             f"图片 {path} 打不开：{exc}", hint="文件可能已经损坏，或者根本不是图片"
         ) from None

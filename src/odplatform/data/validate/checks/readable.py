@@ -32,7 +32,7 @@ class Readable:
         try:
             with Image.open(BytesIO(image.bytes())) as decoded:
                 decoded.load()  # 读完全部像素：截断的文件在这里才会暴露
-        except (OSError, SyntaxError, ValueError) as exc:  # Pillow 对坏文件会抛出这几种错误
+        except (OSError, SyntaxError, ValueError, ImportError) as exc:
             yield Issue(
                 "readable",
                 "unreadable",
