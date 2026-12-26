@@ -31,6 +31,7 @@ groups:
     - football-board-sn/mask-eval/20261226-185519-f872
   large:
     - football-board-sn/mask-eval/20261226-190549-55d8
+    - football-board-sn/mask-eval/20261226-191636-36f1
   detail: []
   fragments: []
   background: []
