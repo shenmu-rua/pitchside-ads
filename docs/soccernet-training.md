@@ -1,5 +1,7 @@
 # SoccerNet 可见广告栏分割实验
 
+> 已追加[优化实验与最终选模规则](football-ablation.md)。以下保留原始基线约定。测试推迟到所有对照组的验证结果和权重冻结之后。
+
 ## 数据与适用范围
 
 本次只训练转播画面中可见栏面这一类。使用 [SoccerNet-Banner](https://github.com/SoccerNet/sn-banner) 的[公开数据版本](https://huggingface.co/datasets/SoccerNet/BannerReplacement/tree/9a427d4fd1c8f31ac62468326bd8318eafcf3811)，仅作本地学术实验，原图、标签和模型不纳入 Git。按 [Gaspar 等，CVPR Workshops 2025](https://openaccess.thecvf.com/content/CVPR2025W/CVSPORTS/papers/Gaspar_An_End-to-End_Pipeline_for_Virtual_Banner_Replacement_in_Football_Broadcasts_CVPRW_2025_paper.pdf) 沿用官方按比赛划分的三个分区。可出现同一球场。压缩包内没有每帧的比赛或播出版本编号，不能独立逐场复核。保留分区前缀，避免同名图片混淆。
