@@ -16,7 +16,9 @@ from pathlib import Path
 from typing import Any
 
 from odplatform.common.errors import ConfigError
+from odplatform.common.fileio import write_json
 from odplatform.common.paths import get_workspace, pretrained_dir
+from odplatform.train.board_boundary import BoundaryHook, BoundarySpec
 from odplatform.train.registry import TRAINERS, TrainJob, TrainResult
 
 PLATFORM_KEYS = (
@@ -50,15 +52,31 @@ class UltralyticsTrainer:
 
     Args:
         model: 预训练权重的文件名，放在 models/pretrained/ 下。
+        edge_gain: 可见栏面内外边缘的额外权重。两项系数均为零时保持原生训练。
+        gap_gain: 水平缺口附近边缘的额外权重。
+        radius_px: 边缘带半径，单位为网络输入像素。
+        span_px: 水平缺口向左右各自搜索的距离，单位为网络输入像素。
     """
 
-    def __init__(self, *, model: str = "yolo11n.pt") -> None:
+    def __init__(
+        self,
+        *,
+        model: str = "yolo11n.pt",
+        edge_gain: float = 0.0,
+        gap_gain: float = 0.0,
+        radius_px: int = 4,
+        span_px: int = 32,
+    ) -> None:
         if Path(model).name != model or "/" in model or "\\" in model or not model.endswith(".pt"):
             raise ConfigError("预训练权重须为 models/pretrained 下的 .pt 文件名")
         self.model = model
+        self.boundary = BoundarySpec(edge_gain, gap_gain, radius_px, span_px)
 
     def input_files(self) -> dict[str, Path]:
-        return {"pretrained": pretrained_dir() / self.model}
+        files = {"pretrained": pretrained_dir() / self.model}
+        if self.boundary.enabled:
+            files["board_boundary"] = Path(__file__).resolve().parents[1] / "board_boundary.py"
+        return files
 
     def defaults(self) -> dict[str, Any]:
         """Ultralytics 的全部默认参数（去掉由平台设置的那几项）。"""
@@ -101,6 +119,7 @@ class UltralyticsTrainer:
                 problems.append(f"framework 段的参数值不合法：{exc}")
         if not job.data_yaml.is_file():
             problems.append(f"找不到 {job.data_yaml}")
+        problems.extend(self.boundary.preflight(job))
         return problems
 
     def train(
@@ -135,6 +154,9 @@ class UltralyticsTrainer:
             row["seconds"] = getattr(trainer, "epoch_time", None)
             on_epoch(row)
 
+        hook = BoundaryHook(self.boundary) if self.boundary.enabled else None
+        if hook is not None:
+            model.add_callback("on_train_start", hook)
         model.add_callback("on_fit_epoch_end", on_fit_epoch_end)
         args = {
             **job.framework,
@@ -145,6 +167,8 @@ class UltralyticsTrainer:
         }
         with _mlflow_settings(job.tracking_uri):
             results = model.train(**args)
+        if hook is not None:
+            write_json(out / "boundary.json", hook.evidence(model.trainer))
         final = getattr(results, "results_dict", {}) or {}
         return TrainResult(
             weights=Path(model.trainer.best),

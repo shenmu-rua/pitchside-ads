@@ -116,6 +116,33 @@ def _check_runtime(framework, args, task):
     return {key: args[key] for key in keys}
 
 
+def _check_boundary(folder, config, inputs, args):
+    """训练损失只在内存中替换，另查回调计数、源码摘要和监督网格尺寸。"""
+    from odplatform.train.board_boundary import BoundarySpec
+
+    params = config["trainer"]["params"]
+    spec = BoundarySpec(**{k: params[k] for k in BoundarySpec.__annotations__ if k in params})
+    evidence = folder / "framework" / "boundary.json"
+    if not spec.enabled:
+        _check(not evidence.exists() and "board_boundary_sha256" not in inputs, "未启用的边界实验")
+        return None
+    data = read_json(evidence)
+    count = data["active_batches"]
+    _check(
+        args["task"] == "segment"
+        and data["spec"] == vars(spec)
+        and data["mask_ratio"] == args["mask_ratio"]
+        and data["grid"] == list(spec.grid(args["mask_ratio"]))
+        and type(count) is int
+        and count > 0
+        and isinstance(data["ultralytics"], str)
+        and data["ultralytics"]
+        and len(inputs.get("board_boundary_sha256", "")) == 64,
+        "边界加权参数、源码或生效批数不符",
+    )
+    return {**data, "source_sha256": inputs["board_boundary_sha256"]}
+
+
 def _checkpoint(entry, framework):
     """仅对由本地训练产生且来源可信的权重显式启用。默认核验不反序列化权重。"""
     from ultralytics import YOLO
@@ -193,6 +220,7 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
         "训练任务或类别不符",
     )
     booked = _check_runtime(config["framework"], args, card.task)
+    boundary = _check_boundary(folder, config, inputs, args)
     split = version.split()
     counts = {part: len(split.ids(part)) for part in PARTS}
     _check(all(counts.values()), "训练、验证、测试必须都有样本")
@@ -237,6 +265,7 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
         "epochs": epochs,
         "validation": card.metrics,
         "framework": booked,
+        "boundary": boundary,
         "checkpoint": _checkpoint(entry, config["framework"]) if trusted_checkpoint else None,
     }
 

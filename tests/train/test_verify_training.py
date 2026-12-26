@@ -78,3 +78,30 @@ def test_refuse_changed_runtime_settings(key, value):
     assert "mask_ratio" not in check(expected, expected, "obb")
     with pytest.raises(ValueError, match=key):
         check(expected, {**expected, key: value}, "segment")
+
+
+def test_boundary_hook_evidence_must_match_recipe(tmp_path):
+    from odplatform.common.fileio import write_json
+
+    check = audit["_check_boundary"]
+    params = {"model": "yolo11s-seg.pt"}
+    config = {"trainer": {"params": params}}
+    args = {"task": "segment", "mask_ratio": 2}
+    assert check(tmp_path, config, {}, args) is None
+    spec = {"edge_gain": 1.0, "gap_gain": 1.0, "radius_px": 4, "span_px": 32}
+    params.update(spec)
+    info = {"board_boundary_sha256": "b" * 64}
+    report = {
+        "spec": spec,
+        "mask_ratio": 2,
+        "grid": [2, 16],
+        "active_batches": 117,
+        "ultralytics": "8.4",
+    }
+    path = tmp_path / "framework" / "boundary.json"
+    write_json(path, report)
+    assert check(tmp_path, config, info, args)["active_batches"] == 117
+    for changed in ({"active_batches": 0}, {"grid": [1, 8]}, {"spec": {}}):
+        write_json(path, {**report, **changed})
+        with pytest.raises(ValueError, match="边界加权"):
+            check(tmp_path, config, info, args)

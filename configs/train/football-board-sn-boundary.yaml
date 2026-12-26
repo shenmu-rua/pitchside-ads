@@ -1,0 +1,21 @@
+# 只在实例基线确定后运行。若倍率 2 入选，预检和训练均追加 --set framework.mask_ratio=2。
+dataset: football-board-sn@f0ada83eb26d
+trainer:
+  name: ultralytics
+  params:
+    model: yolo11s-seg.pt
+    edge_gain: 1.0
+    gap_gain: 1.0
+    radius_px: 4
+    span_px: 32
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  amp: bf16
+  mask_ratio: 4
+  cache: false
+tracking: {mlflow: true, experiment: football-board-sn}
