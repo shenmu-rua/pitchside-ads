@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from odplatform.common.errors import ConfigError
+from odplatform.models import board_context
 from odplatform.models.board_union import ARCH, PHASE_ARCH, TASK, load_network, probability_map
 from odplatform.models.catalog import ModelEntry
 from odplatform.models.prediction import Detection
@@ -23,6 +24,9 @@ from odplatform.models.predictor import PREDICTORS
 class BoardPredictor:
     """输入为 RGB 图或本地文件。每帧独立等比缩放，输出对齐原图像素。"""
 
+    architectures = (ARCH, PHASE_ARCH)
+    loader = staticmethod(load_network)
+
     def __init__(
         self,
         model: ModelEntry,
@@ -34,7 +38,7 @@ class BoardPredictor:
         if (
             model.card.task != TASK
             or model.card.classes != ["board"]
-            or model.card.arch not in (ARCH, PHASE_ARCH)
+            or model.card.arch not in self.architectures
         ):
             raise ConfigError("需要单类 board 稠密分割模型卡")
         if not 0 < conf < 1 or imgsz not in (0, model.card.imgsz):
@@ -55,7 +59,7 @@ class BoardPredictor:
             device = self.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
             if device.isdecimal():
                 device = f"cuda:{device}"
-            model, args = load_network(self.weights, torch.device(device), expected_arch=self.arch)
+            model, args = self.loader(self.weights, torch.device(device), expected_arch=self.arch)
             if args["imgsz"] != self.imgsz:
                 raise ConfigError("权重与模型卡的输入尺寸冲突")
             self.mask_device = str(next(model.parameters()).device)
@@ -87,3 +91,15 @@ class BoardPredictor:
                 ]
             )
         return results
+
+
+@PREDICTORS.register(
+    "board-context",
+    description="从自包含的栏面权重回读整图语义融合模型或配对的四相位对照",
+    requires=("ultralytics", "torch", "cv2"),
+    extra="train",
+    mask_kind="probability",
+)
+class BoardContextPredictor(BoardPredictor):
+    architectures = (PHASE_ARCH, board_context.ARCH, board_context.DETAIL_ARCH)
+    loader = staticmethod(board_context.load_context)
