@@ -438,3 +438,59 @@ def test_non_positive_cosine_is_not_a_positive_score(tmp_path):
     assert result.frames[0]["logos"][0]["match"]["score"] == -0.25
     assert result.observations[0]["candidates"][0]["score"] == 0.0
     assert result.report["brands"] == []
+
+
+def test_frame_callback_stops_at_last_complete_frame(tmp_path):
+    reader = _reader(_sample(0), _sample(1), sampled_frames=1, stop_reason="running")
+    calls = []
+
+    def stop_after_first(row):
+        calls.append(row["frame_index"])
+        row["logos"].clear()
+        return False
+
+    result = _run(
+        tmp_path, reader=reader, logo=Logo(), gallery=Gallery(MATCH), on_frame=stop_after_first
+    )
+    assert calls == [0] and len(result.frames[0]["logos"]) == 1
+    assert next(reader).frame_index == 5
+    assert result.summary["media"]["stop_reason"] == "frame_limit"
+    assert result.summary["coverage_complete"] is False
+    assert result.report["observed_ms"] == 500
+    assert not (tmp_path / "frames" / "000000005").exists()
+    _roundtrip(result)
+
+
+def test_frame_callback_failure_or_cancellation_removes_evidence(tmp_path):
+    stop = Event()
+
+    def fail(row):
+        raise ConfigError("test")
+
+    def cancel(row):
+        stop.set()
+        return False
+
+    with pytest.raises(ConfigError):
+        _run(tmp_path, on_frame=fail)
+    with pytest.raises(AnalysisCancelled):
+        _run(tmp_path, on_frame=cancel, stop=stop)
+    with pytest.raises(AnalysisCancelled):
+        _run(
+            tmp_path, reader=_reader(_sample(0), stop_reason="stopped"), on_frame=lambda row: False
+        )
+    assert not list(tmp_path.iterdir())
+
+
+def test_recorded_stream_can_be_explicitly_finished_but_not_a_file(tmp_path):
+    seen = []
+    stream = _reader(_sample(0), _sample(1), kind="stream", stop_reason="operator_stop")
+    result = _run(tmp_path / "good", reader=stream, on_frame=seen.append)
+    assert seen == result.frames
+    assert result.summary["media"]["stop_reason"] == "operator_stop"
+    assert result.summary["coverage_complete"] is False
+    assert result.report["observed_ms"] == 1000
+    with pytest.raises(ConfigError):
+        _run(tmp_path / "file", reader=_reader(_sample(0), stop_reason="operator_stop"))
+    with pytest.raises(ConfigError):
+        _run(tmp_path / "empty", reader=_reader(kind="stream", stop_reason="operator_stop"))

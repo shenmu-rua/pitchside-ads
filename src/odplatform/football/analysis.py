@@ -6,6 +6,7 @@ import hashlib
 import re
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field
 from io import BytesIO
 from pathlib import Path
@@ -375,6 +376,10 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         limits.append("单张图片只提供定位与匹配，不计时、不计价。")
     if stats.stop_reason == "duration_limit" or stats.duration_limited:
         limits.append("已按时长上限停止，仅覆盖指定片段。")
+    if stats.stop_reason == "frame_limit":
+        limits.append("已达到帧数或记录容量上限，仅统计已分析片段。")
+    if stats.stop_reason == "operator_stop":
+        limits.append("已手动结束直播，仅统计结束前已采样的有效片段。")
     if stats.stop_reason == "disconnected" or stats.disconnects:
         limits.append("直播有断流，未观察的时间不参与统计。")
     if stats.declared_mismatch:
@@ -473,8 +478,13 @@ def run_analysis(
     config: AnalysisConfig | dict | None = None,
     stop: Event | None = None,
     on_progress: Callable | None = None,
+    on_frame: Callable[[dict], bool | None] | None = None,
 ) -> AnalysisResult:
-    """单遍处理本地录像、受控直播或已解码图片。调用方持有模型与外部 reader。"""
+    """单遍处理本地录像、受控直播或已解码图片。调用方持有模型与外部 reader。
+
+    on_frame 收到已处理帧的独立副本。仅返回 False 表示达到记录预算，保留本帧后结束。
+    外部直播 reader 可用 operator_stop 标记正常结束片段。stop 仍表示取消且不发布。
+    """
     _check_stop(stop)
     options = _options(config)
     if source_sha256 is not None and (
@@ -509,13 +519,21 @@ def run_analysis(
                         processed_frames=len(frames), processed_ms=elapsed, progress_ratio=ratio
                     )
                 _check_stop(stop)
+                if on_frame is not None and on_frame(deepcopy(row)) is False and not image:
+                    if stats.stop_reason not in ("stopped", "operator_stop"):
+                        stats.stop_reason = "frame_limit"
+                    break
             _check_stop(stop)
+            if stats.stop_reason == "operator_stop" and stats.kind != "stream":
+                raise ConfigError("只有直播允许手动结束并保留结果")
             if stats.stop_reason == "stopped":
                 raise AnalysisCancelled("足球分析已停止")
             if not frames or stats.stop_reason not in {
                 "eof",
                 "image",
                 "duration_limit",
+                "frame_limit",
+                "operator_stop",
                 "disconnected",
             }:
                 raise ConfigError("没有有效采样或解码未正常结束")
