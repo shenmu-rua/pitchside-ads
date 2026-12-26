@@ -1,5 +1,11 @@
 """离线授权验证。所有密钥均为测试时构造的占位字符串。"""
 
+import json
+import threading
+from time import monotonic
+from types import SimpleNamespace
+from typing import ClassVar
+
 import pytest
 from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
@@ -179,3 +185,360 @@ def test_never_echo_or_use_ambiguous_credentials(monkeypatch, caplog, capsys):
     assert "fixture" not in str(services.service_status()) + str(capsys.readouterr()) + caplog.text
     with pytest.raises(ApiError):
         services.require_role("unknown")
+
+
+TRANSPORT = services._PublicHTTPS
+FACTS = {
+    "observed_ms": 12000,
+    "board_visible_ms": 9000,
+    "known_ms": 8000,
+    "unknown_ms": 1000,
+    "brand_count": 2,
+}
+REPORT = {
+    **FACTS,
+    "brand_count": 992,
+    "video_id": "internal-video",
+    "title": "internal-title",
+    "brands": [{"brand_id": "internal-1"}, {"brand_id": "internal-2"}],
+    "evidence": ["internal-path"],
+    "reviews": [{"reviewer": "internal-name"}],
+    "rates": {"internal-1": 2345678},
+    "path": "internal-source",
+}
+ORDER = list(reversed(FACTS))
+BODY = json.dumps({"order": ORDER}).encode()
+
+
+def _enable(monkeypatch):
+    monkeypatch.setenv(PREFIX + "ASSIST_ENABLED", "on")
+    monkeypatch.setenv(PREFIX + "ASSIST_KEY", _key("external"))
+    monkeypatch.setenv(PREFIX + "ASSIST_URL", "https://summary.example.invalid:443/api/order")
+
+
+@pytest.fixture(autouse=True)
+def fake_https(monkeypatch):
+    class Connection:
+        sent: ClassVar[list] = []
+        connections: ClassVar[list] = []
+        body = BODY
+        status = 200
+        headers: ClassVar[dict] = {"Content-Type": "application/json; charset=utf-8"}
+        length = 0
+
+        def __init__(self, host, deadline):
+            self.sock = self
+            self.connections.append((host, deadline))
+
+        def connect(self):
+            pass
+
+        def settimeout(self, value):
+            assert 0 < value <= 4.0
+
+        def request(self, method, path, body, headers):
+            self.sent.append((method, path, json.loads(body), headers))
+
+        def getresponse(self):
+            return self
+
+        def getheader(self, name, default=None):
+            return self.headers.get(name, default)
+
+        def read(self, n):
+            assert n == 2049
+            return self.body[:n]
+
+        def close(self):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    monkeypatch.setattr(services, "_PublicHTTPS", Connection)
+    return Connection
+
+
+def test_independent_switches_and_single_use_confirmation(monkeypatch, fake_https):
+    assert services.service_status() == {
+        "auth_enabled": False,
+        "auth_ready": False,
+        "assist_enabled": False,
+        "assist_ready": False,
+    }
+    local = services.assist_report(REPORT, approved=True)
+    assert local["mode"] == "local" and local["reason"] == "disabled"
+    assert local["order"] == list(FACTS)
+    assert local["lines"] == [
+        "观测时长为 12000 毫秒。",
+        "广告牌可见时长为 9000 毫秒。",
+        "已识别品牌时长为 8000 毫秒。",
+        "未识别品牌时长为 1000 毫秒。",
+        "品牌数量为 2 个。",
+    ]
+    _auth(monkeypatch)
+    assert services.assist_report(REPORT, approved=True) == local
+    monkeypatch.setenv(PREFIX + "AUTH_ENABLED", "no")
+    _enable(monkeypatch)
+    assert services.service_status() == {
+        "auth_enabled": False,
+        "auth_ready": False,
+        "assist_enabled": True,
+        "assist_ready": True,
+    }
+    assert services.authorize(_request()) == "admin"
+    for approval in (False, None, 1, "true"):
+        assert services.assist_report(REPORT, approved=approval)["reason"] == "not_approved"
+    assert not fake_https.connections
+    result = services.assist_report(REPORT, approved=True)
+    assert result == {
+        "mode": "external",
+        "reason": "ok",
+        "order": ORDER,
+        "lines": list(reversed(local["lines"])),
+    }
+    assert services.assist_report(REPORT)["mode"] == "local"
+    assert len(fake_https.connections) == 1
+    assert fake_https.connections[0][0] == "summary.example.invalid"
+    assert fake_https.sent == [
+        (
+            "POST",
+            "/api/order",
+            {"facts": FACTS},
+            {
+                "Authorization": "Bearer " + _key("external"),
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Connection": "close",
+            },
+        )
+    ]
+    assert not any(v in str(result) for v in ("internal", "fixture", "992", "2345678"))
+
+
+@pytest.mark.parametrize(
+    "var,value",
+    [
+        ("ASSIST_ENABLED", "maybe"),
+        ("ASSIST_KEY", ""),
+        ("ASSIST_KEY", None),
+        ("ASSIST_KEY", _key("read")),
+        ("ASSIST_KEY", _key("external") + "\r\n"),
+        ("ASSIST_URL", None),
+        ("ASSIST_URL", "http://a.invalid/"),
+        ("ASSIST_URL", "https://localhost/"),
+        ("ASSIST_URL", "https://a.localhost/"),
+        ("ASSIST_URL", "https://127.0.0.1/"),
+        ("ASSIST_URL", "https://[::1]/"),
+        ("ASSIST_URL", "https://user:key@a.invalid"),
+        ("ASSIST_URL", "https://a.invalid/path?q=secret"),
+        ("ASSIST_URL", "https://a.invalid/path#secret"),
+        ("ASSIST_URL", "https://a.invalid:8080"),
+        ("ASSIST_URL", "https://a.invalid//other.invalid/"),
+        ("ASSIST_URL", "https://a.invalid/\n"),
+        ("ASSIST_URL", "https://a.invalid/../order"),
+    ],
+)
+def test_external_fails_closed_before_connect(monkeypatch, fake_https, var, value):
+    _auth(monkeypatch)
+    _enable(monkeypatch)
+    if value is None:
+        monkeypatch.delenv(PREFIX + var)
+    else:
+        monkeypatch.setenv(PREFIX + var, value)
+    assert services.authorize(_request(headers=[("x-api-key", _key("admin"))])) == "admin"
+    assert not services.service_status()["assist_ready"]
+    assert services.assist_report(REPORT, approved=True)["reason"] == "unavailable"
+    assert not fake_https.connections
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("observed_ms", None),
+        ("board_visible_ms", False),
+        ("known_ms", 1.25),
+        ("unknown_ms", -1),
+        ("known_ms", 2**53),
+        ("brands", {}),
+        ("brands", "text"),
+    ],
+)
+def test_incomplete_or_invalid_input_never_sent(monkeypatch, fake_https, field, value):
+    _enable(monkeypatch)
+    invalid = {**REPORT, field: value}
+    local = services.assist_report(invalid, approved=True)
+    assert local["reason"] == "invalid"
+    assert ("brand_count" if field == "brands" else field) not in local["order"]
+    assert services.assist_report({}, approved=True)["lines"] == []
+    assert not fake_https.connections
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"{}",
+        b"null",
+        b"[]",
+        b"\xff",
+        b"[" * 1010 + b"]" * 1010,
+        b'{"order":[],"order":' + json.dumps(ORDER).encode() + b"}",
+        json.dumps({"order": ORDER, "text": _key("external")}).encode(),
+        json.dumps({"order": ORDER, "known_ms": 999}).encode(),
+        *[
+            json.dumps({"order": order}).encode()
+            for order in [
+                ORDER[:4],
+                [*ORDER, "anything"],
+                [*ORDER[:4], ORDER[0]],
+                [*ORDER[:4], 12],
+                [*ORDER[:4], True],
+                [*ORDER[:4], {}],
+                [*ORDER[:4], "observed_ms "],
+                [*ORDER[:4], "品牌超过 999 个"],
+                dict.fromkeys(ORDER, 1),
+                None,
+                123,
+            ]
+        ],
+    ],
+)
+def test_response_whitelist_and_fixed_summary(monkeypatch, fake_https, body):
+    local = services.assist_report(REPORT)
+    _enable(monkeypatch)
+    fake_https.body = body
+    assert services.assist_report(REPORT, approved=True) == {**local, "reason": "invalid"}
+    assert len(fake_https.sent) == 1
+
+
+@pytest.mark.parametrize(
+    "attribute,value",
+    [
+        ("status", 301),
+        ("status", 302),
+        ("status", 307),
+        ("status", 308),
+        ("status", 403),
+        ("status", 500),
+        ("headers", {}),
+        ("headers", {"Content-Type": "text/plain"}),
+        ("headers", {"Content-Type": "application/json", "Content-Encoding": "gzip"}),
+        ("body", BODY + b" " * 2049),
+        ("length", 2),
+    ],
+)
+def test_no_retry_redirect_or_oversized_response(monkeypatch, fake_https, attribute, value):
+    local = services.assist_report(REPORT)
+    _enable(monkeypatch)
+    setattr(fake_https, attribute, value)
+    assert services.assist_report(REPORT, approved=True) == {**local, "reason": "error"}
+    assert len(fake_https.sent) == 1
+
+
+def test_no_leaks_on_transport_error(monkeypatch, capsys, caplog):
+    _enable(monkeypatch)
+    _auth(monkeypatch)
+
+    def failure(config, *args):
+        raise OSError(str(config))
+
+    monkeypatch.setattr(services, "_post", failure)
+    result = services.assist_report(REPORT, approved=True)
+    assert result["reason"] == "error"
+    exposed = str(result) + str(services.service_status()) + str(capsys.readouterr()) + caplog.text
+    assert not any(token in exposed for token in ("fixture", "summary.example.invalid", "internal"))
+
+
+def test_deadline_and_limit_outstanding_workers(monkeypatch):
+    _enable(monkeypatch)
+    calls = []
+    release = threading.Event()
+    slot = threading.BoundedSemaphore()
+    monkeypatch.setattr(services, "_SLOT", slot)
+    monkeypatch.setattr(services, "_ASSIST_TIMEOUT", 0.05)
+
+    def slow(*args):
+        calls.append(1)
+        release.wait(2)
+        return BODY
+
+    monkeypatch.setattr(services, "_post", slow)
+    try:
+        start = monotonic()
+        assert services.assist_report(REPORT, approved=True)["reason"] == "error"
+        assert services.assist_report(REPORT, approved=True)["reason"] == "error"
+        assert monotonic() - start < 1.5
+    finally:
+        release.set()
+    assert slot.acquire(timeout=1)
+    slot.release()
+    assert calls == [1]
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "127.0.0.1",
+        "192.168.0.20",
+        "169.254.169.254",
+        "10.0.0.1",
+        "100.64.0.1",
+        "0.0.0.0",
+        "::1",
+        "::ffff:127.0.0.1",
+        "fe80::1",
+        "fc00::1",
+        "ff02::1",
+        "224.0.0.2",
+    ],
+)
+def test_reject_private_and_mixed_resolution(monkeypatch, address):
+    def resolve(*args, **kwargs):
+        return [(2, 1, 6, "", ("8.8.8.8", 443)), (2, 1, 6, "", (address, 443))]
+
+    resolver = SimpleNamespace(getaddrinfo=resolve, SOCK_STREAM=1)
+    monkeypatch.setattr(services, "socket", resolver)
+    with pytest.raises(ValueError):
+        TRANSPORT.connect(SimpleNamespace(host="fixture.invalid"))
+
+
+def test_dns_pinning_keeps_tls_hostname_and_prevents_late_connect(monkeypatch):
+    calls = []
+
+    def resolve(host, port, **kwargs):
+        calls.append(("dns", host, port))
+        return [(2, 1, 6, "", ("8.8.8.8", 443))]
+
+    class Wire:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def settimeout(self, value):
+            assert 0 < value <= 1
+
+        def connect(self, endpoint):
+            calls.append(("connect", endpoint))
+
+        def wrap_socket(self, wire, server_hostname):
+            calls.append(("tls", server_hostname))
+            return wire
+
+    resolver = SimpleNamespace(getaddrinfo=resolve, SOCK_STREAM=1, socket=lambda *args: Wire())
+    monkeypatch.setattr(services, "socket", resolver)
+    connection = SimpleNamespace(host="fixture.invalid", deadline=monotonic() + 1, tls=Wire())
+    TRANSPORT.connect(connection)
+    assert calls == [
+        ("dns", "fixture.invalid", 443),
+        ("connect", ("8.8.8.8", 443)),
+        ("tls", "fixture.invalid"),
+    ]
+    connection.deadline = monotonic() - 1
+    with pytest.raises(TimeoutError):
+        TRANSPORT.connect(connection)
+    assert sum(step[0] == "connect" for step in calls) == 1

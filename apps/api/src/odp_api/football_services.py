@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import json
 import os
+import re
 import secrets
+import socket
+import ssl
+import threading
 from collections.abc import Callable
+from contextlib import suppress
+from http.client import HTTPSConnection
 from ipaddress import ip_address
+from time import monotonic
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -145,7 +153,212 @@ def require_role(required: str = "read") -> Callable[[Request], str]:
     return dependency
 
 
+_FACTS = {
+    "observed_ms": ("观测时长", "毫秒"),
+    "board_visible_ms": ("广告牌可见时长", "毫秒"),
+    "known_ms": ("已识别品牌时长", "毫秒"),
+    "unknown_ms": ("未识别品牌时长", "毫秒"),
+    "brand_count": ("品牌数量", "个"),
+}
+_ASSIST_TIMEOUT = 4.0
+_MAX_BYTES = 2048
+_SLOT = threading.BoundedSemaphore(1)
+
+
+def _external_config() -> tuple[str, str, str] | None:
+    key = os.getenv(_PREFIX + "ASSIST_KEY", "")
+    url = os.getenv(_PREFIX + "ASSIST_URL", "")
+    if not _valid_key(key) or key in _keys().values() or len(url) > 2048:
+        return None
+    # 域名、端口、路径都只能来自服务环境，禁止查询参数、用户信息和片段。
+    match = re.fullmatch(r"https://([A-Za-z0-9.-]+)(?::443)?(/[A-Za-z0-9_.~/-]*)?", url)
+    if not match:
+        return None
+    host, path = match[1].lower(), match[2] or "/"
+    labels = host.split(".")
+    if (
+        len(host) > 253
+        or len(labels) < 2
+        or not labels[-1].isalpha()
+        or labels[-1] in {"local", "localhost", "internal", "arpa"}
+        or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in labels)
+        or path.startswith("//")
+        or any(part in (".", "..") for part in path.split("/"))
+    ):
+        return None
+    return host, path, key
+
+
 def service_status() -> dict[str, bool]:
-    """只公开开关和配置可用性，不回显已配置角色或密钥。"""
-    auth = _flag("AUTH")
-    return {"auth_enabled": auth is not False, "auth_ready": auth is True and _ready(_keys())}
+    """只公开开关和配置可用性，不探测网络或回显密钥。"""
+    auth, assist = _flag("AUTH"), _flag("ASSIST")
+    return {
+        "auth_enabled": auth is not False,
+        "auth_ready": auth is True and _ready(_keys()),
+        "assist_enabled": assist is not False,
+        "assist_ready": assist is True and _external_config() is not None,
+    }
+
+
+def _remaining(deadline: float) -> float:
+    seconds = deadline - monotonic()
+    if seconds <= 0:
+        raise TimeoutError
+    return seconds
+
+
+def _public(address: str) -> bool:
+    ip = ip_address(address)
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_global and not (
+        ip.is_multicast or ip.is_reserved or ip.is_loopback or ip.is_link_local
+    )
+
+
+class _PublicHTTPS(HTTPSConnection):
+    """只连接一次已核验的地址，TLS 仍用原域名验证。"""
+
+    def __init__(self, host: str, deadline: float) -> None:
+        self.deadline = deadline
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        self.tls.load_default_certs()
+        super().__init__(host, port=443, timeout=_remaining(deadline), context=self.tls)
+        self.set_debuglevel(0)
+
+    def connect(self) -> None:
+        results = socket.getaddrinfo(self.host, 443, type=socket.SOCK_STREAM)
+        if not results or not all(_public(row[4][0]) for row in results):
+            raise ValueError
+        family, kind, protocol, _, endpoint = results[0]
+        with socket.socket(family, kind, protocol) as raw:
+            raw.settimeout(_remaining(self.deadline))
+            raw.connect(endpoint)
+            raw.settimeout(_remaining(self.deadline))
+            self.sock = self.tls.wrap_socket(raw, server_hostname=self.host)
+
+
+def _abort(wire: socket.socket) -> None:
+    with suppress(OSError):
+        wire.shutdown(socket.SHUT_RDWR)
+
+
+def _post(config: tuple[str, str, str], facts: dict[str, int], deadline: float) -> bytes:
+    host, path, key = config
+    conn = _PublicHTTPS(host, deadline)
+    timer = None
+    try:
+        conn.connect()
+        # 慢速分段响应也受同一总期限限制，防止单次读取超时被反复重置。
+        timer = threading.Timer(_remaining(deadline), _abort, args=(conn.sock,))
+        timer.daemon = True
+        timer.start()
+        conn.sock.settimeout(_remaining(deadline))
+        conn.request(
+            "POST",
+            path,
+            body=json.dumps({"facts": facts}, separators=(",", ":")).encode(),
+            headers={
+                "Authorization": "Bearer " + key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Connection": "close",
+            },
+        )
+        with conn.getresponse() as response:
+            if (
+                response.status != 200
+                or response.getheader("Content-Type", "").split(";", 1)[0].strip().lower()
+                != "application/json"
+                or response.getheader("Content-Encoding") is not None
+            ):
+                raise ValueError
+            body = response.read(_MAX_BYTES + 1)
+            if len(body) > _MAX_BYTES or response.length:
+                raise ValueError
+            return body
+    finally:
+        if timer is not None:
+            timer.cancel()
+        conn.close()
+
+
+def _bounded_post(config: tuple[str, str, str], facts: dict[str, int]) -> bytes | None:
+    if not _SLOT.acquire(blocking=False):
+        return None
+    done = threading.Event()
+    deadline = monotonic() + _ASSIST_TIMEOUT
+    result = None
+
+    def run() -> None:
+        nonlocal result
+        try:
+            result = _post(config, facts, deadline)
+        except Exception:
+            # 响应、网络异常及错误文本可能包含凭据，绝不回显或写日志。
+            result = None
+        finally:
+            _SLOT.release()
+            done.set()
+
+    try:
+        threading.Thread(target=run, daemon=True).start()
+    except RuntimeError:
+        _SLOT.release()
+        return None
+    return result if done.wait(max(0, deadline - monotonic())) else None
+
+
+def _order(body: bytes) -> list[str]:
+    # 保留原始键对，拒绝重复键。任何对象值都不能冒充字符串列表。
+    pairs = json.loads(body.decode("utf-8"), object_pairs_hook=tuple)
+    if type(pairs) is not tuple or len(pairs) != 1 or pairs[0][0] != "order":
+        raise ValueError
+    order = pairs[0][1]
+    if (
+        type(order) is not list
+        or len(order) != len(_FACTS)
+        or not all(type(name) is str for name in order)
+        or set(order) != _FACTS.keys()
+    ):
+        raise ValueError
+    return order
+
+
+def assist_report(report: dict, *, approved: bool = False) -> dict:
+    """只向已授权的外部服务提交汇总整数，只接受完整排序，所有文字均在本机生成。"""
+    facts = {}
+    if type(report) is dict:
+        for name in _FACTS:
+            value = report.get(name)
+            if name == "brand_count":
+                brands = report.get("brands")
+                value = len(brands) if type(brands) is list else None
+            if type(value) is int and 0 <= value <= 2**53 - 1:
+                facts[name] = value
+
+    def summary(reason: str, order: list[str] | None = None) -> dict:
+        order = list(facts) if order is None else order
+        return {
+            "mode": "external" if reason == "ok" else "local",
+            "reason": reason,
+            "order": order,
+            "lines": [f"{_FACTS[k][0]}为 {facts[k]} {_FACTS[k][1]}。" for k in order],
+        }
+
+    enabled = _flag("ASSIST")
+    if enabled is False:
+        return summary("disabled")
+    if approved is not True:
+        return summary("not_approved")
+    config = _external_config()
+    if enabled is not True or config is None:
+        return summary("unavailable")
+    if facts.keys() != _FACTS.keys():
+        return summary("invalid")
+    body = _bounded_post(config, facts)
+    if body is None:
+        return summary("error")
+    try:
+        return summary("ok", _order(body))
+    except (ValueError, RecursionError):
+        return summary("invalid")
