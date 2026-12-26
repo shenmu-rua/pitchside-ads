@@ -84,7 +84,7 @@ impl Terms {
         Ok(())
     }
 }
-fn field(name: &str, s: &str, max: usize) -> Result<()> {
+pub(crate) fn field(name: &str, s: &str, max: usize) -> Result<()> {
     if s.is_empty()
         || s.trim() != s
         || s.chars().count() > max

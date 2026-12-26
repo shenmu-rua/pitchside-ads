@@ -3,6 +3,7 @@
 use odp_desktop::{
     agreement::{Form, Intent, Party, Terms},
     client::{Client, Result},
+    revision::{Draft, Preview, Rate},
     wire::{Acceptance, Role, Selection},
 };
 use serde::Deserialize;
@@ -154,10 +155,29 @@ fn run() -> Result<()> {
     let disputed = send(&c, &accepted, video, &f, Intent::Dispute, "buyer")?;
     assert_eq!(disputed.state, "disputed");
     assert!(!read.check_publication(id, 1)?.current);
-    let change = json!({"expected_revision":1,"operator":"fixture","reason":"synthetic correction",
-        "rules":{"version":"test-2","min_duration_ms":250}});
-    assert_eq!(c.revise(id, &change)?.job.revision, 2);
-    assert!(c.revise(id, &change).unwrap_err().starts_with("HTTP 409"));
+    let base = read.report(id, 1)?;
+    let mut draft = Draft::load(&disputed, &base)?;
+    draft.operator = "fixture".into();
+    draft.reason = "synthetic correction".into();
+    draft.edits.rules.version = "test-2".into();
+    draft.edits.rules.values[3] = "250".into();
+    let mut rate = Rate::new(0, 2100);
+    rate.price = "1.0000400".into();
+    draft.edits.rates.push(rate);
+    let req = draft.prepare(&disputed, &base)?;
+    assert!(
+        Preview::inspect(&read, req.clone())
+            .unwrap_err()
+            .starts_with("HTTP 403")
+    );
+    let preview = Preview::inspect(&c, req.clone())?;
+    assert_eq!(preview.report["rates"][0]["price"], "1.0000400");
+    assert_eq!(read.revisions(id)?.len(), 1);
+    let written = preview.commit(&c, req.clone())?;
+    assert_eq!(written.job.revision, 2);
+    assert_eq!(read.report(id, 1)?, base);
+    assert_eq!(read.revisions(id)?.len(), 2);
+    assert!(c.revise(id, &req.body).unwrap_err().starts_with("HTTP 409"));
     let updated = read.acceptance(id)?;
     let resolved = send(&c, &updated, video, &f, Intent::Correct, "issuer")?;
     assert_eq!(resolved.state, "stale");

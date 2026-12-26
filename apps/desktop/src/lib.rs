@@ -5,5 +5,6 @@ pub mod evidence;
 pub mod monitor;
 pub mod profile;
 pub mod publication;
+pub mod revision;
 pub mod timeline;
 pub mod wire;

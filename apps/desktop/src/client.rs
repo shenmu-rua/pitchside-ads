@@ -201,6 +201,9 @@ impl Client {
     pub fn revisions(&self, job: &str) -> Result<Vec<Value>> {
         self.get(&format!("{}/revisions", path(job)?))
     }
+    pub fn preview_revision(&self, job: &str, body: &Value) -> Result<Value> {
+        self.post(&format!("{}/revisions/preview", path(job)?), body, "")
+    }
     pub fn revise(&self, job: &str, revision: &Value) -> Result<Detail> {
         self.post(&format!("{}/revisions", path(job)?), revision, "")
     }
