@@ -105,7 +105,8 @@ def load_frames(job: TrainJob, part: str, imgsz: int) -> list[tuple[np.ndarray, 
         try:
             with Image.open(image) as source:
                 rgb = np.asarray(ImageOps.exif_transpose(source).convert("RGB"))
-        except (OSError, ValueError) as exc:
+        # 训练框架会在 Pillow 无法识别图片时尝试可选解码器，该模块也可能缺失。
+        except (OSError, ValueError, ImportError) as exc:
             raise ImageReadError(f"无法读取训练图片 {image}：{exc}") from exc
         target = _visible_mask(label, *rgb.shape[:2])
         frames.append(_resize(rgb, target, imgsz))

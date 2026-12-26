@@ -162,6 +162,18 @@ def test_missing_label_and_corrupt_image(tmp_path):
         load_frames(job, "train", 32)
 
 
+def test_unavailable_fallback_decoder_preserves_image_error(tmp_path, monkeypatch):
+    job = _job(tmp_path)
+    _sample(job, np.zeros((32, 32, 3), dtype=np.uint8))
+
+    def failed_decoder(path):
+        raise ModuleNotFoundError("optional decoder")
+
+    monkeypatch.setattr(Image, "open", failed_decoder)
+    with pytest.raises(ImageReadError, match=r"样本\.png"):
+        load_frames(job, "train", 32)
+
+
 def test_optional_dependency_message(tmp_path, monkeypatch):
     job = _job(tmp_path)
     monkeypatch.setitem(sys.modules, "cv2", None)
