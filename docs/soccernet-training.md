@@ -1,0 +1,44 @@
+# SoccerNet 可见广告栏分割实验
+
+## 数据与适用范围
+
+本次只训练转播画面中可见栏面这一类。使用 [SoccerNet-Banner](https://github.com/SoccerNet/sn-banner) 的[公开数据版本](https://huggingface.co/datasets/SoccerNet/BannerReplacement/tree/9a427d4fd1c8f31ac62468326bd8318eafcf3811)，仅作本地学术实验，原图、标签和模型不纳入 Git。按 [Gaspar 等，CVPR Workshops 2025，第 4 节](https://openaccess.thecvf.com/content/CVPR2025W/CVSPORTS/papers/Gaspar_An_End-to-End_Pipeline_for_Virtual_Banner_Replacement_in_Football_Broadcasts_CVPRW_2025_paper.pdf) 沿用官方按比赛划分的三个分区。可出现同一球场。压缩包内没有每帧的比赛或播出版本编号，不能独立逐场复核。保留分区前缀，避免同名图片混淆。
+
+导入脚本固定三份压缩包的 SHA-256。读取调色板索引 1，排除背景、球网和遮挡。每个可表示的连通域形成一条轮廓，保留反向内环，逐像素回填检查，整图只有退化像素时拒绝作为负样本。碎片数不代表实体广告牌数。所有图片均为 1920×1080。
+
+| 分区 | 帧数 | 无栏帧 | 轮廓数 | 无法写入多边形的零面积像素 |
+| --- | ---: | ---: | ---: | ---: |
+| train | 100 | 0 | 438 | 23 |
+| valid → val | 100 | 0 | 376 | 32 |
+| test | 100 | 1 | 315 | 39 |
+
+原始掩膜共有 20,552,506 个可见栏面像素，轮廓转换在 25 帧中共损失 94 个零面积像素，没有添加背景像素。专项评估直接使用原始 PNG。质检发现 59 处小于两像素的外接框边长，全部保留，未删除图片或目标。全套仅 1/300 无栏，无法估计普遍的无栏误检率，切镜、特写和不同联赛仍需独立验证。
+
+- 质检运行 `football-board-sn/data/20261226-134827-14ca`，发布运行 `football-board-sn/data/20261226-134848-1e48`，两份报告在 `runs/football-board-sn/report/20261226-134940-ed76/`。
+- 数据版本 `football-board-sn@f0ada83eb26d`。数据指纹 `fp1:sha256:b4d7620c46f3d95d4d1d10241a92e2853d272a5d050750006828f52e5001b242`。
+- 划分指纹 `fp1:sha256:19f9c0109eeb819319daa93c75508759eb915cc625ee93439679b5dcc7c0e63c`。
+
+## 训练前约定
+
+假设更细的监督掩膜能改善狭长栏面和遮挡边界。基线使用 [YOLO11s-seg 预训练权重](https://github.com/ultralytics/assets/releases/download/v8.4.0/yolo11s-seg.pt)，SHA-256 为 `1caa81c0195412efa411b632bcfb8c184939dddb6ae41f6a80c41b211ff257c3`。输入 960，batch 4，80 轮，BF16，单卡。固定其余参数，只比较训练掩膜降采样倍率 4 和 2。两组均用种子 42、137、2026。比较每个种子的结果和组均值、样本标准差。保留每次训练的框架最佳权重，不按测试集挑选轮次。
+
+主要指标是原图上单帧所有栏面预测的并集与可见栏面真值的交集像素总和，除以并集像素总和。附报有栏帧的平均 IoU、无栏帧误检计数和验证集实例掩膜 AP。只在验证集从 0.05 至 0.95 每隔 0.05 选置信度阈值，取全局 IoU 最高者，并列时取较高阈值。NMS IoU 固定为 0.70，最多保留 300 个预测。以三次验证集全局 IoU 均值决定方案，平手保留基线。该方案中取验证全局 IoU 最高的种子，并列取较小种子。冻结权重、阈值和推理参数后只评估一次测试集。没有普遍误检率保证，不设置生产别名。
+
+## 复现入口
+
+在仓库根目录使用 Python 3.12、uv、train 和 infer 依赖组，确保激活支持 BF16 的 CUDA 版 PyTorch。此次本机从独立的 `cache/cu126` 加载 torch 2.14.1+cu126 和 torchvision 0.29.1+cu126，使用 Ultralytics 8.4.255 和 MLflow 3.19.0。缓存不随仓库分发。将三份 ZIP 放入 `cache/sources`，将核对过摘要的权重放入 `models/pretrained`。原始数据首次导入才执行不带 `--verify` 的命令。
+
+```powershell
+uv run --no-sync python scripts/import_soccernet.py cache/sources
+uv run --no-sync python scripts/import_soccernet.py cache/sources --verify
+uv run --no-sync odp data check football-board-sn
+uv run --no-sync odp data prepare football-board-sn
+uv run --no-sync odp data verify football-board-sn f0ada83eb26d --deep
+uv run --no-sync odp data report football-board-sn f0ada83eb26d
+uv run --no-sync odp train check football-board-sn
+uv run --no-sync odp train run football-board-sn
+# 其余组合用 --set framework.seed=137 等覆盖种子，对照组再加 --set framework.mask_ratio=2
+uv run --no-sync python scripts/verify_training.py 'football-board-sn/train/<运行编号>'
+```
+
+每次训练自动复制独立数据目录，并在结束后深度核对发布版本。模型卡记录相对权重路径，核验脚本回读对应 MLflow 运行、逐轮指标及归档文件。追踪未完成或核对失败时，该次运行不进入对照表。

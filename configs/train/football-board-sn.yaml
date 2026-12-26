@@ -1,0 +1,14 @@
+# 仅适用于 SoccerNet-Banner 的官方分区，使用前按 docs/soccernet-training.md 校验输入。
+dataset: football-board-sn@f0ada83eb26d
+trainer: {name: ultralytics, params: {model: yolo11s-seg.pt}}
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  amp: bf16
+  mask_ratio: 4
+  cache: false
+tracking: {mlflow: true, experiment: football-board-sn}
