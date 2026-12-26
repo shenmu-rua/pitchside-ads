@@ -18,11 +18,13 @@ from pathlib import Path
 from odplatform.common.paths import get_workspace, protected_reason
 from odplatform.reset import history, trash
 from odplatform.reset.errors import ProtectedPathError, TrashError
+from odplatform.reset.maintenance import exclusive
 from odplatform.reset.plan import Plan
 
 logger = logging.getLogger(__name__)
 
 
+@exclusive()
 def move_to_trash(plan: Plan, *, command: str) -> trash.TrashBatch:
     """执行清理计划：先写清单，再把每一项移入回收区，最后写操作历史。
 

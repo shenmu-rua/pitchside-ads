@@ -14,6 +14,7 @@ from pathlib import Path
 from odplatform.common.paths import trash_dir
 from odplatform.reset import history, trash
 from odplatform.reset.errors import TrashError
+from odplatform.reset.maintenance import exclusive
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ def plan_empty(older_than_days: float, *, now: datetime | None = None) -> list[t
     return [b for b in trash.list_trash() if datetime.fromisoformat(b.created_at) <= cutoff]
 
 
+@exclusive()
 def empty_trash(batches: list[trash.TrashBatch], *, command: str) -> int:
     """永久删除这些批次，返回释放的字节数。删除之后不能恢复。
 

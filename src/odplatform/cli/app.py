@@ -26,6 +26,7 @@ LAZY_COMMANDS: dict[str, str] = {
     "runs": "odplatform.cli.runs_cmd:runs",
     "reset": "odplatform.cli.reset_cmd:reset_cmd",
     "trash": "odplatform.cli.trash_cmd:trash_group",
+    "storage": "odplatform.cli.storage_cmd:storage",
     "data": "odplatform.cli.data_cmd:data_group",
     "registry": "odplatform.cli.registry_cmd:registry_group",
     "train": "odplatform.cli.train_cmd:train_group",

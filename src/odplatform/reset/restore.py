@@ -12,6 +12,7 @@ from pathlib import Path
 from odplatform.common.paths import get_workspace, protected_reason
 from odplatform.reset import history, trash
 from odplatform.reset.errors import ProtectedPathError
+from odplatform.reset.maintenance import exclusive
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ class RestoreResult:
     conflicts: list[str]
 
 
+@exclusive()
 def restore(key: str, *, command: str) -> RestoreResult:
     """把回收区里的一批放回原处。
 
