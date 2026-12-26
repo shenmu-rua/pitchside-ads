@@ -201,7 +201,7 @@ impl Review {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
-    fn frame_info(&mut self, ui: &mut Ui, detail: &Detail) {
+    fn frame_info(&self, ui: &mut Ui, detail: &Detail, open: &mut Option<String>, allow: bool) {
         let Some(t) = self.monitor.timeline.as_ref() else {
             return;
         };
@@ -256,7 +256,7 @@ impl Review {
         }
         ui.add_space(5.);
         caption(ui, "标志与品牌", "LOGO");
-        logo_info(ui, f);
+        logo_info(ui, f, open, allow && !t.is_still());
         ui.add_space(5.);
         caption(ui, "留存摘要", "SHA-256");
         for (name, sha) in [
@@ -285,7 +285,7 @@ impl Review {
         ui.label(text("加载时复算摘要，缩略图和原片定位仅供查看。", 11., DIM));
     }
 }
-fn logo_info(ui: &mut Ui, row: &Sample) {
+fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) {
     if row.logos.is_empty() {
         let msg = match row.logo_status.as_str() {
             "no_model" => "未配置标志模型，品牌未评估",
@@ -319,6 +319,9 @@ fn logo_info(ui: &mut Ui, row: &Sample) {
                 ui.label(text(logo.reasons.join(" · "), 12., GOLD));
             }
             ui.label(text(&logo.id, 10., DIM).monospace());
+            if allow && logo.reasons.is_empty() && ui.small_button("复核此项  →").clicked() {
+                *open = Some(logo.id.clone());
+            }
         });
     }
 }
@@ -374,6 +377,12 @@ impl Desktop {
         let r = &mut self.review;
         let w = ctx.available_rect().width();
         let inline = w >= 665.;
+        let allow = !self.working
+            && !self.work.loading
+            && !self.work.stale
+            && self.work.acceptance.is_some()
+            && self.revisions.leave.is_none();
+        let mut open = None;
         if r.inspect && inline && r.monitor.timeline.is_some() {
             egui::SidePanel::right("inspect")
                 .resizable(true)
@@ -383,7 +392,7 @@ impl Desktop {
                 .show(ctx, |ui| {
                     egui::ScrollArea::vertical()
                         .id_salt("inspect_scroll")
-                        .show(ui, |ui| r.frame_info(ui, d));
+                        .show(ui, |ui| r.frame_info(ui, d, &mut open, allow));
                 });
         }
         if r.inspect && !inline && r.monitor.timeline.is_some() {
@@ -391,7 +400,7 @@ impl Desktop {
                 .default_width(245.)
                 .vscroll(true)
                 .default_open(false)
-                .show(ctx, |ui| r.frame_info(ui, d));
+                .show(ctx, |ui| r.frame_info(ui, d, &mut open, allow));
         }
         egui::CentralPanel::default()
             .frame(frame(Color32::from_rgb(9, 11, 13), 10, 8))
@@ -409,5 +418,15 @@ impl Desktop {
                     r.canvas(ui, c, d);
                 }
             });
+        if let (Some(id), Some(t), Some(a)) = (open, &r.monitor.timeline, &self.work.acceptance) {
+            match self.revisions.locate(&id, t, d, a) {
+                Ok(()) => {
+                    r.pause();
+                    self.space = Space::Revision;
+                    self.message = None;
+                }
+                Err(reason) => self.error(reason),
+            }
+        }
     }
 }

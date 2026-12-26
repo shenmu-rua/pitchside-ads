@@ -265,6 +265,30 @@ impl Desk {
             .as_ref()
             .is_some_and(|r| r.as_ref().is_ok_and(|v| v.pending()))
     }
+    pub(super) fn locate(
+        &mut self,
+        id: &str,
+        timeline: &odp_desktop::timeline::Timeline,
+        d: &Detail,
+        a: &Acceptance,
+    ) -> Result<()> {
+        let s = self.active().ok_or("当前任务没有可用的核算报告")?;
+        if !s.current(a, d) {
+            return Err("报告或签认版本发生变化，请先刷新并核对".into());
+        }
+        if s.picks.editing() {
+            return Err("请先在核算修订中应用或取消正在编辑的区间".into());
+        }
+        let frame = timeline.current().ok_or("此位置没有归档采样")?;
+        let n = s
+            .cues
+            .iter()
+            .position(|c| c.id == id && c.from == frame.start_ms && c.source(timeline).is_some())
+            .ok_or("此项与本版核算报告的原始证据不匹配")?;
+        s.picks.target(n);
+        self.tab = Tab::Evidence;
+        Ok(())
+    }
     pub(super) fn guard(&mut self, op: Leave) -> bool {
         if !self.pending() {
             return false;

@@ -5,6 +5,13 @@ use odp_desktop::{
     monitor::{Key, Monitor},
 };
 use std::time::Duration;
+/// The cursor must fall inside the recorded half-open interval.
+fn at_cursor(cues: &[Cue], at: u64) -> Option<usize> {
+    cues.iter()
+        .take_while(|c| c.from <= at)
+        .position(|c| at < c.to)
+}
+
 #[derive(Default)]
 pub(super) struct Selection {
     pos: usize,
@@ -39,13 +46,16 @@ impl Selection {
                     self.filter.clear();
                     self.only_unknown = false
                 }
+                let hit = cursor.and_then(|at| at_cursor(cues, at));
                 if ui
-                    .add_enabled(cursor.is_some(), egui::Button::new("定位播放头").small())
+                    .add_enabled(hit.is_some(), egui::Button::new("定位播放头").small())
                     .clicked()
-                    && let Some(at) = cursor
+                    && let Some(i) = hit
                 {
-                    let i = cues.partition_point(|cue| cue.to <= at).min(cues.len() - 1);
                     self.target(i);
+                }
+                if cursor.is_some() && hit.is_none() {
+                    ui.label(text("播放头处无候选", 12., DIM));
                 }
             });
         });
@@ -499,6 +509,51 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn locate_skips_gaps_and_never_falls_back_to_a_nearby_candidate() {
+        let make = |from, to| Cue {
+            id: format!("at-{from}-{to}"),
+            from,
+            to,
+            brand: None,
+            asset: None,
+            reference: "frame:0".into(),
+        };
+        let rows = [make(2, 5), make(2, 5), make(7, 9), make(9, 12)];
+        assert_eq!(at_cursor(&[], 0), None);
+        for (ms, wanted) in [
+            (0, None),
+            (2, Some(0)),
+            (4, Some(0)),
+            (5, None),
+            (6, None),
+            (7, Some(2)),
+            (9, Some(3)),
+            (12, None),
+            (u64::MAX, None),
+        ] {
+            assert_eq!(at_cursor(&rows, ms), wanted);
+        }
+    }
+    #[test]
+    fn an_active_edit_keeps_its_candidate_and_filters() {
+        let mut s = Selection {
+            pos: 2,
+            only_unknown: true,
+            filter: "A".into(),
+            editor: Some(Zone::from(None, Edit::new("A", 0, 10))),
+            ..Default::default()
+        };
+        s.target(42);
+        assert_eq!(s.pos, 2);
+        assert!(s.only_unknown);
+        assert_eq!(s.filter, "A");
+        s.editor = None;
+        s.target(42);
+        assert_eq!(s.pos, 42);
+        assert!(!s.only_unknown);
+        assert!(s.filter.is_empty());
+    }
     #[test]
     fn locator_rejects_missing_na_or_invalid_corners() {
         let q = [0., 0., 12., 0., 12., 12., 0., 12.];
