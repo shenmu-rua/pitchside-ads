@@ -21,7 +21,8 @@ groups:
     - football-board-sn/mask-eval/20261226-180408-efff
     - football-board-sn/mask-eval/20261226-181111-63b2
     - football-board-sn/mask-eval/20261226-181909-6aa6
-  tune: []
+  tune:
+    - football-board-sn/mask-eval/20261226-182738-ac8e
   phase: []
   large: []
   detail: []
