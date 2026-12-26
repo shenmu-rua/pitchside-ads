@@ -85,6 +85,14 @@ def quad_iou(a: np.ndarray, b: np.ndarray, *, crowd: bool = False) -> float:
     return intersection / (area_a if crowd else area_a + area_b - intersection)
 
 
+def ranked_logos(image: str, detections: list) -> list:
+    """原始四角点，先按分数稳定排序并截取上限。匹配与推理使用一致的几何检查。"""
+    found = sorted(detections, key=lambda d: -d[1])[:MAX_DETS]
+    if any(cls != "logo" or not 0 <= score <= 1 for cls, score, _ in found):
+        raise ConfigError(f"{image} 的预测类别或置信度无效")
+    return [(points, score, _quad(points)) for _, score, points in found]
+
+
 def _match(sample: Sample, detections: list) -> tuple[ImageMatch, dict]:
     import cv2
 
@@ -93,10 +101,8 @@ def _match(sample: Sample, detections: list) -> tuple[ImageMatch, dict]:
         if obj.cls != "logo" or len(obj.polygons) != 1:
             raise ConfigError(f"{sample.id} 需要逐实例的 logo 四角标注")
         gts.append(GroundTruth(_quad(obj.polygons[0]), obj.difficult or obj.crowd, obj.crowd))
-    found = sorted(detections, key=lambda d: -d[1])[:MAX_DETS]
-    if any(cls != "logo" or not 0 <= score <= 1 for cls, score, _ in found):
-        raise ConfigError(f"{sample.id} 的预测类别或置信度无效")
-    dets = [(_quad(points), score) for _, score, points in found]
+    found = ranked_logos(sample.id, detections)
+    dets = [(quad, score) for _, score, quad in found]
     match = match_shapes(gts, dets, area=cv2.contourArea, iou=quad_iou)
     row = {
         "image": sample.id,
@@ -105,7 +111,7 @@ def _match(sample: Sample, detections: list) -> tuple[ImageMatch, dict]:
         ],
         "detections": [
             {"quad": points, "score": score, "match50": "ignored" if ig else "tp" if tp else "fp"}
-            for (_, score, points), tp, ig in zip(found, match.tp[0], match.ignored[0], strict=True)
+            for (points, score, _), tp, ig in zip(found, match.tp[0], match.ignored[0], strict=True)
         ],
     }
     return match, row

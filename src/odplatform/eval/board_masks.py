@@ -116,27 +116,56 @@ def _label(path: Path, sample: Sample) -> tuple[np.ndarray, str]:
     return truth, scene
 
 
-def _score_frame(
-    truth: np.ndarray,
-    instances: list[tuple[str, float, np.ndarray]],
-    thresholds: Sequence[float],
-) -> tuple[np.ndarray, list[dict]]:
-    """每个像素存覆盖它的最高分所通过的阈值个数。直方图后缀和即各阈值的并集面积。"""
+def _instance_levels(shape, instances, thresholds):
     import numpy as np
 
-    levels = np.zeros(truth.shape, dtype=np.uint8)
+    levels = np.zeros(shape, dtype=np.uint8)
     for cls, score, mask in instances:
         if (
             cls != "board"
-            or mask.shape != truth.shape
+            or not isinstance(mask, np.ndarray)
+            or mask.shape != shape
             or not 0 <= score <= 1
             or mask.dtype not in (np.uint8, np.bool_)
             or mask.max() > 1
         ):
             raise ConfigError("预测须为置信度有效、与原图同尺寸的 board 二值掩膜")
         level = bisect_right(thresholds, score)
-        np.maximum(levels, level, out=levels, where=mask.astype(bool, copy=False))
+        if level:
+            np.maximum(levels, level, out=levels, where=mask.astype(bool, copy=False))
 
+    return levels
+
+
+def _check_probabilities(shape, probabilities):
+    import numpy as np
+
+    if (
+        not isinstance(probabilities, np.ndarray)
+        or probabilities.shape != shape
+        or probabilities.dtype not in (np.float32, np.float64)
+        or not np.isfinite(probabilities).all()
+        or probabilities.min() < 0
+        or probabilities.max() > 1
+    ):
+        raise ConfigError("预测须为与原图同尺寸、范围 [0, 1] 的有限浮点概率图")
+
+
+def binary_union(shape, output, threshold: float, *, dense: bool):
+    """正式推理的原图二值并集。与验证共用输入检查和 ≥ 规则，不需要真实标注。"""
+    if not dense:
+        return _instance_levels(shape, output, [threshold]) > 0
+    _check_probabilities(shape, output)
+    return output >= output.dtype.type(threshold)
+
+
+def _score_frame(
+    truth: np.ndarray,
+    instances: list[tuple[str, float, np.ndarray]],
+    thresholds: Sequence[float],
+) -> tuple[np.ndarray, list[dict]]:
+    """每个像素存覆盖它的最高分所通过的阈值个数。直方图后缀和即各阈值的并集面积。"""
+    levels = _instance_levels(truth.shape, instances, thresholds)
     return _summarize_levels(truth, levels, thresholds)
 
 
@@ -144,15 +173,7 @@ def _score_probabilities(truth: np.ndarray, probabilities: np.ndarray, threshold
     """不生成 19 份二值图。浮点阈值转换为和模型概率相同的精度，等号保留。"""
     import numpy as np
 
-    if (
-        not isinstance(probabilities, np.ndarray)
-        or probabilities.shape != truth.shape
-        or probabilities.dtype not in (np.float32, np.float64)
-        or not np.isfinite(probabilities).all()
-        or probabilities.min() < 0
-        or probabilities.max() > 1
-    ):
-        raise ConfigError("预测须为与原图同尺寸、范围 [0, 1] 的有限浮点概率图")
+    _check_probabilities(truth.shape, probabilities)
     grid = np.asarray(thresholds, dtype=probabilities.dtype)
     levels = np.searchsorted(grid, probabilities, side="right").astype(np.uint8)
     return _summarize_levels(truth, levels, thresholds)
