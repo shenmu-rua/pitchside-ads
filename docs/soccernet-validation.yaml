@@ -16,4 +16,13 @@ groups:
   union:
     - football-board-sn/mask-eval/20261226-174558-5cc1
     - football-board-sn/mask-eval/20261226-175147-6cd9
+    - football-board-sn/mask-eval/20261226-175805-f9ea
   union_edge: []
+  tune: []
+  phase: []
+  large: []
+  detail: []
+  fragments: []
+  background: []
+  joint: []
+  tilt: []
