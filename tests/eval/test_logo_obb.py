@@ -1,0 +1,217 @@
+"""四角点、验证阈值及测试隔离。仅用手算几何和临时工作区，不依赖显卡或真实权重。"""
+
+import importlib.machinery
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from odplatform.common.errors import ConfigError, OdpError
+from odplatform.common.fileio import read_jsonl, write_json
+from odplatform.common.fingerprint import fingerprint_of, hash_file
+from odplatform.common.paths import runs_dir
+from odplatform.common.run import start_run
+from odplatform.data.core.model import Box, Obj, Sample, Split
+from odplatform.data.core.version import write_version
+from odplatform.eval.logo_obb import (
+    _best_f1,
+    _games,
+    _match,
+    _quad,
+    _summarize,
+    evaluate_logo_obb,
+    quad_iou,
+)
+from odplatform.models.card import ModelCard, read_card, write_card
+
+pytest.importorskip("cv2")
+
+# 两个矩形同为 (0, 0, 5, 5) 的外接框，但长边垂直，各面积 8，交集面积 2。
+A = (0, 1, 1, 0, 5, 4, 4, 5)
+B = (0, 4, 4, 0, 5, 1, 1, 5)
+LOGO = Obj("logo", Box(0, 0, 5, 5), polygons=(A,))
+
+
+def test_crossing_rectangles_and_perspective():
+    assert quad_iou(_quad(A), _quad(B)) == pytest.approx(1 / 7)
+    assert quad_iou(_quad(A), _quad(A)) == pytest.approx(1.0)
+    trap = _quad((0, 0, 4, 0, 3, 2, 1, 2))
+    whole = _quad((0, 0, 0, 2, 4, 2, 4, 0))
+    assert quad_iou(trap, whole) == pytest.approx(6 / 8)
+    m, row = _match(Sample("a.png", 6, 6, "labeled", (LOGO,)), [("logo", 0.9, B)])
+    out = _summarize([m], [row], 0.5)
+    assert out["AP50"] == 0 and (out["fp"], out["fn"]) == (1, 1)
+    with pytest.raises(ConfigError, match="没有正确定位"):
+        _best_f1([m])
+
+
+@pytest.mark.parametrize("points", [(0, 0, 2, 2), (0,) * 8, (0, 0, 2, 2, 0, 2, 2, 0)])
+def test_bad_quadrilaterals(points):
+    with pytest.raises(ConfigError):
+        _quad(points)
+
+
+def test_same_score_group_duplicates_and_empty_predictions():
+    sample = Sample("a.png", 6, 6, "labeled", (LOGO,))
+    match, row = _match(sample, [("logo", 0.8, A), ("logo", 0.8, A)])
+    chosen = _best_f1([match])
+    assert chosen == 0.8 and _summarize([match], [row], chosen)["F1"] == 2 / 3
+    missed, _ = _match(sample, [])
+    with pytest.raises(ConfigError):
+        _best_f1([missed])
+
+
+def test_match_split_and_filename_guard():
+    parts = {
+        "train/1/1_00_01.png": "train",
+        "val/2/2_00_01.png": "val",
+        "test/3/3_00_01.png": "test",
+    }
+    assert _games(Split("preset", {}, parts))["val"] == ["2"]
+    for bad in (
+        "test/2/2_02_01.png",
+        "test/002/002_02_01.png",
+        "test/3/4_03_01.png",
+        "train/3/3_02_01.png",
+    ):
+        with pytest.raises(ConfigError):
+            _games(Split("preset", {}, {**parts, bad: "test"}))
+
+
+@pytest.fixture
+def pilot(workspace, monkeypatch):
+    name = "football-logo-ee"
+    parts, samples = {}, []
+    for game, part in enumerate(("train", "val", "test"), 1):
+        for crop in (1, 2):
+            sid = f"{part}/{game}/{game}_000001_{crop:02d}.png"
+            parts[sid] = part
+            samples.append(
+                Sample(sid, 6, 6, "labeled", (LOGO,))
+                if crop == 1
+                else Sample(sid, 6, 6, "no_objects")
+            )
+
+    def export(out):
+        for sid, part in parts.items():
+            path = out / part / "images" / sid
+            path.parent.mkdir(parents=True, exist_ok=True)
+            Image.new("RGB", (6, 6)).save(path)
+
+    settings = {
+        "classes": ["logo"],
+        "task": "obb",
+        "source": {"format": "yolo"},
+        "split": {"method": "preset"},
+    }
+    version, _ = write_version(
+        name,
+        fingerprint_of("obb-fixture"),
+        samples=samples,
+        split=Split("preset", {}, parts),
+        info={"settings": settings, "export": {"data_yaml": "export/data.yaml"}},
+        build_export=export,
+    )
+    with start_run("train", dataset=name) as run:
+        weights = run.path("best.pt")
+        weights.write_bytes(b"synthetic")
+        card = ModelCard(
+            ref=run.ref,
+            display_name="fixture",
+            arch="fixture",
+            task="obb",
+            classes=["logo"],
+            imgsz=320,
+            dataset=f"{name}@{version.version}",
+            dataset_fp=version.info["fingerprints"]["dataset"],
+            metrics={},
+            weights={"best": "best.pt", "md5": hash_file(weights, "md5")},
+            predictor="ultralytics",
+            aliases=["pilot"],
+            thresholds={"logo": 0.33},
+        )
+        run.add_input("dataset", card.dataset)
+        run.add_input("dataset_fp", card.dataset_fp)
+        write_card(run.dir, card)
+
+    calls = []
+
+    class YOLO:
+        task = "obb"
+
+        def __init__(self, path):
+            assert Path(path) == weights
+            self.names = {0: "logo"}
+
+        def predict(self, path, **kwargs):
+            name = Path(path).name
+            calls.append((name, kwargs))
+            detections = {
+                "2_000001_01.png": [(0.8, A), (0.2, B)],
+                "2_000001_02.png": [(0.3, B)],
+                "3_000001_01.png": [(0.7, A), (0.9, B)],
+                "3_000001_02.png": [],
+            }[name]
+            boxes = SimpleNamespace(
+                cls=np.zeros(len(detections)),
+                conf=SimpleNamespace(tolist=lambda: [s for s, _ in detections], device="cpu"),
+                xyxyxyxy=np.array([q for _, q in detections]).reshape(-1, 4, 2),
+            )
+            return [SimpleNamespace(obb=boxes)]
+
+    package = ModuleType("ultralytics")
+    package.__spec__ = importlib.machinery.ModuleSpec("ultralytics", None)
+    package.YOLO = YOLO
+    monkeypatch.setitem(sys.modules, "ultralytics", package)
+    return SimpleNamespace(card=card, root=run.dir, calls=calls, backend=YOLO)
+
+
+def test_frozen_test_and_ap_uses_full_ranking(pilot):
+    val = evaluate_logo_obb("pilot", part="val", device="cpu")
+    assert len(pilot.calls) == 2 and val["threshold"] == 0.8
+    assert val["AP50"] == val["AP50-95"] == val["F1"] == 1
+    test = evaluate_logo_obb("pilot", part="test", calibration=val["ref"])
+    assert len(pilot.calls) == 4 and all(p == pilot.calls[0][1] for _, p in pilot.calls)
+    assert test["thresholds_from"] == val["ref"] and test["threshold"] == 0.8
+    assert test["by_game"]["3"]["fn"] == 1 and test["by_game"]["3"]["images"] == 2
+    assert val["by_game"]["2"]["tp"] == 1
+    assert test["AP50"] == test["AP50-95"] == 0.5
+    assert (test["tp"], test["fp"], test["fn"], test["F1"]) == (0, 1, 1, 0)
+    rows = read_jsonl(runs_dir() / test["ref"] / "predictions.jsonl")
+    assert rows[0]["detections"][0]["quad"] == list(B) and rows[0]["fn"] == 1
+    assert rows[1]["detections"] == []
+    assert read_card(pilot.root) == pilot.card
+    with pytest.raises(ConfigError, match="OBB 验证运行"):
+        evaluate_logo_obb("pilot", part="test", calibration=test["ref"])
+    write_json(runs_dir() / val["ref"] / "metrics.json", {**val, "threshold": 0.6})
+    with pytest.raises(ConfigError, match="结果完整"):
+        evaluate_logo_obb("pilot", part="test", calibration=val["ref"])
+    assert len(pilot.calls) == 4
+
+
+def test_reject_tampered_validation_predictions(pilot):
+    val = evaluate_logo_obb("pilot", part="val", device="cpu")
+    (runs_dir() / val["ref"] / "predictions.jsonl").write_text("", encoding="utf8")
+    with pytest.raises(ConfigError, match="验证运行"):
+        evaluate_logo_obb("pilot", part="test", calibration=val["ref"])
+    assert len(pilot.calls) == 2
+
+
+def test_wrong_task_or_simulated_model_refused(pilot):
+    pilot.backend.task = "detect"
+    with pytest.raises(OdpError, match="obb"):
+        evaluate_logo_obb("pilot")
+    pilot.card.simulated = True
+    write_card(pilot.root, pilot.card)
+    with pytest.raises(ConfigError, match="真实"):
+        evaluate_logo_obb("pilot")
+    assert not pilot.calls
+
+
+@pytest.mark.parametrize("part,calibration", [("train", None), ("test", None), ("val", "demo")])
+def test_only_validation_can_calibrate(part, calibration):
+    with pytest.raises(ConfigError, match="校准"):
+        evaluate_logo_obb("unused", part=part, calibration=calibration)

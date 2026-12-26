@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 import bisect
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 IOU_THRESHOLDS = tuple(round(0.5 + 0.05 * i, 2) for i in range(10))  # 0.50, 0.55, …, 0.95
@@ -38,10 +38,10 @@ def iou(a: Box, b: Box, *, crowd: bool = False) -> float:
 
 
 @dataclass(frozen=True)
-class GroundTruth:
+class GroundTruth[Shape]:
     """一个真实框。ignore 为 True 表示难例或群体目标：不计入指标。crowd 决定 IoU 的算法。"""
 
-    box: Box
+    box: Shape
     ignore: bool = False
     crowd: bool = False
 
@@ -64,7 +64,7 @@ class ImageMatch:
 
 
 def match_image(
-    gts: Sequence[GroundTruth],
+    gts: Sequence[GroundTruth[Box]],
     dets: Sequence[tuple[Box, float]],
     *,
     area_range: tuple[float, float] = AREA_RANGES["all"],
@@ -78,6 +78,19 @@ def match_image(
         area_range: 面积范围；范围外的真实框不计入，范围外且没匹配上的预测框也不计入。
         thresholds: IoU 阈值。
     """
+    return match_shapes(gts, dets, area=area, iou=iou, area_range=area_range, thresholds=thresholds)
+
+
+def match_shapes[Shape](
+    gts: Sequence[GroundTruth[Shape]],
+    dets: Sequence[tuple[Shape, float]],
+    *,
+    area: Callable[[Shape], float],
+    iou: Callable[..., float],
+    area_range: tuple[float, float] = AREA_RANGES["all"],
+    thresholds: Sequence[float] = IOU_THRESHOLDS,
+) -> ImageMatch:
+    """共用 COCO 匹配规则。几何实现提供面积和支持 crowd 口径的交并比。"""
     lo, hi = area_range
     gt_ignore = [g.ignore or area(g.box) < lo or area(g.box) > hi for g in gts]
     order = sorted(range(len(gts)), key=lambda i: gt_ignore[i])  # 计入的真实框排在前面（稳定排序）

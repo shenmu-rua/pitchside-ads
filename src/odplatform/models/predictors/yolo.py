@@ -109,6 +109,24 @@ class UltralyticsPredictor:
             for k, score, mask in zip(boxes.cls.tolist(), boxes.conf.tolist(), pixels, strict=True)
         ]
 
+    def predict_quads(self, image: Path) -> list[tuple[str, float, tuple[float, ...]]]:
+        """返回原图像素系的四角点，保留框的朝向和置信度精度。"""
+        yolo = self._load()
+        if yolo.task != "obb":
+            raise OdpError("只有 obb 权重能输出旋转框")
+        (result,) = yolo.predict(str(image), half=False, save=False, **self.args)
+        boxes = result.obb
+        if boxes is None:
+            raise OdpError(f"{image.name} 没有返回旋转框结果")
+        self.obb_device = str(boxes.conf.device)
+        corners = boxes.xyxyxyxy.reshape(-1, 8).tolist()
+        return [
+            (self.classes[int(k)], float(score), tuple(points))
+            for k, score, points in zip(
+                boxes.cls.tolist(), boxes.conf.tolist(), corners, strict=True
+            )
+        ]
+
     def _load(self) -> Any:
         """第一次用到时才加载权重，并核对权重里的类别表。"""
         if self._yolo is None:

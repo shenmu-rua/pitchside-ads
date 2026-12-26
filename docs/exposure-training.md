@@ -48,5 +48,9 @@ uv run --no-sync odp data report football-logo-ee 2f4c5d36ca44
 uv run --no-sync odp train check football-logo-ee
 uv run --no-sync odp train run football-logo-ee
 # 另两次预检和训练分别加 --set framework.seed=137 与 --set framework.seed=2026
-uv run --no-sync python scripts/verify_training.py 'football-logo-ee/train/<训练编号>'
+$model = 'football-logo-ee/train/<训练编号>'
+uv run --no-sync python scripts/verify_training.py $model
+uv run --no-sync python scripts/evaluate_logo_obb.py $model --part val --device 0
+# 仅对选定模型执行，使用已归档的验证结果
+uv run --no-sync python scripts/evaluate_logo_obb.py $model --part test --calibration 'football-logo-ee/obb-eval/<验证编号>'
 ```
