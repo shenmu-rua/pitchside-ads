@@ -84,15 +84,18 @@ def predict_image(
             if getattr(src, "n_frames", 1) != 1:
                 raise ConfigError("单图推理不接受多帧文件")
             normalized = src.format != "PNG" or src.mode != "RGB" or src.getexif().get(274, 1) != 1
-            frame = ImageOps.exif_transpose(src).convert("RGB")
+            entry, val = open_bundle(bundle, choice=choice)
+            runner = CalibratedPredictor(entry, val, device=device)
+            if normalized and runner.decode_rgb is not None:
+                frame = runner.decode_rgb(image)
+            else:
+                frame = ImageOps.exif_transpose(src).convert("RGB")
             frame.info.clear()
         source = image.resolve()
         if normalized:
             # 与可视化使用同一方向和颜色。临时文件不会随结果发布。
             source = stage.parent / "input.png"
             frame.save(source)
-        entry, val = open_bundle(bundle, choice=choice)
-        runner = CalibratedPredictor(entry, val, device=device)
         result = runner.predict(source, frame.size)
         payload = {
             "schema": "football-prediction-v1",

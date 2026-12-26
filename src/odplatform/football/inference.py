@@ -95,6 +95,7 @@ class CalibratedPredictor:
         self.task = entry.card.task
         self.threshold = validation["threshold"]
         self.runner = load_predictor(entry, **self.params)
+        self.decode_rgb = getattr(self.runner, "decode_rgb", None)
         if self.task == "segment":
             self._predict, _ = board_masks._mask_adapter(self.runner, self.dense)
         else:

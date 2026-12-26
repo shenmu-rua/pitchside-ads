@@ -90,6 +90,16 @@ class UltralyticsPredictor:
                 )
         return found
 
+    @staticmethod
+    def decode_rgb(image: Path) -> Image.Image:
+        """单图归一化和叠图沿用验证时的路径解码，包括 16 位图、CMYK 与 EXIF。"""
+        from ultralytics.utils.patches import imread
+
+        bgr = imread(str(image))
+        if bgr is None or bgr.ndim != 3 or bgr.shape[2] != 3 or bgr.dtype != "uint8":
+            raise OdpError(f"无法按验证口径解码 {image.name}")
+        return Image.fromarray(bgr[:, :, ::-1].copy())
+
     def predict_masks(self, image: Path) -> list[tuple[str, float, Any]]:
         """单帧实例的类别、置信度和原图大小的二值数组。保留遮挡孔，不经外接框或轮廓中转。"""
         yolo = self._load()

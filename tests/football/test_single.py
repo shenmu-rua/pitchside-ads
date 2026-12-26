@@ -178,3 +178,48 @@ def test_do_not_publish_when_bundle_or_choice_changes(packed, monkeypatch, name,
     with pytest.raises(ConfigError, match="发生变化"):
         single.predict_image(dest, image, out, choice=choice)
     assert not out.exists()
+
+
+@pytest.fixture(scope="module")
+def framework_imread():
+    # 在 boards 用合成模型临时替代 ultralytics 之前，取出真实的本地解码器。
+    return pytest.importorskip("ultralytics.utils.patches").imread
+
+
+@pytest.mark.parametrize("kind", ["gray16", "cmyk", "exif"])
+def test_normalized_pixels_match_validation(framework_imread, packed, monkeypatch, kind):
+    from odplatform.models.predictors.yolo import UltralyticsPredictor
+
+    imread = framework_imread
+    dest, image, out, _ = packed
+    if kind == "gray16":
+        Image.fromarray(np.arange(96, dtype=np.uint16).reshape(8, 12) * 680).save(image)
+    else:
+        image = image.with_suffix(".jpg")
+        colored = Image.new("RGB", (12, 8), (97, 47, 210))
+        colored.putpixel((0, 0), (220, 240, 70))
+        if kind == "cmyk":
+            colored.convert("CMYK").save(image)
+        else:
+            orientation = Image.Exif()
+            orientation[274] = 6
+            colored.save(image, exif=orientation)
+    expected = imread(str(image))
+    seen = []
+
+    def predict(path):
+        seen.append(path)
+        np.testing.assert_array_equal(imread(str(path)), expected)
+        return []
+
+    def load(entry, **params):
+        runner = UltralyticsPredictor(entry, **params)
+        runner.mask_device = "cpu"
+        runner.predict_masks = predict
+        return runner
+
+    monkeypatch.setattr(inference, "load_predictor", load)
+    doc = single.predict_image(dest, image, out)
+    assert doc["normalized_png"] and len(seen) == 1 and not seen[0].exists()
+    with Image.open(out / "overlay.png") as overlay:
+        np.testing.assert_array_equal(overlay, expected[:, :, ::-1])
