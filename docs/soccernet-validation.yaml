@@ -17,7 +17,8 @@ groups:
     - football-board-sn/mask-eval/20261226-174558-5cc1
     - football-board-sn/mask-eval/20261226-175147-6cd9
     - football-board-sn/mask-eval/20261226-175805-f9ea
-  union_edge: []
+  union_edge:
+    - football-board-sn/mask-eval/20261226-180408-efff
   tune: []
   phase: []
   large: []
