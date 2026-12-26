@@ -57,7 +57,7 @@ impl Capture {
             return false;
         }
         if self.current == 1 {
-            return d.space == Space::Results;
+            return d.space == Space::Results && d.review.monitor.timeline.is_some();
         }
         if self.current == 6 {
             d.space = Space::Contract;

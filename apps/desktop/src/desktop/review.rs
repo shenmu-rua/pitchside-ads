@@ -91,6 +91,20 @@ impl Review {
             t.playing = false
         }
     }
+    pub(super) fn jump(&mut self, ms: u64) -> bool {
+        self.pause();
+        let Some(t) = self.monitor.timeline.as_mut() else {
+            return false;
+        };
+        if !t.full().contains(&ms) {
+            return false;
+        }
+        t.seek(ms);
+        self.set_mode(Mode::Overlay);
+        self.time_input.clear();
+        self.time_error = false;
+        true
+    }
     fn keys(&self) -> (Option<Key>, Option<Key>) {
         let Some(t) = self.monitor.timeline.as_ref() else {
             return (None, None);
@@ -326,9 +340,14 @@ impl Desktop {
         };
         if self.review.monitor.source().is_some_and(|cur| cur != &src) {
             self.review.reset();
+            self.dashboard = overview::Dashboard::default();
         }
         let r = &mut self.review;
         r.monitor.attach(src, client, ctx);
+        if self.space != Space::Review {
+            r.pause();
+            return;
+        }
         r.controls(ctx, !self.show_service && self.confirm_abort.is_none());
         let Some(t) = r.monitor.timeline.as_ref() else {
             return;

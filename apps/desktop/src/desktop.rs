@@ -153,6 +153,7 @@ pub struct Desktop {
     library: Library,
     work: Workspace,
     review: review::Review,
+    dashboard: overview::Dashboard,
     contracts: contracts::ContractDesk,
     space: Space,
     polling: Instant,
@@ -178,6 +179,7 @@ impl Desktop {
             library: Library::default(),
             work: Workspace::default(),
             review: review::Review::default(),
+            dashboard: overview::Dashboard::default(),
             contracts: contracts::ContractDesk::default(),
             space: Space::Import,
             polling: Instant::now(),
@@ -220,6 +222,8 @@ impl Desktop {
         self.connection.error = None;
         self.library = Library::default();
         self.work = Workspace::default();
+        self.dashboard = overview::Dashboard::default();
+        self.download.path.clear();
         self.contracts = contracts::ContractDesk::default();
         self.review.reset();
         self.space = Space::Import;
@@ -259,6 +263,8 @@ impl Desktop {
         if self.work.selected != id {
             self.review.reset();
             self.contracts = contracts::ContractDesk::default();
+            self.dashboard = overview::Dashboard::default();
+            self.download.path.clear();
             self.work.selected = id.to_owned();
             self.work.detail = None;
             self.work.acceptance = None;
@@ -744,7 +750,7 @@ impl eframe::App for Desktop {
             .exact_height(30.)
             .frame(frame(BASE, 12, 0))
             .show(ctx, |ui| self.foot(ui));
-        if self.space == Space::Review {
+        if matches!(self.space, Space::Review | Space::Results) {
             self.prepare_review(ctx)
         } else {
             self.review.pause();

@@ -1,20 +1,51 @@
 use super::*;
 use egui::{Color32, ScrollArea};
-use odp_desktop::timeline::timecode;
+use odp_desktop::{
+    profile::{Attribution, Profile, attribution, valuation},
+    timeline::{Timeline, timecode},
+};
 use serde_json::Value;
+mod graph;
+mod sections;
 
-fn ms(row: &Value, k: &str) -> String {
-    row[k]
-        .as_u64()
-        .map(|v| format!("{:.3} 秒", v as f64 / 1000.))
-        .unwrap_or_else(|| "未评估".into())
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+enum Page {
+    #[default]
+    Summary,
+    Brands,
+    Checks,
+    Source,
+    Output,
 }
-fn metric(ui: &mut Ui, k: &str, v: impl Into<String>, tint: Color32) {
-    frame(ALT, 13, 11).corner_radius(3).show(ui, |ui| {
-        ui.set_min_width(120.);
-        ui.label(text(k, 12., DIM));
-        ui.label(text(v, 20., tint).strong());
-    });
+#[derive(Default)]
+pub(super) struct Dashboard {
+    page: Page,
+    profile: Option<(usize, Profile)>,
+    filter: String,
+    issue: usize,
+}
+#[derive(Default)]
+struct Response {
+    at: Option<u64>,
+    save: Option<Archive>,
+    goto: Option<Space>,
+    retry: bool,
+    refresh: bool,
+}
+fn ms(row: &Value, key: &str) -> String {
+    row[key]
+        .as_f64()
+        .filter(|x| x.is_finite() && *x >= 0.)
+        .map(|x| format!("{:.3} s", x / 1000.))
+        .unwrap_or_else(|| "未记录".into())
+}
+fn count(v: &Value) -> String {
+    v.as_u64()
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "—".into())
+}
+fn rows(v: &Value) -> &[Value] {
+    v.as_array().map(|v| v.as_slice()).unwrap_or(&[])
 }
 pub(super) fn pair(ui: &mut Ui, label: &str, value: impl Into<String>) {
     ui.horizontal_wrapped(|ui| {
@@ -22,263 +53,398 @@ pub(super) fn pair(ui: &mut Ui, label: &str, value: impl Into<String>) {
         ui.label(text(value, 13., TYPE));
     });
 }
-fn status(s: &Value, key: &str, yes: &str, no: &str) -> String {
-    match s[key].as_bool() {
-        Some(true) => yes,
-        Some(false) => no,
-        None => "未记录",
-    }
-    .into()
-}
-pub(super) fn facts(ui: &mut Ui, d: &Detail) {
-    let summary = &d.job.summary;
-    if d.job.source_kind == "image" {
-        ui.label(text("单张图片用于空间诊断，未计时、未计价。", 14., GOLD));
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            metric(ui, "栏面可见", ms(summary, "board_visible_ms"), LIME);
-            metric(ui, "观察时长", ms(summary, "observed_ms"), TYPE);
-            let unassessed = summary["stages"]["logo"] == "no_model"
-                || summary["stages"]["brand"] == "no_logo_model";
-            let brand = if unassessed {
-                "未评估".into()
-            } else if d
-                .report
-                .as_ref()
-                .is_some_and(|v| v["brands"].as_array().is_some_and(|l| !l.is_empty()))
-            {
-                ms(summary, "known_ms")
-            } else {
-                "无确认记录".into()
-            };
-            metric(
-                ui,
-                "确认品牌覆盖",
-                brand,
-                if unassessed { GOLD } else { AQUA },
-            );
+fn keyval(ui: &mut Ui, key: &str, label: &str, tint: Color32) {
+    ui.horizontal(|ui| {
+        ui.label(text(key, 12., DIM));
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.label(text(label, 13., tint).strong());
         });
+    });
+}
+fn band(ui: &mut Ui, title: &str, number: &str, note: &str, color: Color32) {
+    frame(PANEL, 12, 10).corner_radius(2).show(ui, |ui| {
+        ui.set_min_width(ui.available_width().max(50.));
+        ui.spacing_mut().item_spacing.y = 5.;
+        ui.label(text(title, 12., DIM));
+        let size = if ui.available_width() > 174. {
+            24.
+        } else {
+            19.
+        };
+        ui.add(egui::Label::new(text(number, size, color).strong()).truncate())
+            .on_hover_text(number);
+        ui.add(egui::Label::new(text(note, 11., DIM)).truncate())
+            .on_hover_text(note);
+    });
+}
+fn totals(ui: &mut Ui, d: &Detail) {
+    let s = &d.job.summary;
+    if d.job.source_kind == "image" {
+        ui.label(text("单帧定位  /  不计时，不计价。", 14., GOLD));
+        return;
     }
-    ui.add_space(10.);
-    caption(ui, "核查范围", "SCOPE");
-    pair(
-        ui,
-        "采样证据",
-        status(summary, "evidence_complete", "全部留存", "存在缺图"),
-    );
-    pair(
-        ui,
-        "播出覆盖",
-        status(summary, "coverage_complete", "完整", "不完整"),
-    );
-    pair(
-        ui,
-        "全流程校准",
-        status(summary, "calibrated", "已校准", "尚未校准"),
-    );
-    let media = &summary["media"];
-    if let (Some(decoded), Some(declared)) = (
+    let report = d.report.as_ref().unwrap_or(&Value::Null);
+    let (duration, desc, c) = match attribution(s, report) {
+        Attribution::Search => (ms(report, "known_ms"), "同屏重叠只计一次", AQUA),
+        Attribution::Manual => (ms(report, "known_ms"), "含人工归属，未查图库", GOLD),
+        Attribution::NoLogo => ("未评估".into(), "标志定位未启用", GOLD),
+        Attribution::NoGallery => ("未检索".into(), "品牌图库未启用", GOLD),
+        Attribution::Unspecified => ("待核查".into(), "检索方式未记录", GOLD),
+    };
+    let media = &s["media"];
+    let portion = match (s["board_visible_ms"].as_u64(), s["observed_ms"].as_u64()) {
+        (Some(b), Some(o)) if b <= o && o > 0 => {
+            format!("占观察时长 {:.2} %", 100. * b as f64 / o as f64)
+        }
+        _ => "观察时长未核实".into(),
+    };
+    let images = count(&media["sampled_frames"]);
+    let note = if let Some(fps) = media["sample_fps"].as_f64() {
+        format!("{images} 个采样点   /   {fps:.2} fps")
+    } else {
+        format!("{images} 个采样点")
+    };
+    let frames = match (
         media["decoded_frames"].as_u64(),
         media["declared_frames"].as_u64(),
     ) {
-        pair(ui, "实际解码 / 声明帧", format!("{decoded}  /  {declared}"));
-    }
-    if let Some(v) = media["sampled_frames"].as_u64() {
-        pair(ui, "采样点", format!("{v}"));
-    }
-    if let Some(limits) = summary["limitations"].as_array() {
-        for note in limits.iter().filter_map(Value::as_str) {
-            ui.label(text(format!("•   {note}"), 13., GOLD));
-        }
-    }
-    ui.add_space(10.);
-    caption(ui, "分析来源", "PROVENANCE");
-    for (role, title) in [
-        ("board", "栏面分割"),
-        ("logo", "标志定位"),
-        ("brand", "品牌图库"),
-    ] {
-        let m = &d.config["models"][role];
-        let Some(id) = m["id"].as_str() else {
-            pair(ui, title, "未启用");
-            continue;
-        };
-        pair(ui, title, id);
-        if let Some(v) = m["model"].as_str() {
-            pair(ui, "模型", v);
-        }
-        if let Some(v) = m["calibration"].as_str() {
-            pair(ui, "验证", v);
-        }
-        if let Some(n) = m["threshold"].as_f64() {
-            pair(ui, "阈值", format!("{n:.4}"));
-        }
-        if let Some(device) = summary["runtime_devices"][role].as_str() {
-            pair(ui, "实际设备", device);
-        }
-        if let Some(digest) = m["weights_sha256"].as_str() {
-            ui.collapsing(format!("{title}权重摘要"), |ui| {
-                ui.monospace(digest);
-            });
-        }
-    }
-    if let Some(digest) = summary["source_sha256"].as_str() {
-        ui.collapsing("原始文件 SHA-256", |ui| {
-            ui.monospace(digest);
+        (Some(n), Some(m)) => format!("{n} / {m}"),
+        (Some(n), None) => format!("{n}"),
+        _ => "未记录".into(),
+    };
+    let metrics = [
+        ("栏面可见估计", ms(s, "board_visible_ms"), portion, LIME),
+        ("有效观察窗口", ms(s, "observed_ms"), note, TYPE),
+        ("品牌有效覆盖", duration, desc.to_owned(), c),
+        (
+            "解码帧数",
+            frames,
+            if media["declared_frames"].is_number() {
+                "已解码 / 文件声明"
+            } else {
+                "来源未提供总帧数"
+            }
+            .into(),
+            if media["declared_mismatch"] == true {
+                GOLD
+            } else {
+                TYPE
+            },
+        ),
+    ];
+    let n = if ui.available_width() >= 671. { 4 } else { 2 };
+    for row in metrics.chunks(n) {
+        ui.columns(n, |cols| {
+            for (col, (k, v, n, c)) in cols.iter_mut().zip(row) {
+                band(col, k, v, n, *c);
+            }
         });
+    }
+}
+fn findings(ui: &mut Ui, d: &Detail, a: &Acceptance, out: &mut Response) {
+    let s = &d.job.summary;
+    frame(PANEL, 14, 12).corner_radius(2).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        caption(ui, "核验状态", &format!("E{:02}", a.seq));
+        let (state, color) = contracts::status(&a.state);
+        keyval(ui, "双方签认", state, color);
+        let (met, k) = contracts::outcome(a);
+        keyval(ui, "合同门槛", met, k);
+        for (item, name, pass, fail) in [
+            ("evidence_complete", "采样证据", "全部留存", "存在缺图"),
+            ("coverage_complete", "播出覆盖", "完整", "不完整"),
+            ("calibrated", "全流程校准", "已校准", "尚未校准"),
+        ] {
+            let (v, color) = match s[item].as_bool() {
+                Some(true) => (pass, AQUA),
+                Some(false) => (fail, GOLD),
+                None => ("未记录", DIM),
+            };
+            keyval(ui, name, v, color);
+        }
+        ui.separator();
+        keyval(ui, "观察缺口", &ms(s, "gap_ms"), TYPE);
+        keyval(
+            ui,
+            "尾端估时",
+            &format!("{} 帧", count(&s["estimated_end_frames"])),
+            TYPE,
+        );
+        if ui
+            .add_sized(
+                vec2(ui.available_width(), 30.),
+                egui::Button::new("查看合同与双方意见"),
+            )
+            .clicked()
+        {
+            out.goto = Some(Space::Contract);
+        }
+    });
+}
+fn limitations(ui: &mut Ui, d: &Detail) {
+    let notes = rows(&d.job.summary["limitations"]);
+    if notes.is_empty() {
+        return;
+    }
+    frame(PANEL, 14, 11).corner_radius(2).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        caption(ui, "结论适用范围", &format!("{:02}  LIMITS", notes.len()));
+        for (i, v) in notes.iter().enumerate() {
+            if let Some(line) = v.as_str() {
+                ui.horizontal_top(|ui| {
+                    ui.label(text(format!("{:02}", i + 1), 12., GOLD).monospace());
+                    ui.label(text(line, 13., TYPE));
+                });
+            }
+        }
+    });
+}
+
+impl Dashboard {
+    fn chart(&mut self, ui: &mut Ui, d: &Detail, review: &review::Review, out: &mut Response) {
+        frame(PANEL, 14, 12).corner_radius(2).show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            if let Some(err) = &review.monitor.error {
+                ui.label(text(err, 13., GOLD));
+                out.retry = ui.button("重新读取采样").clicked();
+                return;
+            }
+            let Some(t) = &review.monitor.timeline else {
+                ui.spinner();
+                ui.label("读取原始采样和证据索引…");
+                return;
+            };
+            if t.is_still() {
+                let f = &t.frames()[0];
+                pair(ui, "栏面面积", format!("{:.3} %", f.area_ratio * 100.));
+                pair(ui, "原始像素", format!("{} × {}", f.width, f.height));
+                pair(ui, "标志候选", f.logos.len().to_string());
+                return;
+            }
+            let n = (ui.available_width() / 5.).round().clamp(40., 300.) as usize;
+            if self.profile.as_ref().is_none_or(|(width, _)| *width != n) {
+                self.profile = Profile::new(t, n).map(|p| (n, p));
+            }
+            let Some((_, p)) = &self.profile else {
+                return;
+            };
+            if !p.agrees(&d.job.summary) {
+                ui.label(text("采样区间与报告时长不一致，须重新核对。", 13., GOLD));
+            }
+            out.at = graph::plot(ui, t, p);
+            out.at = graph::locations(ui, t, p).or(out.at);
+        });
+    }
+    fn nav(&mut self, ui: &mut Ui, d: &Detail, out: &mut Response) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(text(&d.job.match_name, 22., TYPE).strong());
+            ui.label(
+                text(
+                    format!("{}   /   R{:02}", d.job.source_label(), d.job.revision),
+                    13.,
+                    AQUA,
+                )
+                .monospace(),
+            );
+            if ui.small_button("刷新").clicked() {
+                out.refresh = true;
+            }
+            if ui.available_width() > 224. {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.add(action("  核验包  ")).clicked() {
+                        self.page = Page::Output;
+                    }
+                    if ui.button("复核画面").clicked() {
+                        out.goto = Some(Space::Review);
+                    }
+                });
+            }
+        });
+        ui.add(egui::Label::new(text(&d.job.title, 13., DIM)).truncate())
+            .on_hover_text(&d.job.id);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.;
+            for (item, label) in [
+                (Page::Summary, "播出总览"),
+                (Page::Brands, "品牌明细"),
+                (Page::Checks, "检查点"),
+                (Page::Source, "来源与审计"),
+                (Page::Output, "报告交付"),
+            ] {
+                if nav(ui, label, self.page == item) {
+                    self.page = item;
+                }
+            }
+        });
+        ui.add_space(4.);
+        ui.separator();
     }
 }
 
 impl Desktop {
     pub(super) fn overview_ui(&mut self, ctx: &Context) {
         egui::CentralPanel::default()
-            .frame(frame(egui::Color32::from_rgb(16, 18, 20), 20, 18))
+            .frame(frame(Color32::from_rgb(16, 18, 20), 16, 13))
             .show(ctx, |ui| {
-                ScrollArea::vertical()
-                    .id_salt("results")
-                    .show(ui, |ui| self.overview(ui));
-            });
-    }
-    fn overview(&mut self, ui: &mut Ui) {
-        let mut refresh = false;
-        let mut save = None;
-        let mut keep = false;
-        let Some(d) = &self.work.detail else {
-            if self.work.loading {
-                ui.spinner();
-                ui.label("正在读取任务…");
-            } else if ui.button("重新读取任务").clicked() {
-                self.open(ui.ctx(), &self.work.selected.clone())
-            }
-            return;
-        };
-        let job = &d.job;
-        let id = job.id.clone();
-        ui.horizontal_wrapped(|ui| {
-            ui.label(text(&job.match_name, 23., TYPE).strong());
-            ui.label(
-                text(
-                    format!("{}    /    R{:02}", job.source_label(), job.revision),
-                    13.,
-                    AQUA,
-                )
-                .monospace(),
-            );
-            if ui.button("刷新状态").clicked() {
-                refresh = true
-            }
-        });
-        ui.label(text(&job.title, 14., DIM));
-        ui.label(text(&id, 11., DIM).monospace());
-        ui.separator();
-        if self.work.stale {
-            ui.label(text("未能刷新，所示内容为先前读取的版本。", 13., GOLD));
-        }
-        if !job.done() {
-            ui.add_space(15.);
-            ui.label(text(job.status.label(), 20., LIME));
-            if let Some(err) = &job.error {
-                ui.label(text(err, 14., GOLD));
-            }
-            if job.status.active() {
-                if let Some(p) = job.progress_ratio {
-                    ui.add(
-                        egui::ProgressBar::new(p.clamp(0., 1.))
-                            .fill(LIME)
-                            .show_percentage(),
-                    );
-                } else {
-                    ui.spinner();
+                let mut answer = Response::default();
+                if self.work.stale {
+                    ui.label(text("未能刷新，所示内容为先前读取的版本。", 13., GOLD));
                 }
-                pair(
-                    ui,
-                    "已处理",
-                    format!(
-                        "{} 采样    /    {}",
-                        job.processed_frames,
-                        timecode(job.processed_ms)
-                    ),
-                );
-                ui.add_enabled_ui(
-                    !self.working && self.connection.write() && !self.work.stale,
-                    |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            if job.source_kind == "stream"
-                                && job.status == Status::Running
-                                && ui
-                                    .add_enabled(job.processed_frames > 0, action("结束并出包"))
-                                    .clicked()
-                            {
-                                keep = true;
-                            }
-                            if ui.button("取消任务").clicked() {
-                                self.confirm_abort = Some(id.clone())
+                let Some(d) = &self.work.detail else {
+                    if self.work.loading {
+                        ui.spinner();
+                        ui.label("正在读取任务…");
+                    } else if ui.button("重新读取任务").clicked() {
+                        self.open(ctx, &self.work.selected.clone());
+                    }
+                    return;
+                };
+                let job = &d.job;
+                let id = job.id.clone();
+                let mut keep = false;
+                if job.done() {
+                    self.dashboard.nav(ui, d, &mut answer);
+                    let Some(a) = &self.work.acceptance else {
+                        ui.label(text("缺少签认状态，请刷新。", 13., GOLD));
+                        return;
+                    };
+                    let page = self.dashboard.page;
+                    let allowed = !self.work.stale && !self.work.loading && !self.working;
+                    ScrollArea::vertical()
+                        .id_salt(("results", &id, page as u8))
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.set_min_width(ui.available_width());
+                            match page {
+                                Page::Summary => {
+                                    totals(ui, d);
+                                    ui.add_space(4.);
+                                    let w = ui.available_width();
+                                    if w >= 876. {
+                                        ui.horizontal_top(|ui| {
+                                            let side = (w * 0.25).clamp(236., 312.);
+                                            let main = w - side - ui.spacing().item_spacing.x;
+                                            ui.allocate_ui_with_layout(
+                                                vec2(main, 0.),
+                                                Layout::top_down(Align::Min),
+                                                |ui| {
+                                                    ui.set_max_width(main);
+                                                    self.dashboard.chart(
+                                                        ui,
+                                                        d,
+                                                        &self.review,
+                                                        &mut answer,
+                                                    );
+                                                },
+                                            );
+                                            ui.vertical(|ui| {
+                                                ui.set_width(side);
+                                                findings(ui, d, a, &mut answer);
+                                            });
+                                        });
+                                    } else {
+                                        self.dashboard.chart(ui, d, &self.review, &mut answer);
+                                        findings(ui, d, a, &mut answer);
+                                    }
+                                    ui.add_space(3.);
+                                    limitations(ui, d);
+                                }
+                                Page::Brands => {
+                                    sections::brands(ui, d, &mut self.dashboard.filter, &mut answer)
+                                }
+                                Page::Checks => sections::checks(
+                                    ui,
+                                    &self.review,
+                                    &mut self.dashboard.issue,
+                                    &mut answer,
+                                ),
+                                Page::Source => sections::provenance(ui, d),
+                                Page::Output => sections::output(
+                                    ui,
+                                    d,
+                                    a,
+                                    &mut self.download,
+                                    allowed,
+                                    &mut answer,
+                                ),
                             }
                         });
-                    },
-                );
-            }
-        } else {
-            if ui
-                .add(action("打开证据时间轴").min_size(vec2(144., 32.)))
-                .clicked()
-            {
-                self.space = Space::Review;
-            }
-            facts(ui, d);
-            ui.add_space(12.);
-            caption(ui, "交付文件", "DELIVERY");
-            if let Some(a) = &self.work.acceptance {
-                pair(
-                    ui,
-                    "签认事件",
-                    format!(
-                        "{}   /   {}",
-                        a.seq,
-                        if a.state == "accepted" {
-                            "双方已确认"
-                        } else {
-                            "尚未取得双方确认"
-                        }
-                    ),
-                );
-                if let Some(archive) = d.latest_archive(a.seq) {
-                    ui.label(text(&archive.archive, 12., AQUA).monospace());
-                    ui.collapsing("ZIP 文件摘要", |ui| {
-                        ui.monospace(&archive.archive_sha256);
-                    });
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.download.path)
-                            .desired_width(f32::INFINITY)
-                            .hint_text("留空使用系统另存为，或填写新 ZIP 文件的绝对路径"),
-                    );
-                    if ui
-                        .add_enabled(
-                            !self.download.busy && !self.work.stale,
-                            action("另存核验包").min_size(vec2(152., 35.)),
-                        )
-                        .clicked()
-                    {
-                        save = Some(archive.clone())
-                    }
                 } else {
-                    let msg = match d.export_status.as_str() {
-                        "preparing" => "正在核对图片并生成归档…",
-                        "failed" => "出包未完成，请检查磁盘、来源和审计记录。",
-                        _ => "暂无与当前修订和签认状态一致的核验包。",
-                    };
-                    ui.label(text(msg, 13., GOLD));
+                    ui.label(text(&job.match_name, 23., TYPE).strong());
+                    ui.label(text(&job.title, 14., DIM));
+                    ui.label(text(&id, 11., DIM).monospace());
+                    answer.refresh = ui.button("刷新状态").clicked();
+
+                    ui.add_space(15.);
+                    ui.label(text(job.status.label(), 20., LIME));
+                    if let Some(err) = &job.error {
+                        ui.label(text(err, 14., GOLD));
+                    }
+                    if job.status.active() {
+                        if let Some(p) = job.progress_ratio {
+                            ui.add(
+                                egui::ProgressBar::new(p.clamp(0., 1.))
+                                    .fill(LIME)
+                                    .show_percentage(),
+                            );
+                        } else {
+                            ui.spinner();
+                        }
+                        pair(
+                            ui,
+                            "已处理",
+                            format!(
+                                "{} 采样    /    {}",
+                                job.processed_frames,
+                                timecode(job.processed_ms)
+                            ),
+                        );
+                        ui.add_enabled_ui(
+                            !self.working && self.connection.write() && !self.work.stale,
+                            |ui| {
+                                ui.horizontal_wrapped(|ui| {
+                                    if job.source_kind == "stream"
+                                        && job.status == Status::Running
+                                        && ui
+                                            .add_enabled(
+                                                job.processed_frames > 0,
+                                                action("结束并出包"),
+                                            )
+                                            .clicked()
+                                    {
+                                        keep = true;
+                                    }
+                                    if ui.button("取消任务").clicked() {
+                                        self.confirm_abort = Some(id.clone())
+                                    }
+                                });
+                            },
+                        );
+                    }
                 }
-            }
-        }
-        if refresh {
-            self.open(ui.ctx(), &id);
-        }
-        if keep {
-            self.interrupt(ui.ctx(), id.clone(), true);
-        }
-        if let Some(archive) = save {
-            self.save(ui.ctx(), id, archive);
-        }
+                if answer.retry {
+                    self.review.monitor.error = None;
+                    ctx.request_repaint();
+                }
+                if let Some(page) = answer.goto {
+                    self.space = page;
+                }
+                if let Some(ms) = answer.at {
+                    if self.review.jump(ms) {
+                        self.space = Space::Review;
+                    } else {
+                        self.error("未能匹配当前采样时间，请核对来源或等待帧清单载入。");
+                    }
+                }
+                if answer.refresh {
+                    self.open(ctx, &id);
+                }
+                if keep {
+                    self.interrupt(ctx, id.clone(), true);
+                }
+                if let Some(archive) = answer.save {
+                    self.save(ctx, id, archive);
+                }
+            });
     }
 }
