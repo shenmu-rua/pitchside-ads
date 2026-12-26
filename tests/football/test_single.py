@@ -1,6 +1,7 @@
 """独立模型包单图推理。合成权重不交给真实训练框架。"""
 
 import json
+import os
 from importlib.util import find_spec
 from pathlib import Path
 from runpy import run_path
@@ -64,6 +65,9 @@ def test_mask_cli_holes_and_atomic_output(packed, monkeypatch, empty):
     assert doc["area_fraction"] == pytest.approx(mask.mean())
     assert doc["overlay_sha256"] == hash_file(out / "overlay.png")
     assert doc["mask_sha256"] == hash_file(out / "mask.png")
+    assert doc["manifest_sha256"] == hash_file(dest / "manifest.json")
+    assert doc["calibration_sha256"] == hash_file(dest / "calibration.json")
+    assert doc["choice_sha256"] == hash_file(choice)
     assert doc["normalized_png"] is False
     with Image.open(out / "mask.png") as gray, Image.open(out / "overlay.png") as overlay:
         np.testing.assert_array_equal(gray, mask * 255)
@@ -97,6 +101,7 @@ def test_exif_orientation_shared_with_model_and_temporary_png_removed(packed, mo
     patch_mask(monkeypatch, predict)
     result = single.predict_image(dest, jpeg, out)
     assert result["size"] == [8, 12] and result["normalized_png"]
+    assert "choice_sha256" not in result
     assert len(used) == 1 and not used[0].exists()
     with Image.open(out / "overlay.png") as overlay:
         np.testing.assert_array_equal(overlay, expected)
@@ -223,3 +228,34 @@ def test_normalized_pixels_match_validation(framework_imread, packed, monkeypatc
     assert doc["normalized_png"] and len(seen) == 1 and not seen[0].exists()
     with Image.open(out / "overlay.png") as overlay:
         np.testing.assert_array_equal(overlay, expected[:, :, ::-1])
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_cli_is_offline_and_restores_settings(packed, monkeypatch, fail):
+    dest, image, out, _ = packed
+    monkeypatch.setenv("YOLO_OFFLINE", "false")
+    monkeypatch.delenv("YOLO_AUTOINSTALL", raising=False)
+    monkeypatch.setenv("YOLO_CONFIG_DIR", str(dest))
+    monkeypatch.delenv("MPLCONFIGDIR", raising=False)
+    locations = []
+
+    def load(entry, **params):
+        assert os.environ["YOLO_OFFLINE"] == "true"
+        assert os.environ["YOLO_AUTOINSTALL"] == "false"
+        temp = Path(os.environ["YOLO_CONFIG_DIR"])
+        assert temp.is_dir() and temp != dest and Path(os.environ["MPLCONFIGDIR"]) == temp
+        locations.append(temp)
+        (temp / "settings.json").write_text("{}", encoding="utf-8")
+        if fail:
+            raise ConfigError("模拟加载失败")
+        return SimpleNamespace(mask_device="cpu", predict_masks=lambda path: [])
+
+    monkeypatch.setattr(inference, "load_predictor", load)
+    args = [str(dest), str(image), "--output", str(out)]
+    result = CliRunner().invoke(main, args)
+    assert result.exit_code == int(fail), result.output
+    assert len(locations) == 1 and not locations[0].exists()
+    assert os.environ["YOLO_OFFLINE"] == "false"
+    assert os.environ["YOLO_CONFIG_DIR"] == str(dest)
+    assert "YOLO_AUTOINSTALL" not in os.environ and "MPLCONFIGDIR" not in os.environ
+    assert out.exists() is not fail

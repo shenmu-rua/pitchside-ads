@@ -1,6 +1,9 @@
 """只对来源可信的本地模型包运行单图推理。"""
 
+import os
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import click
 
@@ -8,6 +11,28 @@ from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import OdpError
 from odplatform.common.fingerprint import canonical_json
 from odplatform.football.single import predict_image
+
+
+@contextmanager
+def _offline_backend():
+    """仅用于独立单线程命令，在后端首次导入前关闭联网和自动安装，隔离用户配置。"""
+    with TemporaryDirectory(prefix="football-predict-") as temp:
+        local = {
+            "YOLO_OFFLINE": "true",
+            "YOLO_AUTOINSTALL": "false",
+            "YOLO_CONFIG_DIR": temp,
+            "MPLCONFIGDIR": temp,
+        }
+        previous = {key: os.environ.get(key) for key in local}
+        try:
+            os.environ.update(local)
+            yield
+        finally:
+            for key, value in previous.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
 
 
 @click.command()
@@ -28,7 +53,7 @@ from odplatform.football.single import predict_image
 def main(bundle, image, output, choice, device):
     """用可信 BUNDLE 预测 IMAGE。栏面用转播整帧，标志模型用已裁出的栏面图。"""
     try:
-        with diagnostics_to_stderr():
+        with diagnostics_to_stderr(), _offline_backend():
             result = predict_image(bundle, image, output, device=device, choice=choice)
     except (OdpError, OSError, ValueError, ImportError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
