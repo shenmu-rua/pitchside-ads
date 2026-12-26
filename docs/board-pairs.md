@@ -29,7 +29,9 @@ uv run --no-sync python scripts/compare_board_masks.py --baseline @baseline --ca
 - `scenes.all` 汇总全体验证帧，`net` 和 `no_net` 依整帧是否出现索引 2 分组。该分组不要求球网与广告栏相交。当前验证集的每一帧都含栏面，无法据此估计无栏误报率。
 - `global_iou_delta` 为同种子候选总交除以总并，减去基线相应比值。`frame_iou_delta` 先逐帧计算 IoU 差，再做等权平均。两项都输出各自的三种子数值和均值。
 - `pixel_changes` 逐像素比较同种子掩膜。依次给出纠正漏检、新增漏检、消除误报和新增误报。新增数减去纠正或消除数，即相应错误总量的净变化。`frames` 给出逐帧原始计数和 IoU，便于查找退步的画面。
+- `frames` 中的 `baseline_net_fp`、`candidate_net_fp` 分别按种子给出把索引 2 的球网误判为栏面的像素数。逐帧相加等于对应组的 `scenes.all` 和 `scenes.net` 下的 `net_fp.by_seed`。含网帧中的背景和遮挡误报不计入该值。
 - `components` 按索引 1 的八连通域统计。原图面积至少 8,192 像素为大块。斜条要求面积至少 2,048 像素，主轴绝对倾角至少 8°，且主次轴均方根之比至少 4。触边大斜条还要求接触原图左边或右边。`hard_net` 是含网帧中面积至少 2,048 且水平框宽小于高 4 倍的块。不同分组可以重叠。
+- `large_oblique_side_short` 和 `large_oblique_side_long` 将贴边大斜条分为两组。原图水平外接框宽严格小于该帧宽度的四分之一为短条，其余为长条。同一帧可同时有两类条。组内召回按该组命中像素总数除以真值像素总数。`large_oblique_side_details` 列出全部贴边大斜条的帧名、块编号、`short` 标记及两组逐种子召回，不受低召回筛选影响。
 - `joint_missed` 为本组三个种子都完全漏掉的块数，`joint_low` 为三个种子各自召回均严格低于 50% 的块数，包含完全漏掉的情况。`both_groups_low` 要求六个模型都低于 50%。`joint_low_large` 列出任一组符合条件的大块及两组分别的召回率。只有细长块的主轴方向可稳定解释为栏面倾角。
 
 ## 区间解释

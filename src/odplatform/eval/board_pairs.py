@@ -69,10 +69,12 @@ def _scene(table, flips, draws, seed):
 
 def _segments(regions, hits, names):
     _, np = geometry._libraries()
-    frame, cid, x, y, w, h, area, angle, elongated, net, side = regions.T
+    frame, cid, x, y, w, h, area, angle, elongated, net, side, frame_width = regions.T
     area = area.astype(np.int64)
     large = area >= geometry.MIN_LARGE
     oblique = (area >= geometry.MIN_AREA) & (angle >= 8) & (elongated > 0)
+    side_strip = large & oblique & (side > 0)
+    short = 4 * w < frame_width
     groups = {
         "width_under_128": w < 128,
         "width_from_512": w >= 512,
@@ -80,7 +82,9 @@ def _segments(regions, hits, names):
         "large_net": large & (net > 0),
         "oblique": oblique,
         "large_oblique": large & oblique,
-        "large_oblique_side": large & oblique & (side > 0),
+        "large_oblique_side": side_strip,
+        "large_oblique_side_short": side_strip & short,
+        "large_oblique_side_long": side_strip & ~short,
         "hard_net": (area >= geometry.MIN_AREA) & (w < 4 * h) & (net > 0),
     }
     low = (2 * hits < area[:, None, None]).all(2)
@@ -107,23 +111,28 @@ def _segments(regions, hits, names):
                 "joint_low_fn": _average(area[below].sum() - hits[below, i].sum(0)),
             }
         out[group] = result
-    # 任一组三种子都低于 50% 召回的大块。低召回与完全漏掉分别统计。
-    rows = []
-    for j in np.flatnonzero(large & low.any(1)):
-        rows.append(
-            {
-                "image": names[int(frame[j])],
-                "component_id": int(cid[j]),
-                "box_xywh": [int(z[j]) for z in (x, y, w, h)],
-                "target_pixels": int(area[j]),
-                "net_frame": bool(net[j]),
-                "touches_side": bool(side[j]),
-                "angle_degrees": float(angle[j]),
-                "elongated": bool(elongated[j]),
-                **{name: (hits[j, i] / area[j]).tolist() for i, name in enumerate(SIDES)},
-            }
-        )
-    return {"components": out, "joint_low_large": rows}
+
+    def detail(j):
+        return {
+            "image": names[int(frame[j])],
+            "component_id": int(cid[j]),
+            "box_xywh": [int(z[j]) for z in (x, y, w, h)],
+            "target_pixels": int(area[j]),
+            "net_frame": bool(net[j]),
+            "touches_side": bool(side[j]),
+            "angle_degrees": float(angle[j]),
+            "elongated": bool(elongated[j]),
+            **{name: (hits[j, i] / area[j]).tolist() for i, name in enumerate(SIDES)},
+        }
+
+    return {
+        "components": out,
+        "joint_low_large": [detail(j) for j in np.flatnonzero(large & low.any(1))],
+        # 全部贴边大斜条都保留，避免模型改善后明细里的对照块消失。
+        "large_oblique_side_details": [
+            {**detail(j), "short": bool(short[j])} for j in np.flatnonzero(side_strip)
+        ],
+    }
 
 
 class BoardPairs:
@@ -179,6 +188,7 @@ class BoardPairs:
                     elong,
                     np.full(n, net),
                     side,
+                    np.full(n, labels.shape[1]),
                 )
             )
         )
@@ -240,6 +250,8 @@ class BoardPairs:
                 "target_pixels": int(table[i, 0, 0, 0] + table[i, 0, 0, 2]),
                 "baseline_iou": iou[i, 0].tolist(),
                 "candidate_iou": iou[i, 1].tolist(),
+                "baseline_net_fp": table[i, 0, :, 4].tolist(),
+                "candidate_net_fp": table[i, 1, :, 4].tolist(),
                 "mean_iou_delta": float((iou[i, 1] - iou[i, 0]).mean()),
                 "pixel_changes": {
                     key: count.tolist() for key, count in zip(CHANGES, changes[i].T, strict=True)

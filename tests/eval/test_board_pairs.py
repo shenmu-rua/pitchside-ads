@@ -151,6 +151,67 @@ def test_width_uses_original_horizontal_box():
     assert stats["width_from_512"]["target_pixels"] == 512
 
 
+@pytest.mark.parametrize("width", [1600, 1920, 1921])
+def test_side_strip_lengths_use_each_original_frame_width(width):
+    pairs = BoardPairs([1, 2, 3])
+    labels = np.zeros((200, width), np.uint8)
+    long_width = (width + 3) // 4
+    short_width = long_width - 1
+    for x, w in ((0, short_width), (long_width + 5, short_width), (width - long_width, long_width)):
+        right = x + w - 1
+        points = [[x, 0], [x, 30], [right, 130], [right, 100]]
+        cv2.fillPoly(labels, [np.array(points, dtype=np.int32)], 1)
+    hit = labels == 1
+    left = hit.copy()
+    left[:, short_width:] = False
+    right = hit.copy()
+    right[:, : width - long_width] = False
+    pairs.add("first", labels, [left, hit, right, right, left, hit])
+    result = pairs.report(draws=1)
+    stats = result["components"]
+    assert stats["large_oblique"]["components"] == 3
+    assert result["joint_low_large"] == []
+    details = sorted(result["large_oblique_side_details"], key=lambda row: row["box_xywh"][0])
+    assert [r["short"] for r in details] == [True, False]
+    assert details[0]["baseline"] == [1, 1, 0]
+    assert details[1]["candidate"] == [1, 0, 1]
+    short, long = stats["large_oblique_side_short"], stats["large_oblique_side_long"]
+    assert short["components"] == long["components"] == 1
+    assert short["target_pixels"] == int(left.sum())
+    assert long["target_pixels"] == int(right.sum())
+    for side in ("baseline", "candidate"):
+        for group, row in zip((short, long), details, strict=True):
+            assert group[side]["pixel_recall"]["by_seed"] == row[side]
+        a, b, total = (
+            g[side]["false_negative_pixels"]["by_seed"]
+            for g in (short, long, stats["large_oblique_side"])
+        )
+        assert (np.array(a) + b).tolist() == total
+
+
+def test_per_frame_net_false_positives_follow_seed_and_exclude_other_labels():
+    pairs = BoardPairs([1, 2, 3])
+    labels = np.array([[0, 1, 2, 2, 3]], dtype=np.uint8)
+    first = np.array([[True, True, True, False, True]])
+    full = np.ones(labels.shape, dtype=bool)
+    none = labels != 2
+    pairs.add("one", labels, [first, full, none, full, none, first])
+    pairs.add("two", labels, [none, first, full, none, full, first])
+    pairs.add("three", labels * 0 + 1, [full] * 6)
+    report = pairs.report(draws=1)
+    frames = report["frames"]
+    assert frames[0]["baseline_net_fp"] == [1, 2, 0]
+    assert frames[0]["candidate_net_fp"] == [2, 0, 1]
+    assert report["large_oblique_side_details"] == []
+    for side in ("baseline", "candidate"):
+        values = [f[f"{side}_net_fp"] for f in frames]
+        assert values[-1] == [0, 0, 0]
+        for name in ("all", "net"):
+            assert (
+                np.sum(values, axis=0).tolist() == report["scenes"][name][side]["net_fp"]["by_seed"]
+            )
+
+
 @pytest.mark.parametrize("seeds", [(1, 2), (1, 2, 2), (True, 2, 3), (1, 2, -3), (1.0, 2, 3)])
 def test_invalid_seeds(seeds):
     with pytest.raises(ConfigError):
