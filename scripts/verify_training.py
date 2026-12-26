@@ -1,0 +1,218 @@
+"""只读回查足球 YOLO 训练、发布版本和本地 MLflow，向标准输出写一行 JSON。
+
+用法：uv run --no-sync python scripts/verify_training.py 数据集/train/运行编号
+核对训练证据，不加载模型，不对测试集推理，不修改别名和阈值。
+"""
+
+import json
+import math
+from pathlib import Path
+
+import click
+
+from odplatform.common.fileio import read_csv, read_json, read_yaml
+from odplatform.common.fingerprint import hash_file
+from odplatform.common.paths import area_dir, pretrained_dir, run_dir
+from odplatform.common.run import CONFIG_FILE, RUN_FILE
+from odplatform.common.runs import RUN_REF
+from odplatform.data.core.model import PARTS
+from odplatform.data.core.version import find_version, verify_version
+from odplatform.models.card import MODEL_JSON, read_card
+from odplatform.models.catalog import ModelEntry, verify_weights
+from odplatform.train.metrics import METRICS_CSV, read_metrics
+from odplatform.train.tracking import MLFLOW_DB, _flatten
+from odplatform.train.trainers.yolo import METRIC_KEYS
+
+
+def _check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def _client():
+    from mlflow import MlflowClient
+
+    db = area_dir("mlflow") / MLFLOW_DB
+    _check(db.is_file(), "工作区缺少 MLflow 数据库")
+    # 使用 SQLite URI 的只读模式，避免 MLflow 在缺表时初始化或迁移原库。
+    return MlflowClient(tracking_uri=f"sqlite+pysqlite:///{db.as_uri()}?mode=ro&uri=true")
+
+
+def _check_artifacts(folder, client, remote):
+    run_id = remote.info.run_id
+    archive = area_dir("mlflow") / "artifacts" / run_id / "artifacts"
+    _check(remote.info.artifact_uri.rstrip("/") == archive.as_uri(), "MLflow 产物目录不符")
+    paths = {a.path for a in client.list_artifacts(run_id) if not a.is_dir}
+    files = (CONFIG_FILE, METRICS_CSV, MODEL_JSON)
+    _check(paths.issuperset(files), "MLflow 缺少配置、指标或模型卡")
+    for name in (CONFIG_FILE, METRICS_CSV):
+        _check(hash_file(folder / name) == hash_file(archive / name), f"MLflow {name} 内容不符")
+    # 训练后可通过平台追加别名、验证集阈值和导出记录。归档快照须保持训练结束时的值。
+    snapshot = read_json(folder / MODEL_JSON)
+    snapshot.update(aliases=[], thresholds={}, thresholds_from="", exports=[])
+    _check(snapshot == read_json(archive / MODEL_JSON), "MLflow model.json 训练快照不符")
+    return list(files)
+
+
+def _check_tracking(info, config, client):
+    run_id = info["mlflow_run"]
+    remote = client.get_run(run_id)
+    _check(remote.info.run_id == run_id and remote.info.status == "FINISHED", "MLflow 未完成")
+    experiment = client.get_experiment(remote.info.experiment_id)
+    _check(experiment.name == config["tracking"]["experiment"], "MLflow 实验名不符")
+    expected = {"ref": info["ref"], "command": info["command"], **info["inputs"], **info["code"]}
+    for k, v in expected.items():
+        if v is not None:
+            _check(remote.data.tags.get(f"odp.{k}") == str(v), f"MLflow 标签 odp.{k} 不符")
+    for k, v in _flatten(config).items():
+        _check(remote.data.params.get(k) == str(v)[:500], f"MLflow 参数 {k} 不符")
+    return remote
+
+
+def _check_epochs(folder, client, card, framework):
+    rows = read_metrics(folder / METRICS_CSV)
+    raw = read_csv(folder / "framework" / "results.csv")
+    _check(rows and len(rows) == len(raw), "平台与训练框架的记录轮数不符或为空")
+    # 早停后以框架实际训练轮数为准，最终 best.pt 复验不应另占一轮。
+    patience = framework.get("patience") or 0
+    if not framework.get("time"):
+        n = framework["epochs"]
+        _check(len(rows) == n or 0 < patience < len(rows) < n, "实际轮数与训练配方不符")
+    for i, (row, original) in enumerate(zip(rows, raw, strict=True), 1):
+        _check(row["epoch"] == i == float(original["epoch"]), f"第 {i} 轮编号不符")
+    metrics = {k: v for k, v in METRIC_KEYS.items() if card.task == "segment" or "(M)" not in v}
+    for key, column in metrics.items():
+        _check(0 <= card.metrics[key] <= 1, f"模型卡 {key} 无效")
+        history = client.get_metric_history(card.mlflow_run, key.replace("-", "_"))
+        _check(len(history) == len(rows), f"MLflow {key} 记录轮数不符")
+        for item in sorted(history, key=lambda m: m.step):
+            i = item.step
+            _check(1 <= i <= len(rows), f"MLflow {key} 步数越界")
+            value = item.value
+            # 平台 CSV 四舍五入至六位小数，框架 results.csv 使用有效数字。
+            _check(
+                0 <= value <= 1
+                and rows[i - 1][key] == round(value, 6)
+                and math.isclose(value, float(raw[i - 1][column]), rel_tol=5e-5, abs_tol=5e-7),
+                f"第 {i} 轮 {key} 在 MLflow 与两份 CSV 中不一致",
+            )
+        _check(len({item.step for item in history}) == len(rows), f"MLflow {key} 步数重复")
+    return len(rows)
+
+
+def verify(ref: str) -> dict:
+    """仅接受完整训练引用。所有核对通过才返回成功结果。"""
+    _check(RUN_REF.fullmatch(ref), "请提供完整训练引用")
+    dataset, stage, run_id = ref.split("/")
+    _check(stage == "train", "引用的不是训练运行")
+    folder = run_dir(stage, run_id, dataset)
+    info = read_json(folder / RUN_FILE)
+    _check(
+        (info["ref"], info["dataset"], info["stage"], info["run_id"])
+        == (ref, dataset, stage, run_id)
+        and info["status"] == "succeeded"
+        and info["error"] is None,
+        "训练运行的身份或完成状态不符",
+    )
+    summary, inputs = info["summary"], info["inputs"]
+    config = read_yaml(folder / CONFIG_FILE)
+    card = read_card(folder)
+    _check(
+        dataset != "football-smoke"
+        and not card.simulated
+        and card.predictor == summary["trainer"] == config["trainer"]["name"] == "ultralytics",
+        "拒绝模拟训练或非 Ultralytics 模型",
+    )
+    _check(
+        config["tracking"]["mlflow"] is True
+        and summary["tracking"] == "finished"
+        and info["mlflow_run"]
+        and card.mlflow_run == info["mlflow_run"],
+        "本地 MLflow 状态或运行编号不符",
+    )
+    _check(
+        card.ref == ref
+        and card.arch == summary["arch"]
+        and card.metrics == summary["metrics"]
+        and card.imgsz == config["framework"]["imgsz"],
+        "模型卡与训练记录不符",
+    )
+    version = find_version(dataset, inputs["dataset"].partition("@")[2])
+    problems = verify_version(version, deep=True)
+    _check(not problems, "数据深度核对失败：" + "，".join(problems))
+    fingerprints = version.info["fingerprints"]
+    _check(
+        version.info.get("pipeline_version", 0) >= 3
+        and inputs["dataset"] == card.dataset == config["dataset"] == f"{dataset}@{version.version}"
+        and inputs["dataset_fp"] == card.dataset_fp == fingerprints["dataset"]
+        and inputs["data_run"] == version.info["created_by"],
+        "数据版本、指纹或发布运行不符",
+    )
+    settings = version.info["settings"]
+    args = read_yaml(folder / "framework" / "args.yaml")
+    _check(
+        card.task == settings["task"] == args["task"]
+        and card.classes == settings["classes"]
+        and (card.task, card.classes) in (("segment", ["board"]), ("obb", ["logo"])),
+        "训练任务或类别不符",
+    )
+    split = version.split()
+    counts = {part: len(split.ids(part)) for part in PARTS}
+    _check(all(counts.values()), "训练、验证、测试必须都有样本")
+    _check(all(s.status != "unlabeled" for s in version.samples()), "发布版本中存在未标注样本")
+
+    source = config["trainer"]["params"]["model"]
+    _check(Path(source).name == source and source.endswith(".pt"), "预训练权重路径无效")
+    sha = hash_file(pretrained_dir() / source)
+    _check(sha == inputs["pretrained_sha256"], "预训练权重 SHA-256 不符")
+    entry = ModelEntry(card, folder)
+    _check(
+        summary["weights"] == card.weights["best"]
+        and entry.weights.resolve().is_relative_to(folder.resolve()),
+        "模型权重路径不符",
+    )
+    problems = verify_weights(entry)
+    _check(
+        not problems and entry.weights.stat().st_size, "模型权重核对失败：" + "，".join(problems)
+    )
+    best_sha = hash_file(entry.weights)
+    _check(card.weights.get("sha256", best_sha) == best_sha, "模型权重 SHA-256 不符")
+    client = _client()
+    remote = _check_tracking(info, config, client)
+    artifacts = _check_artifacts(folder, client, remote)
+    epochs = _check_epochs(folder, client, card, config["framework"])
+    return {
+        "ok": True,
+        "ref": ref,
+        "task": card.task,
+        "classes": card.classes,
+        "dataset": card.dataset,
+        "dataset_fp": card.dataset_fp,
+        "split_fp": fingerprints["split"],
+        "images": counts,
+        "code": info["code"],
+        "pretrained_sha256": sha,
+        "weights": card.weights["best"],
+        "weights_sha256": best_sha,
+        "mlflow_run": card.mlflow_run,
+        "mlflow_status": remote.info.status,
+        "artifacts": artifacts,
+        "epochs": epochs,
+        "validation": card.metrics,
+    }
+
+
+@click.command()
+@click.argument("ref")
+def main(ref: str):
+    """只读验收完整训练引用 REF，输出 JSON，核对失败时返回非零退出码。"""
+    try:
+        result = json.dumps(verify(ref), ensure_ascii=False, allow_nan=False)
+    except Exception as exc:
+        click.echo(json.dumps({"ok": False, "ref": ref, "error": str(exc)}, ensure_ascii=False))
+        raise click.exceptions.Exit(1) from exc
+    click.echo(result)
+
+
+if __name__ == "__main__":
+    main()
