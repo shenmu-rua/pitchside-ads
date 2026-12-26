@@ -11,10 +11,10 @@ from io import StringIO
 from pathlib import Path
 
 from odplatform.common.fileio import atomic_write_text
-from odplatform.football.export_verify import IMAGES, TABLES
+from odplatform.football.export_verify import IMAGES, TABLES, conclusion, provenance_csv, trace_text
 
 COLUMNS = {
-    "frames": "frame_index evidence_ref start_ms end_ms cut_id source_ms gap_before_ms end_estimated width height board_pixels area_ratio original original_sha256 overlay overlay_sha256 mask mask_sha256 logos tracks tiles ignored_components skipped_tiles",
+    "frames": "frame_index evidence_ref start_ms end_ms cut_id source_ms gap_before_ms end_estimated width height board_pixels area_ratio original original_sha256 overlay overlay_sha256 mask mask_sha256 logos tracks tiles ignored_components skipped_tiles logo_status brand_status",
     "brands": "brand_id count duration_ms equivalent_ms kind currency amount priced_ms",
     "intervals": "state brand_id cut_id start_ms end_ms duration_ms equivalent_ms evidence_refs",
     "segments": "state brand_id cut_id interval_start_ms start_ms end_ms candidate_id candidate_ids asset_id evidence_ref quality quality_fraction area position clarity clutter",
@@ -35,13 +35,6 @@ VALUES = {
     "mixed": "费率口径混合",
     "reference": "参考估值",
     "scenario": "情景估值",
-}
-LABELS = {
-    "observed_ms": "观察时长",
-    "board_visible_ms": "广告栏可见时长",
-    "known_ms": "确认品牌覆盖时长",
-    "unknown_ms": "未知品牌覆盖时长",
-    "brand_count": "确认品牌数",
 }
 
 
@@ -132,25 +125,6 @@ def value_text(brand) -> str:
     return kind if state["amount"] is None else f"{kind} {state['amount']} {state['currency']}"
 
 
-def metrics(facts) -> list[tuple[str, str]]:
-    report = facts["report"]
-    if not facts["time_applicable"]:
-        row = facts["frames"][0]
-        return [
-            ("图像尺寸", f"{row['width']} × {row['height']}"),
-            ("栏面像素", str(row["board_pixels"])),
-            ("栏面占比", f"{row['area_ratio']:.2%}"),
-            ("曝光时长与估值", "不适用"),
-        ]
-    return [
-        (
-            LABELS[key],
-            str(len(report["brands"])) if key == "brand_count" else f"{report[key] / 1000:.3f} 秒",
-        )
-        for key in facts["assist"]["order"]
-    ]
-
-
 def sample_frames(facts):
     """优先展示确认、未知及其他区域。只挑选实际留图的帧。"""
     rows = {
@@ -166,20 +140,28 @@ def sample_frames(facts):
             for ref in interval["evidence_refs"]
         ),
         (item["evidence_ref"] for item in report["unknown"]),
-        iter(rows),
     ):
         for ref in refs:
             if ref in rows and ref not in selected:
                 selected.append(ref)
                 break
-    return [rows[ref] for ref in selected]
+    # 没有品牌结论时，仍展示留图范围的首、中、末位置。
+    available = list(rows)
+    if available:
+        for ref in (available[0], available[-1], available[len(available) // 2]):
+            if len(selected) < 3 and ref not in selected:
+                selected.append(ref)
+    return [rows[ref] for ref in rows if ref in selected]
 
 
 def _markdown(facts) -> str:
     report, job, summary = facts["report"], facts["job"], facts["summary"]
     image = not facts["time_applicable"]
     media = summary["media"]
+    assessment = facts["assessment"]
     title = "单图空间核验" if image else "转播曝光核验"
+    if not image and assessment["brand_count"] is None:
+        title = "栏面可见性核验"
     lines = [
         f"# 足球场边广告 · {title}报告",
         "",
@@ -187,12 +169,7 @@ def _markdown(facts) -> str:
         "",
         f"任务 {_esc(job['id'])}　播出版本 {_esc(job['video_id'])}　报告修订 {job['revision']}　{status_text(facts)}",
         "",
-        "## 核验结论",
-        "",
-        "| 项目 | 核验结果 |",
-        "| --- | ---: |",
-        *(f"| {k} | {v} |" for k, v in metrics(facts)),
-        "",
+        conclusion(facts),
     ]
     if image:
         lines += [
@@ -202,8 +179,7 @@ def _markdown(facts) -> str:
     else:
         lines += [
             f"观察 {len(facts['frames'])} 帧区间，时间基准为 {_esc(media.get('time_base'))}。"
-            f"末端按估算处理的区间有 {sum(row['end_estimated'] for row in facts['frames'])} 个，"
-            f"空栏时长为 {report['empty_board_ms'] / 1000:.3f} 秒。",
+            f"末端按估算处理的区间有 {sum(row['end_estimated'] for row in facts['frames'])} 个。",
             "",
             "区间包含起点，排除终点。同品牌同屏取质量最高的候选；相同品牌只按时间并集计时。"
             "切镜及空档不自动补时。已确认和未知品牌可能同屏，不可将两者相加作为总时长。",
@@ -221,21 +197,28 @@ def _markdown(facts) -> str:
                     f"| {_esc(b['brand_id'])} | {b['count']} | {b['duration_ms'] / 1000:.3f} | {b['equivalent_ms'] / 1000:.3f} | {_esc(value_text(b))} |"
                 )
             lines += [""]
+        elif assessment["brand_count"] is None:
+            lines += ["品牌曝光未评估。原始报告中的计时占位值仅供校验，不能解读为零曝光。", ""]
         else:
             lines += ["没有达到当前规则的确认品牌。该结果不能用于断言画面没有品牌。", ""]
         lines += [
             "等效时长按分段时长乘以面积、位置、清晰度和同屏干扰权重后求和。"
             "情景估值使用假设费率。无费率、覆盖不全或来源混合时不列总额。未列金额不能解读为零。",
             "",
-            f"原始候选 {len(report['evidence'])} 条，未知分段 {len(report['unknown'])} 条，"
-            f"规则过滤 {len(report['filtered'])} 条，未达最低时长 {len(report['short'])} 段，"
-            f"复核记录 {len(report['reviews'])} 条。",
+            (
+                f"原始候选 {len(report['evidence'])} 条，未知分段 {len(report['unknown'])} 条，"
+                f"规则过滤 {len(report['filtered'])} 条，未达最低时长 {len(report['short'])} 段，"
+                f"复核记录 {len(report['reviews'])} 条。"
+                if assessment["unknown_ms"] is not None
+                else "只保留已有的候选及复核明细，缺失的品牌结论不会以零计入。"
+            ),
             "",
         ]
         if facts["assist"]["mode"] == "external":
             lines += ["本次使用外部服务排列摘要项目，全部数值和说明来自本地报告。", ""]
     kept = sum(any(f[k] for k in IMAGES) for f in facts["frames"])
     lines += [
+        trace_text(facts),
         "## 证据与复核",
         "",
         f"在 {len(facts['frames'])} 条观察中，{kept} 条留有图片。其余记录仅保留数据索引，未补造截图。",
@@ -300,7 +283,7 @@ def _markdown(facts) -> str:
         "",
         "    python -I -B verify.py --manifest-sha256 <独立取得的清单摘要>",
         "",
-        "不带摘要参数仅检查包内一致性。清单不能证明签认者身份。CSV 中空白表示无记录或不适用，"
+        "不带摘要参数仅检查包内一致性。清单不能证明签认者身份。CSV 中空白表示未评估、无记录或不适用，"
         "有公式风险的字符串前置单引号。原始值及全部帧级事实见 [事实记录](facts.json)。",
         "",
     ]
@@ -315,6 +298,7 @@ def _markdown(facts) -> str:
 
 
 def write_report(folder: Path, facts: dict) -> None:
+    atomic_write_text(folder / "csv" / "provenance.csv", provenance_csv(facts))
     for name, rows in _tables(facts).items():
         columns = COLUMNS[name].split()
         out = StringIO(newline="")

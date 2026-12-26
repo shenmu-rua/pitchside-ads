@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections import defaultdict
 from dataclasses import asdict
 from io import BytesIO
@@ -45,34 +44,12 @@ _JOB = (
     "created_at",
     "updated_at",
 )
-_SUMMARY = ("media", "source_sha256", "frames_sha256", "stages", "limitations")
 _FIELDS = ("observed_ms", "board_visible_ms", "known_ms", "unknown_ms", "brand_count")
-_PRIVATE = re.compile(
-    r"(?i)(?:[a-z]:[\\/]|\\|(?:[a-z][a-z0-9+.-]*):/{2}|(?:^|[\s'\"=:(：])(?:/|\.\./|~/)"
-    r"|\b(?:bearer\s+\S+|(?:api[_-]?key|password|access[_-]?token|secret)\s*[:=]))"
-)
-_SECRET = re.compile(
-    r"(?i)(?:^|[_-])(?:api[_-]?key|token|secret|password|authorization|cookie|credential|private[_-]?key)(?:$|[_-])"
-)
 
 
-def _safe(value) -> None:
-    if isinstance(value, dict):
-        for name, item in value.items():
-            check(type(name) is str and not _SECRET.search(name), "报告中不能携带凭据字段")
-            _safe(name)
-            _safe(item)
-    elif isinstance(value, list):
-        for item in value:
-            _safe(item)
-    elif isinstance(value, str):
-        check(
-            not _PRIVATE.search(value)
-            and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u202a-\u202e\u2066-\u2069]", value),
-            "报告记录内存在敏感路径、地址、凭据或控制字符",
-        )
-    else:
-        check(type(value) in (type(None), int, float, bool), "报告必须只包含普通 JSON 值")
+def check_portable(value) -> None:
+    """用离线核验器的同一组限制提前校验业务文字。"""
+    export_verify._safe(value)
 
 
 def _ordering(assist: dict | None) -> dict:
@@ -170,7 +147,11 @@ def _snapshot(job, frames, acceptance, assist) -> dict:
         and job["revision"] > 0,
         "需要已完成任务的当前报告",
     )
-    summary = {k: job["summary"].get(k) for k in _SUMMARY}
+    config = job.get("config") or {}
+    summary = export_verify.summary_record(job["summary"])
+    source = config.get("source")
+    if type(source) is dict and "sha256" in source:
+        check(source["sha256"] == summary["source_sha256"], "源文件收据与本次报告不匹配")
     media = summary["media"]
     check(
         media["kind"] in ("file", "stream", "image")
@@ -200,9 +181,11 @@ def _snapshot(job, frames, acceptance, assist) -> dict:
             if field in snapshot:
                 check(digest(snapshot[field]) == digest(job[field]), "签认快照与当前配置不一致")
     facts = {
-        "schema": "football-report-package-v1",
+        "schema": export_verify.V2,
         "job": {k: job.get(k) for k in _JOB},
         "summary": summary,
+        "models": export_verify.model_record(config.get("models")),
+        "sampling": export_verify.sampling_record(config.get("media"), media),
         "frames": frames,
         "observations": job.get("observations"),
         "report": job["report"],
@@ -213,9 +196,10 @@ def _snapshot(job, frames, acceptance, assist) -> dict:
         "time_applicable": not image,
         "pdf": False,
     }
+    facts["assessment"] = export_verify.assessment(facts)
+    facts["attribution"] = export_verify.attribution(facts)
     # 冻结以免调用方在核验与写入之间改变引用的数据。
     facts = json.loads(json.dumps(facts, ensure_ascii=False, allow_nan=False))
-    _safe(facts)
     evidence_files(facts)
     _replay(facts)
     return facts

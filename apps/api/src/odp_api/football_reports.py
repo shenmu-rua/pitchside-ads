@@ -27,7 +27,7 @@ from odp_api.football_store import (
     _safe,
 )
 from odplatform.common.errors import ConfigError
-from odplatform.football.export import _safe as _check_portable
+from odplatform.football.export import check_portable
 from odplatform.football.exposure import Candidate, Observation, Rate, Review, Rules
 from odplatform.football.registry import STAGES
 
@@ -70,7 +70,7 @@ def brief(row: dict) -> dict:
 
 def _portable(value):
     try:
-        _check_portable(value)
+        check_portable(value)
     except (ValueError, ConfigError):
         raise ApiError(400, "文本不得携带路径、地址、凭据或控制字符") from None
 

@@ -9,7 +9,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from odplatform.common.fileio import atomic_write_bytes
-from odplatform.football.export_tables import metrics, sample_frames, status_text, value_text
+from odplatform.football.export_tables import sample_frames, status_text, value_text
+from odplatform.football.export_verify import metrics, trace_lines
 
 _INK = "#142E39"
 _GREEN = "#006854"
@@ -59,7 +60,7 @@ class _Page:
         self.text(
             _LEFT, 2004, "业务签认只适用于本报告，素材使用和再分发权限须另行核实。", 25, ink=_MUTED
         )
-        self.text(_RIGHT, 2002, f"0{number}   /   02", 27, bold=True, right=True, ink=_GREEN)
+        self.text(_RIGHT, 2002, f"0{number}   /   03", 27, bold=True, right=True, ink=_GREEN)
 
     def font(self, size, bold):
         key = size, bold
@@ -115,6 +116,10 @@ def _timeline(p: _Page, facts: dict):
         ("已确认品牌", (i for b in report["brands"] for i in b["intervals"]), _GREEN),
         ("未知品牌", report["unknown"], "#AD662E"),
     )
+    if facts["assessment"]["known_ms"] is None:
+        tracks = (("已观察", rows, _GREEN), tracks[0])
+    elif facts["assessment"]["unknown_ms"] is None:
+        tracks = tracks[:2]
     for index, (label, spans, color) in enumerate(tracks):
         top = 1257 + index * 57
         p.text(_LEFT, top, label, 25, ink=_MUTED)
@@ -150,10 +155,39 @@ def _review(p: _Page, facts: dict, y: int):
         )
 
 
+def _board_only(p: _Page, facts: dict):
+    rows = facts["frames"]
+    p.text(_LEFT, 828, "检测范围", 41, bold=True)
+    p.pen.rectangle((_LEFT, 914, _RIGHT, 1097), fill=_LIGHT)
+    p.text(128, 951, facts["assessment"]["note"], 29, ink=_GREEN, bold=True)
+    visible = sum(r["board_pixels"] > 0 for r in rows)
+    p.text(
+        128,
+        1027,
+        f"本次采样 {len(rows)} 帧，其中 {visible} 帧检出广告栏。完整记录见 csv/frames.csv。",
+        27,
+    )
+    _timeline(p, facts)
+    p.text(_LEFT, 1478, "统计口径", 35, bold=True)
+    p.text(_LEFT, 1549, "观察时长分段累计，断档和无法确认的尾帧不补时。", 28)
+    p.text(_LEFT, 1604, "广告栏可见时长按检出栏面的采样区间统计，包含无法识别品牌的画面。", 28)
+    p.text(_LEFT, 1659, "品牌时长、数量与估值均未评估，不能解读为零。", 28)
+
+
 def _summary(p: _Page, folder: Path, facts: dict):
     image = not facts["time_applicable"]
     report, job, summary = facts["report"], facts["job"], facts["summary"]
-    p.text(_LEFT, 195, "单图空间核验" if image else "转播曝光核验", 68, bold=True)
+    p.text(
+        _LEFT,
+        195,
+        "单图空间核验"
+        if image
+        else "栏面可见性核验"
+        if facts["assessment"]["brand_count"] is None
+        else "转播曝光核验",
+        68,
+        bold=True,
+    )
     p.text(
         _LEFT,
         301,
@@ -164,7 +198,9 @@ def _summary(p: _Page, folder: Path, facts: dict):
     p.text(_LEFT, 371, f"任务  {job['id']}      播出版本  {job['video_id']}", 26, ink=_MUTED)
     p.pen.rounded_rectangle((_LEFT, 448, _RIGHT, 777), radius=18, fill=_INK)
     labels = dict(metrics(facts))
-    label = "栏面占比" if image else "确认品牌覆盖时长"
+    assessment = facts["assessment"]
+    assessed = assessment["brand_count"] is not None
+    label = "栏面占比" if image else "确认品牌覆盖时长" if assessed else "广告栏可见时长"
     p.text(148, 505, label, 31, bold=True, ink="#AEDECD")
     p.text(145, 582, labels.pop(label), 70, bold=True, ink="white", width=610)
     p.pen.line((784, 493, 784, 730), fill="#47636D", width=2)
@@ -181,6 +217,8 @@ def _summary(p: _Page, folder: Path, facts: dict):
             p.text(_LEFT, 1661, "图 1   /   当前画面留存的取证图片", 26, ink=_MUTED)
         else:
             p.text(_LEFT, 975, "当前仅有帧记录，未留存图片。", 31, ink=_MUTED)
+    elif not assessed:
+        _board_only(p, facts)
     else:
         p.text(_LEFT, 828, "品牌曝光与估值", 41, bold=True)
         p.text(
@@ -237,7 +275,7 @@ def _summary(p: _Page, folder: Path, facts: dict):
         p.text(
             _LEFT,
             1659,
-            f"复核 {len(report['reviews'])} 条，规则过滤 {len(report['filtered'])} 条，未达最低时长 {len(report['short'])} 段。",
+            assessment["note"],
             28,
         )
     p.line(1730)
@@ -323,6 +361,30 @@ def _evidence(p: _Page, folder: Path, facts: dict):
         _review(p, facts, y + 397)
 
 
+def _trace(p: _Page, _folder: Path, facts: dict):
+    p.text(_LEFT, 195, "模型与素材来源", 59, bold=True)
+    p.text(_LEFT, 294, facts["assessment"]["note"], 28, ink=_MUTED)
+    top = 367
+    for title, rows in trace_lines(facts):
+        p.line(top)
+        p.text(_LEFT, top + 26, title, 31, bold=True, ink=_GREEN)
+        top += 83
+        for row in rows:
+            size = 26
+            while size > 21 and p.font(size, False).getlength(row) > _RIGHT - _LEFT:
+                size -= 1
+            p.text(_LEFT, top, row, size)
+            top += 44
+        top += 16
+    p.text(
+        _LEFT,
+        1893,
+        "各阶段参数和完整摘要见 csv/provenance.csv。权重及原始录像不随核验包交付。",
+        25,
+        ink=_MUTED,
+    )
+
+
 def write_pdf(folder: Path, facts: dict) -> str | None:
     """缺少可用中文字体或 Pillow PDF 编码器时保留完整的其他交付件。"""
     try:
@@ -331,7 +393,7 @@ def write_pdf(folder: Path, facts: dict) -> str | None:
         return "缺少可用的本机中文字体"
     pages = []
     try:
-        for number, render in enumerate((_summary, _evidence), 1):
+        for number, render in enumerate((_summary, _evidence, _trace), 1):
             page = _Page(facts, number, faces)
             pages.append(page.im)
             render(page, folder, facts)

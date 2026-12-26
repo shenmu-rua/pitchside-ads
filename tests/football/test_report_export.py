@@ -425,3 +425,427 @@ def test_source_candidates_remain_immutable(tmp_path, where):
     with pytest.raises(ConfigError):
         _run(tmp_path, job, frames, acceptance=record)
     assert not (tmp_path / "bundle").exists()
+
+
+# 标识符和权重摘要均为合成数据。只用许可页摘要测试查表，不需要实际录像。
+_QATAR = "defd902ee147a3a390412b028462849c259b38b08c25d6125662d7360eaf70b8"
+_GERMANY = "f19f0fc631b88e6abe04db5fa172fc313c2749f43b421d97319bcf82a89911e9"
+
+
+def _detector(role):
+    board = role == "board"
+    stage = "mask-eval" if board else "obb-eval"
+    calibration = f"fixtures/{stage}/20261225-170000-00ab"
+    data = {
+        "source": "validation" if board else "bundle",
+        "model": "fixtures/train/20261225-160000-00ab",
+        "calibration": calibration,
+        "thresholds_from": calibration,
+        "classes": [role],
+        "task": "segment" if board else "obb",
+        "predictor": "synthetic",
+        "arch": "demo-mask" if board else "demo-obb",
+        "imgsz": 960,
+        "geometry": "visible_board_mask_union" if board else "convex_quad_crop_pixels_v1",
+        "part": "val",
+        "simulated": False,
+        "threshold": 0.37 if board else 0.62,
+        "operator": ">=",
+        "weights_sha256": "7" * 64 if board else "6" * 64,
+        "dataset": "fixtures@0abcde",
+        "dataset_fp": "fp1:sha256:" + "1" * 64,
+        "split_fp": "fp1:sha256:" + "2" * 64,
+        "half": False,
+        "card_sha256": "3" * 64,
+        "calibration_sha256": "4" * 64,
+        "params": {"device": "0", "imgsz": 960},
+    }
+    if board:
+        data.update(run_sha256="5" * 64, train_sha256="8" * 64)
+        data["params"]["hflip"] = True
+    else:
+        data.update(manifest_sha256="9" * 64, choice_sha256="a" * 64)
+        data["params"].update(conf=0.005, iou=0.7, batch=1, rect=True, max_det=100)
+    return data
+
+
+def _trace_data(media, mode="no_logo_model", sha=_QATAR):
+    job, frames = _data(media)
+    logo = mode != "no_logo_model"
+    brand = mode not in ("no_logo_model", "no_gallery", "manual")
+    gallery = {"enabled": False}
+    if brand:
+        gallery = {
+            "enabled": True,
+            "model": "dinov2-small",
+            "gallery_sha256": "a" * 64,
+            "weights_sha256": "b" * 64,
+            "revision": "2" * 40,
+            "references": 7,
+            "brands": 1 if mode == "single_brand" else 2,
+            "threshold": None if mode == "no_thresholds" else 0.48,
+            "margin": None if mode == "no_thresholds" else 0.1,
+            "batch": 8,
+            "calibrated": False,
+            "exclusions_sha256": "c" * 64,
+            "device": "0",
+        }
+    job["config"] = {
+        "source": {"sha256": sha},
+        "models": {
+            "board": _detector("board"),
+            "logo": _detector("logo") if logo else None,
+            "brand": gallery,
+            "device": "0",
+        },
+        "media": {"sample_fps": 1.0, "max_duration_ms": 0},
+    }
+    summary = job["summary"]
+    summary.update(
+        source_sha256=sha,
+        calibrated=False,
+        coverage_complete=False,
+        gaps=0,
+        gap_ms=0,
+        evidence_complete=False,
+        missing_evidence_frames=1,
+        estimated_end_frames=1,
+        board_visible_frames=2,
+        evidence_bytes=sum(p.stat().st_size for p in media.rglob("*") if p.is_file()),
+        max_evidence_bytes=1024**2,
+        runtime_devices={"board": "cuda:0"},
+        stages={
+            "board": "segment",
+            "logo": "board-logos" if logo else "no_model",
+            "brand": "brand-dino" if brand else "no_gallery" if logo else "no_logo_model",
+        },
+    )
+    summary["media"].update(
+        sample_fps=1.0,
+        nominal_fps=25.0,
+        declared_frames=80,
+        decoded_frames=75,
+        declared_mismatch=True,
+        stop_reason="eof",
+    )
+    observations = []
+    for row in frames:
+        visible = row["board_pixels"] > 0
+        candidates = ()
+        if mode in ("no_gallery", "manual") and row["frame_index"] == 1:
+            candidates = (Candidate("candidate", None, 0, 0.02, 0.8, 0.9, "frame:1"),)
+        observations.append(Observation(row["start_ms"], row["end_ms"], "0", visible, candidates))
+    edits = [Review("candidate", 0, 1000, "A", "核对员", "人工辨认")] if mode == "manual" else []
+    compute = STAGES.get("exposure")()
+    job["report"] = compute("broadcast", observations, Rules("fixture-v1"), reviews=edits)
+    job["original_report"] = compute("broadcast", observations, Rules("fixture-v1"))
+    job["observations"] = json.loads(json.dumps([asdict(o) for o in observations]))
+    return job, frames
+
+
+def _facts(folder):
+    return json.loads((folder / "facts.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    "mode", ["no_logo_model", "no_gallery", "no_thresholds", "single_brand", "evaluated", "manual"]
+)
+def test_assessment_distinguishes_disabled_empty_and_reviewed(tmp_path, mode):
+    job, frames = _trace_data(tmp_path / "media", mode)
+    info = _run(tmp_path, job, frames)
+    folder = tmp_path / "bundle"
+    facts = _facts(folder)
+    report = (folder / "report.md").read_text(encoding="utf-8")
+    assessment = facts["assessment"]
+    rows = {(r["section"], r["field"]): r["value"] for r in _read(folder, "provenance")}
+    assert assessment["status"] == rows["assessment", "status"] == mode
+    assert assessment["board_visible_ms"] == 2000
+    assert facts["report"] == job["report"]
+    assert info["file_count"] == verify_bundle(folder)["file_count"]
+    assert rows["models.board", "threshold"] == "0.37"
+    assert rows["models.board.params", "hflip"] == "True"
+    assert rows["summary.runtime_devices", "board"] == "cuda:0"
+    assert rows["summary", "coverage_complete"] == "False"
+    assert "确认品牌覆盖时长" in report and "完整覆盖 否" in report
+    if mode == "evaluated":
+        assert assessment["known_ms"] == assessment["unknown_ms"] == assessment["brand_count"] == 0
+        assert rows["assessment", "known_ms"] == "0"
+        assert "确认品牌覆盖时长 | 0.000 秒" in report
+        assert "实际设备 未记录" in report and "实际设备 cuda:0" in report
+        assert (
+            rows["models.logo", "source"] == "bundle"
+            and rows["models.logo.params", "conf"] == "0.005"
+        )
+    elif mode == "manual":
+        assert assessment["known_ms"] == 1000 and assessment["unknown_ms"] is None
+        assert "仅计入人工复核确认" in report
+    else:
+        assert all(assessment[k] is None for k in ("known_ms", "unknown_ms", "brand_count"))
+        assert "确认品牌覆盖时长 | 未评估" in report and "确认品牌数 | 未评估" in report
+        assert "确认品牌数 | 0" not in report and "空栏时长" not in report
+        assert not rows["assessment", "known_ms"] and not rows["assessment", "brand_count"]
+
+
+@pytest.mark.parametrize(
+    "sha,title",
+    [
+        (_QATAR, "Enner Valencia"),
+        (_GERMANY, "Japanese players"),
+        ("d" * 64, None),
+        (None, None),
+    ],
+)
+def test_content_bound_media_credit_and_public_fields(tmp_path, sha, title):
+    job, frames = _trace_data(tmp_path / "media", sha=sha)
+    job["title"] = "Enner Valencia 与 Japanese players"
+    job["config"]["models"]["board"].update(path="C:/private/weights", label="secret-model")
+    job["config"]["models"]["board"]["params"]["endpoint"] = "https://internal/private"
+    job["config"]["media"]["url"] = "rtsp://internal"
+    job["summary"]["media"]["path"] = "C:/private/media"
+    job["summary"]["license"] = {"author": "forged"}
+    job["summary"]["runtime_devices"]["other"] = "http://internal"
+    _run(tmp_path, job, frames)
+    folder = tmp_path / "bundle"
+    data = _facts(folder)
+    assert data["schema"] == "football-report-package-v2"
+    text = (folder / "report.md").read_text(encoding="utf-8")
+    csv_text = (folder / "csv/provenance.csv").read_text(encoding="utf-8")
+    for token in ("private", "secret-model", "internal", "forged", "://"):
+        assert token not in str(data) + text + csv_text
+    if title:
+        assert title in data["attribution"]["file"] and "JPEG" in data["attribution"]["changes"]
+        for part in (
+            "Wikimedia Commons",
+            "CC BY 4.0",
+            "Mehr News Agency",
+            "Mehdi Mortazavian",
+            "掩膜",
+        ):
+            assert part in text and part in csv_text
+    else:
+        assert data["attribution"] is None and "CC BY 4.0" not in text + csv_text
+
+
+@pytest.mark.parametrize("kind", ["stream", "image", "mismatch"])
+def test_no_licence_by_hash_for_non_recording(tmp_path, kind):
+    job, frames = _data(tmp_path / "media", image=kind == "image")
+    job["summary"]["source_sha256"] = _GERMANY
+    if kind == "stream":
+        job["source_kind"] = job["summary"]["media"]["kind"] = "stream"
+    elif kind == "mismatch":
+        job["source_kind"] = "stream"
+    _run(tmp_path, job, frames)
+    assert _facts(tmp_path / "bundle")["attribution"] is None
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("threshold", True),
+        ("threshold", 1),
+        ("weights_sha256", "C:/wrong"),
+        ("part", "test"),
+        ("arch", "https://weights"),
+        ("arch", "+SUM"),
+        ("model", "data/train/20261225-160000-00ab"),
+        ("calibration", "fixtures/mask-eval/20261225-123456-abcd"),
+        ("simulated", True),
+        ("source", "remote"),
+    ],
+)
+def test_reject_untrusted_or_contradictory_model_fields(tmp_path, key, value):
+    job, frames = _trace_data(tmp_path / "media")
+    job["config"]["models"]["board"][key] = value
+    with pytest.raises(ConfigError):
+        _run(tmp_path, job, frames)
+    assert not (tmp_path / "bundle.zip").exists()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        "device",
+        "sample_fps",
+        "count",
+        "decoded",
+        "coverage",
+        "evidence",
+        "bytes",
+        "source",
+        "missing",
+    ],
+)
+def test_reject_conflicting_sampling_and_evidence(tmp_path, change):
+    job, frames = _trace_data(tmp_path / "media")
+    summary = job["summary"]
+    if change == "device":
+        summary["runtime_devices"]["board"] = "cpu http://internal"
+    elif change == "sample_fps":
+        job["config"]["media"]["sample_fps"] = 17
+    elif change == "count":
+        summary["media"]["sampled_frames"] = True
+    elif change == "decoded":
+        summary["media"]["decoded_frames"] = 1
+    elif change == "coverage":
+        summary["coverage_complete"] = True
+    elif change == "evidence":
+        summary["evidence_complete"] = True
+    elif change == "bytes":
+        summary["evidence_bytes"] += 1
+    elif change == "source":
+        job["config"]["source"]["sha256"] = _GERMANY
+    elif change == "missing":
+        summary["missing_evidence_frames"] = 0
+    with pytest.raises(ConfigError):
+        _run(tmp_path, job, frames)
+    assert not (tmp_path / "bundle.zip").exists()
+
+
+def _resign(folder):
+    listed = sorted(
+        (path.relative_to(folder).as_posix(), path)
+        for path in folder.rglob("*")
+        if path.is_file() and path.name != MANIFEST
+    )
+    text = "".join(f"{hash_file(path)}  {name}\n" for name, path in listed)
+    (folder / MANIFEST).write_bytes(text.encode("ascii"))
+
+
+def _signed_models(job):
+    record = _signed(job)
+    snapshot = record["snapshot"]
+    snapshot["config"] = job["config"]
+    bound = snapshot["evidence"]
+    for key, obj in (
+        ("config", job["config"]),
+        ("summary", job["summary"]),
+        ("models", job["config"]["models"]),
+        ("stages", job["summary"]["stages"]),
+        ("brand", {}),
+        ("rules", job["report"]["rules"]),
+        ("rates", job["report"]["rates"]),
+    ):
+        bound[key + "_sha256"] = digest(obj)
+    record["sha256"] = digest(snapshot)
+    for row in record["decisions"]:
+        row["sha256"] = record["sha256"]
+    del record["bundle_sha256"]
+    record["bundle_sha256"] = digest(record)
+    return record
+
+
+@pytest.mark.parametrize(
+    "change",
+    ["assessment", "credit", "csv", "md", "summary", "models", "schema", "extra", "metrics"],
+)
+def test_independent_verifier_rejects_refreshed_manifest_with_inconsistent_facts(tmp_path, change):
+    job, frames = _trace_data(tmp_path / "media")
+    _run(tmp_path, job, frames, acceptance=_signed_models(job))
+    folder = tmp_path / "bundle"
+    facts = _facts(folder)
+    verify_bundle(folder)
+    if change == "assessment":
+        facts["assessment"]["known_ms"] = 0
+    elif change == "credit":
+        facts["attribution"]["author"] = "forged"
+    elif change == "csv":
+        path = folder / "csv/provenance.csv"
+        path.write_bytes(path.read_bytes().replace(b"0.37", b"0.62"))
+    elif change == "md":
+        path = folder / "report.md"
+        path.write_bytes(path.read_bytes().replace(b"Mehdi Mortazavian", b"forged"))
+    elif change == "summary":
+        facts["summary"]["runtime_devices"]["board"] = "cpu"
+    elif change == "models":
+        facts["models"]["board"]["weights_sha256"] = "a" * 64
+    elif change == "schema":
+        facts["schema"] = "football-report-package-v1"
+    elif change == "extra":
+        facts["models"]["board"]["path"] = "c:/private"
+    elif change == "metrics":
+        path = folder / "report.md"
+        path.write_bytes(
+            path.read_bytes().replace("确认品牌数 | 未评估".encode(), "确认品牌数 | 0".encode())
+        )
+    (folder / "facts.json").write_text(json.dumps(facts, ensure_ascii=False), encoding="utf-8")
+    _resign(folder)
+    with pytest.raises(ValueError):
+        verify_bundle(folder)
+
+
+def test_v1_bundle_still_supported(tmp_path):
+    job, frames = _data(tmp_path / "media")
+    _run(tmp_path, job, frames)
+    folder = tmp_path / "bundle"
+    facts = _facts(folder)
+    facts["schema"] = "football-report-package-v1"
+    for key in ("assessment", "models", "attribution", "sampling"):
+        del facts[key]
+    del facts["summary"]["runtime_devices"]
+    (folder / "csv/provenance.csv").unlink()
+    (folder / "facts.json").write_text(json.dumps(facts, ensure_ascii=False), encoding="utf-8")
+    _resign(folder)
+    assert verify_bundle(folder)["image_count"] == 6
+
+
+def test_reexport_of_legacy_task_never_infers_calibration_from_a_name(tmp_path):
+    job, frames = _data(tmp_path / "media")
+    job["config"] = {"models": ["board/best", "logo/best"]}
+    job["summary"]["stages"] = {"model": "demo-v1"}
+    _run(tmp_path, job, frames, acceptance=_signed_models(job))
+    facts = _facts(tmp_path / "bundle")
+    assert facts["models"]["board"] is None and facts["models"]["device"] is None
+    assert facts["assessment"]["status"] == "recorded"
+    assert facts["summary"]["stages"] == {"model": "demo-v1"}
+
+
+@pytest.mark.parametrize(
+    "value", ["https://internal/weights", "file:/private", "www.example.org", "C:/private"]
+)
+def test_signed_config_with_embedded_address_fails_closed(tmp_path, value):
+    job, frames = _trace_data(tmp_path / "media")
+    job["config"]["models"]["board"]["label"] = value
+    with pytest.raises(ConfigError) as failure:
+        _run(tmp_path, job, frames, acceptance=_signed_models(job))
+    assert value not in str(failure.value)
+    assert not (tmp_path / "bundle.zip").exists()
+
+
+@pytest.mark.parametrize("change", ["duplicate", "unknown_device", "duration"])
+def test_reject_duplicate_private_and_invalid_time_even_if_manifest_changed(tmp_path, change):
+    job, frames = _trace_data(tmp_path / "media")
+    _run(tmp_path, job, frames)
+    folder = tmp_path / "bundle"
+    facts = _facts(folder)
+    if change == "unknown_device":
+        facts["job"]["title"] = "file:/private"
+    elif change == "duration":
+        facts["frames"][-1]["end_ms"] += 2
+        facts["summary"]["frames_sha256"] = digest(facts["frames"])
+    payload = json.dumps(facts, ensure_ascii=False)
+    if change == "duplicate":
+        payload = '{"schema":"football-report-package-v1",' + payload[1:]
+    (folder / "facts.json").write_text(payload, encoding="utf-8")
+    _resign(folder)
+    with pytest.raises(ValueError):
+        verify_bundle(folder)
+
+
+def test_no_brand_and_no_images_has_no_spurious_conversion_credit(tmp_path):
+    job, frames = _trace_data(tmp_path / "media")
+    for row in frames:
+        for k in IMAGES:
+            row[k] = row[k + "_sha256"] = None
+    job["summary"].update(
+        frames_sha256=digest(frames),
+        missing_evidence_frames=3,
+        evidence_bytes=0,
+        max_evidence_bytes=0,
+    )
+    info = _run(tmp_path, job, frames)
+    folder = tmp_path / "bundle"
+    facts = _facts(folder)
+    assert info["image_count"] == 0 and "JPEG" not in facts["attribution"]["changes"]
+    assert facts["assessment"]["known_ms"] is None
+    text = (folder / "report.md").read_text(encoding="utf-8")
+    assert "栏面可见性核验" in text and "无法解码" not in text
