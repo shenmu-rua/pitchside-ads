@@ -26,6 +26,7 @@ mod library;
 mod overview;
 mod review;
 mod revisions;
+mod tools;
 
 pub(super) const PAGE: usize = 50;
 
@@ -37,6 +38,7 @@ enum Space {
     Review,
     Revision,
     Contract,
+    Tools,
 }
 #[derive(Default)]
 struct Workspace {
@@ -144,6 +146,8 @@ enum Event {
     Write(Result<String>),
     Correction(Result<Box<revisions::Readback>>),
     Revised(Result<String>),
+    Inquired(Result<odp_desktop::lookup::Answer>),
+    Traced(Result<odp_desktop::lookup::Matches>),
 }
 struct Envelope {
     epoch: u64,
@@ -167,6 +171,7 @@ pub struct Desktop {
     dashboard: overview::Dashboard,
     contracts: contracts::ContractDesk,
     revisions: revisions::Desk,
+    tools: tools::Tools,
     space: Space,
     polling: Instant,
     working: bool,
@@ -194,6 +199,7 @@ impl Desktop {
             dashboard: overview::Dashboard::default(),
             contracts: contracts::ContractDesk::default(),
             revisions: revisions::Desk::default(),
+            tools: tools::Tools::default(),
             space: Space::Import,
             polling: Instant::now(),
             working: false,
@@ -232,6 +238,7 @@ impl Desktop {
             return;
         }
         self.revisions = revisions::Desk::default();
+        self.tools.clear();
         self.epoch += 1;
         self.connection.catalog = None;
         self.connection.client = None;
@@ -279,6 +286,7 @@ impl Desktop {
         self.work.ticket += 1;
         if self.work.selected != id {
             self.revisions = revisions::Desk::default();
+            self.tools.clear();
             self.review.reset();
             self.contracts = contracts::ContractDesk::default();
             self.dashboard = overview::Dashboard::default();
@@ -367,6 +375,32 @@ impl Desktop {
             let result = if keep { c.stop(&id) } else { c.cancel(&id) };
             Event::Updated(result.map(Box::new))
         })
+    }
+    fn inquire(&mut self, ctx: &Context, question: String) {
+        if self.working {
+            return;
+        }
+        let (Some(c), Some(a)) = (
+            self.connection.client.clone(),
+            self.work.acceptance.as_ref(),
+        ) else {
+            return;
+        };
+        let stamp = odp_desktop::agreement::Stamp::of(a);
+        self.working = true;
+        self.tools.set_busy(true);
+        self.worker(ctx, move || Event::Inquired(c.inquire(&stamp, &question)));
+    }
+    fn trace(&mut self, ctx: &Context, query: odp_desktop::lookup::Query) {
+        if self.working {
+            return;
+        }
+        let Some(c) = self.connection.client.clone() else {
+            return;
+        };
+        self.working = true;
+        self.tools.set_busy(true);
+        self.worker(ctx, move || Event::Traced(c.trace_publications(&query)));
     }
     fn save(&mut self, ctx: &Context, id: String, item: Archive) {
         if self.download.busy {
@@ -575,6 +609,14 @@ impl Desktop {
                     _ => {}
                 }
             }
+            Event::Inquired(result) => {
+                self.working = false;
+                self.tools.received_inquiry(result);
+            }
+            Event::Traced(result) => {
+                self.working = false;
+                self.tools.received_trace(result);
+            }
         }
     }
     fn pump(&mut self, ctx: &Context) {
@@ -668,6 +710,9 @@ impl Desktop {
             if self.work.acceptance.is_some() && nav(ui, "合同验收", self.space == Space::Contract)
             {
                 self.space = Space::Contract;
+            }
+            if nav(ui, "工具", self.space == Space::Tools) {
+                self.space = Space::Tools;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
@@ -869,7 +914,7 @@ impl eframe::App for Desktop {
             self.review.monitor.collect(ctx);
         }
         if self.show_library
-            && (!matches!(self.space, Space::Review | Space::Revision)
+            && (!matches!(self.space, Space::Review | Space::Revision | Space::Tools)
                 || ctx.available_rect().width() >= 1020.)
         {
             let top = (ctx.screen_rect().width() * 0.28).min(410.);
@@ -886,6 +931,16 @@ impl eframe::App for Desktop {
             Space::Review => self.review_ui(ctx),
             Space::Contract => self.contract_ui(ctx),
             Space::Revision => self.revision_ui(ctx),
+            Space::Tools => {
+                let acceptance = self.work.acceptance.as_ref();
+                let detail = self.work.detail.as_ref();
+                if let Some(action) = self.tools.ui(ctx, acceptance, detail) {
+                    match action {
+                        tools::Action::Inquire(question) => self.inquire(ctx, question),
+                        tools::Action::Trace(query) => self.trace(ctx, query),
+                    }
+                }
+            }
         }
         if self.space != Space::Results || self.show_service {
             self.dashboard.clear_release();
