@@ -224,22 +224,27 @@ def _copy_evidence(facts: dict, root: Path, folder: Path) -> None:
             )
             data = path.read_bytes()
             expected = "PNG" if name.endswith(".png") else "JPEG"
-            with Image.open(BytesIO(data), formats=[expected]) as picture:
-                check(
-                    picture.size == (frame["width"], frame["height"])
-                    and not getattr(picture, "is_animated", False),
-                    "证据图尺寸或格式与原记录不符",
-                )
-                picture.load()
-                check(
-                    not (
-                        set(picture.info)
-                        & {"exif", "comment", "xmp", "icc_profile", "photoshop", "iptc"}
+            try:
+                with Image.open(BytesIO(data), formats=[expected]) as picture:
+                    check(
+                        picture.size == (frame["width"], frame["height"])
+                        and not getattr(picture, "is_animated", False),
+                        "证据图尺寸或格式与原记录不符",
                     )
-                    and not getattr(picture, "text", {})
-                    and not any(label != "APP0" for label, _ in getattr(picture, "applist", [])),
-                    "证据图带有额外元数据，请使用干净的取证输出",
-                )
+                    picture.load()
+                    check(
+                        not (
+                            set(picture.info)
+                            & {"exif", "comment", "xmp", "icc_profile", "photoshop", "iptc"}
+                        )
+                        and not getattr(picture, "text", {})
+                        and not any(
+                            label != "APP0" for label, _ in getattr(picture, "applist", [])
+                        ),
+                        "证据图带有额外元数据，请使用干净的取证输出",
+                    )
+            except (ImportError, OSError, SyntaxError, ValueError) as exc:
+                raise ConfigError("证据图损坏或格式与原记录不符") from exc
             check(
                 data.endswith(b"IEND\xaeB\x60\x82" if expected == "PNG" else b"\xff\xd9"),
                 "证据图有异常尾部",
