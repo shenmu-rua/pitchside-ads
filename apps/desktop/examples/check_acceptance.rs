@@ -3,7 +3,7 @@
 use odp_desktop::{
     agreement::{Form, Intent, Party, Terms},
     client::{Client, Result},
-    revision::{Draft, Preview, Rate},
+    revision::{Draft, Edit, Preview, Rate},
     wire::{Acceptance, Role, Selection},
 };
 use serde::Deserialize;
@@ -94,6 +94,7 @@ fn run() -> Result<()> {
     assert_eq!(read.catalog()?.role, Role::Read);
     let opts = Selection {
         board: f.test_id.clone(),
+        logo: Some(format!("{}-obb", f.test_id)),
         title: "合成验收".into(),
         match_id: f.test_id.clone(),
         ..Default::default()
@@ -161,6 +162,19 @@ fn run() -> Result<()> {
     draft.reason = "synthetic correction".into();
     draft.edits.rules.version = "test-2".into();
     draft.edits.rules.values[3] = "250".into();
+    draft.edits.rules.values[0] = "0.7611539909598637".into();
+    draft.edits.rules.values[2] = "0".into();
+    let first = "frame:0:logo:0";
+    assert_eq!(base["evidence"][first]["end_ms"], 500);
+    assert!(base["evidence"][first]["brand_id"].is_null());
+    assert_eq!(base["known_ms"], 0);
+    let mut mark = Edit::new(first, 0, 375);
+    mark.brand_id = Some("fixture".into());
+    mark.asset_id = Some("fixture-1".into());
+    draft.set_edit(None, mark, &base)?;
+    let mut reject = Edit::new(first, 375, 500);
+    reject.exclude = true;
+    draft.set_edit(None, reject, &base)?;
     let mut rate = Rate::new(0, 2100);
     rate.price = "1.0000400".into();
     draft.edits.rates.push(rate);
@@ -172,6 +186,17 @@ fn run() -> Result<()> {
     );
     let preview = Preview::inspect(&c, req.clone())?;
     assert_eq!(preview.report["rates"][0]["price"], "1.0000400");
+    assert_eq!(
+        preview.report["rules"]["min_score"].as_f64(),
+        Some(0.7611539909598637)
+    );
+    assert_eq!(preview.report["known_ms"], 375);
+    assert_eq!(preview.report["brands"][0]["brand_id"], "fixture");
+    assert_eq!(preview.report["brands"][0]["valuation"]["kind"], "scenario");
+    assert_eq!(
+        preview.report["reviews"][1]["after"]["reasons"],
+        json!(["excluded"])
+    );
     assert_eq!(read.revisions(id)?.len(), 1);
     let written = preview.commit(&c, req.clone())?;
     assert_eq!(written.job.revision, 2);
@@ -179,6 +204,11 @@ fn run() -> Result<()> {
     assert_eq!(read.revisions(id)?.len(), 2);
     assert!(c.revise(id, &req.body).unwrap_err().starts_with("HTTP 409"));
     let updated = read.acceptance(id)?;
+    let next = Draft::load(&updated, written.report.as_ref().unwrap())?;
+    assert_eq!(next.old().reviews.len(), 2);
+    assert_eq!(next.old().rules.values[0], "0.7611539909598637");
+    assert_eq!(next.old().reviews[0].operator, "fixture");
+    assert!(next.old().reviews[1].exclude);
     let resolved = send(&c, &updated, video, &f, Intent::Correct, "issuer")?;
     assert_eq!(resolved.state, "stale");
     let second = send(&c, &resolved, video, &f, Intent::Publish, "issuer")?;

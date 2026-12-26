@@ -25,13 +25,14 @@ class Models:
         self.ident = ident
 
     def catalog(self):
-        return {"board": [{"id": self.ident}], "logo": [], "brand": []}
+        return {"board": [{"id": self.ident}], "logo": [{"id": self.ident + "-obb"}], "brand": []}
 
     def snapshot(self, **fields):
         assert fields["board"] == self.ident
+        assert fields["logo"] == self.ident + "-obb"
         return {
             "board": {"id": self.ident},
-            "logo": None,
+            "logo": {"id": fields["logo"]},
             "brand": {"enabled": False},
             "device": "cpu",
         }
@@ -42,9 +43,13 @@ class Models:
         def mask(image, size):
             return np.ones((size[1], size[0]), dtype=bool)
 
+        def locate(image, size):
+            assert image.size == size
+            return [{"quad": [10, 8, 56, 8, 56, 34, 10, 34], "score": 0.92}]
+
         return SimpleNamespace(
             board=SimpleNamespace(task="segment", device="cpu", predict=mask),
-            logo=None,
+            logo=SimpleNamespace(task="obb", device="cpu", predict=locate),
             brand=None,
             verify=lambda: None,
         )
@@ -59,7 +64,9 @@ def video(path):
         raise RuntimeError("MJPEG writer unavailable")
     try:
         for i in range(21):
-            sink.write(np.full((48, 96, 3), 42 + i, dtype=np.uint8))
+            frame = np.full((48, 96, 3), 42 + i, dtype=np.uint8)
+            cv2.putText(frame, "TEST", (10, 29), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (240, 240, 240), 1)
+            sink.write(frame)
     finally:
         sink.release()
 
