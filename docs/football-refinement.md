@@ -63,4 +63,6 @@ if ($LASTEXITCODE -eq 0) { uv run --no-sync odp train run @flags }
 - 相对 `detail` 分别另加 `fragment_gain=2.0` 或 `background_gain=4.0`，同时加两项为 `joint`。旋转对照仅另加 `degrees=6.0`。
 - 在临时训练副本上缓存 RGB 和标签。训练权重只保存最佳 EMA 的状态字典和复原所需信息，父模型校验失败则停止。每次训练的 `framework/union.json` 记录实际更新、调整过的像素与步骤计数、输入形状和训练过程中由 PyTorch 张量分配的峰值字节数。该峰值不含显卡驱动和其他程序。
 
-在 GPU 空闲时以 `uv run --no-sync python scripts/smoke_board_refinement.py $parent $digest --seed 42` 检查最大输入与联合损失。脚本只读取父训练及发布元数据，向数据加载接口提供合成 RGB 和掩膜，执行两次更新后独立还原 1920×1080 概率。它验证迁移和显存，不参与选模。
+在 GPU 空闲时以 `uv run --no-sync python scripts/smoke_board_refinement.py $parent $digest --seed 42` 检查最大输入与联合损失。脚本只读取父训练及发布元数据，向数据加载接口提供合成 RGB 和掩膜，每轮两批、两轮共四次更新，记录四个投影通道的梯度，独立还原 1920×1080 概率。它验证迁移和显存，不参与选模。
+
+首版合成检查每轮只有一批，两轮内部 IoU 都为零而保留第一轮。首步 AdamW 后各相位的权重逐位相同，触发了独立回读差异断言。首步同号梯度可能得到相同的浮点更新，单凭这一项无法确认梯度是否不同。保留原有权重差异断言，改用每轮两批且检查每步各相位的梯度有限、范数大于零，并确认存在相位间梯度差。真实实验轮数、更新数和选择规则均保持不变。

@@ -67,7 +67,7 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
         if source is not job or part not in ("train", "val") or imgsz != 1536:
             raise ConfigError("意外的合成输入请求")
         visits.append(part)
-        return _synthetic(seed + int(part == "val"), (864, 1536), 4)
+        return _synthetic(seed + int(part == "val"), (864, 1536), 8 if part == "train" else 4)
 
     with board_union._seeded(seed, device), torch.inference_mode():
         original, _ = load_network(path, device, expected_arch=ARCH)
@@ -85,8 +85,31 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
                 raise ConfigError("四相位迁移的合成初值差异超限")
         del original, upgraded, x, base, changed
     rows = []
-    with patch.object(board_union, "load_frames", samples):
+    gradients = []
+    initialize = trainer.initialize
+
+    def trace(arguments):
+        net, arch, objective = initialize(arguments)
+
+        def capture(grad):
+            gradients.append(grad.detach().cpu().reshape(4, -1))
+
+        net.detail[-1].weight.register_hook(capture)
+        return net, arch, objective
+
+    # 首次 AdamW 步进主要由梯度符号决定。每轮至少两步，避免并列最佳时只保留首步。
+    with (
+        patch.object(board_union, "load_frames", samples),
+        patch.object(trainer, "initialize", trace),
+    ):
         result = trainer.train(job, out, rows.append)
+    if len(gradients) != 4:
+        raise ConfigError("需要记录四次投影层的反向梯度")
+    history = torch.stack(gradients)
+    min_norm = float(history.norm(dim=2).min())
+    max_gap = float((history[:, :1] - history[:, 1:]).abs().max())
+    if not torch.isfinite(history).all() or min_norm <= 0 or max_gap <= 0:
+        raise ConfigError("四相位梯度非有限、未触发或始终相同")
     doc = read_json(out / "union.json")
     restored, saved = load_network(result.weights, device, expected_arch=PHASE_ARCH)
     pixels = probability_map(restored, np.zeros((1080, 1920, 3), np.uint8), 1536, device)
@@ -98,11 +121,11 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
         or not all(math.isfinite(value) for row in rows for value in row.values())
         or saved != trainer.arguments(job)
         or hash_file(path) != digest
-        or doc["updates"] != 2
+        or doc["updates"] != 4
         or doc["shape"] != [864, 1536]
         or doc["parameters"] != 6086940
-        or doc["refinement"]["fragment_steps"] != 2
-        or doc["refinement"]["background_steps"] != 2
+        or doc["refinement"]["fragment_steps"] != 4
+        or doc["refinement"]["background_steps"] != 4
         or doc["peak_allocated_bytes"] <= 0
         or not difference > 0
         or pixels.shape != (1080, 1920)
@@ -117,6 +140,8 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
         "parent_sha256": digest,
         "initial_max_abs": deltas,
         "trained_phase_weight_diff": difference,
+        "min_phase_grad_norm": min_norm,
+        "max_phase_grad_difference": max_gap,
         "peak_allocated_bytes": doc["peak_allocated_bytes"],
         "updates": doc["updates"],
         "refinement": doc["refinement"],
