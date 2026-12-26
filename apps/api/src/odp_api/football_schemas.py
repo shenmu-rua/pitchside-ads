@@ -191,3 +191,67 @@ class Catalog(BaseModel):
     services: dict[str, bool]
     acceptance_ready: bool
     recovered: int
+
+
+class Inquiry(Input):
+    question: str = Field(min_length=1, max_length=120)
+    expected_revision: int | None = Field(None, ge=0, le=2**63 - 1)
+    expected_seq: int | None = Field(None, ge=0, le=2**63 - 1)
+
+
+class Citation(BaseModel):
+    field: str
+    excerpt: str
+    revision: int
+    seq: int
+
+
+class Answer(BaseModel):
+    job_id: str
+    revision: int | None
+    seq: int | None
+    intent: str
+    answered: bool
+    answer: str
+    sources: list[Citation]
+    limitations: list[str]
+
+
+class Trace(Input):
+    by: Literal["contract_id", "job_id", "video_id", "sha256", "reference"]
+    value: str = Field(min_length=1, max_length=256)
+    revision: int | None = Field(None, ge=1, le=2**63 - 1)
+    version: int | None = Field(None, ge=1, le=2**63 - 1)
+    limit: int = Field(10, ge=1, le=50)
+
+
+class ExportReference(BaseModel):
+    revision: int
+    acceptance_version: int
+    acceptance_seq: int
+    acceptance_status: str
+    archive_sha256: Digest
+    manifest_sha256: Digest
+    current: bool
+
+
+class TraceResult(BaseModel):
+    job_id: str
+    video_id: str
+    contract_id: str
+    revision: int
+    version: int
+    sha256: Digest
+    reference: str
+    current: bool
+    status: str
+    current_status: str
+    decision_state: str
+    party_a: Literal["pending", "confirm", "return"]
+    party_b: Literal["pending", "confirm", "return"]
+    package: ExportReference | None
+
+
+class Publications(BaseModel):
+    items: list[TraceResult]
+    truncated: bool

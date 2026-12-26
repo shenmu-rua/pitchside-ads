@@ -5421,6 +5421,280 @@
           }
         }
       }
+    },
+    "/api/v1/football/jobs/{job_id}/inquiry": {
+      "post": {
+        "tags": [
+          "足球播出核验"
+        ],
+        "summary": "只读查询当前任务，逐项引用版本和来源，不保存或外发问题",
+        "operationId": "inquire_api_v1_football_jobs__job_id__inquiry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Inquiry"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Answer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不对，按提示修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前状态下不能这样做（例如模型没有阈值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传的内容太大",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不是能检测的图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数格式不对",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂时不能处理（例如还没有可用的模型）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少本机访问密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "来源、角色或签认身份不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "队列已满",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/football/trace": {
+      "post": {
+        "tags": [
+          "足球播出核验"
+        ],
+        "summary": "按一项完整标识追溯本机发布记录和同版导出登记",
+        "operationId": "trace_publication_api_v1_football_trace_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Publications"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不对，按提示修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前状态下不能这样做（例如模型没有阈值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传的内容太大",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不是能检测的图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数格式不对",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂时不能处理（例如还没有可用的模型）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少本机访问密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "来源、角色或签认身份不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "队列已满",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -5455,6 +5729,74 @@
           "terms"
         ],
         "title": "Agreement"
+      },
+      "Answer": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "seq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seq"
+          },
+          "intent": {
+            "type": "string",
+            "title": "Intent"
+          },
+          "answered": {
+            "type": "boolean",
+            "title": "Answered"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "revision",
+          "seq",
+          "intent",
+          "answered",
+          "answer",
+          "sources",
+          "limitations"
+        ],
+        "title": "Answer"
       },
       "BackendInfo": {
         "properties": {
@@ -5849,6 +6191,34 @@
         ],
         "title": "Change"
       },
+      "Citation": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "excerpt": {
+            "type": "string",
+            "title": "Excerpt"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "excerpt",
+          "revision",
+          "seq"
+        ],
+        "title": "Citation"
+      },
       "CurrentModel": {
         "properties": {
           "ref": {
@@ -6141,6 +6511,51 @@
         "title": "ErrorBody",
         "description": "所有出错响应的格式（IF-APP-03）：说明发生了什么，提示怎么改。"
       },
+      "ExportReference": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "acceptance_version": {
+            "type": "integer",
+            "title": "Acceptance Version"
+          },
+          "acceptance_seq": {
+            "type": "integer",
+            "title": "Acceptance Seq"
+          },
+          "acceptance_status": {
+            "type": "string",
+            "title": "Acceptance Status"
+          },
+          "archive_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Archive Sha256"
+          },
+          "manifest_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Manifest Sha256"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "acceptance_version",
+          "acceptance_seq",
+          "acceptance_status",
+          "archive_sha256",
+          "manifest_sha256",
+          "current"
+        ],
+        "title": "ExportReference"
+      },
       "Health": {
         "properties": {
           "status": {
@@ -6183,6 +6598,48 @@
         ],
         "title": "Health",
         "description": "健康检查。"
+      },
+      "Inquiry": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Question"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "expected_seq": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Seq"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "Inquiry"
       },
       "Item": {
         "properties": {
@@ -6735,6 +7192,27 @@
           "price"
         ],
         "title": "Price"
+      },
+      "Publications": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TraceResult"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "truncated": {
+            "type": "boolean",
+            "title": "Truncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "truncated"
+        ],
+        "title": "Publications"
       },
       "Record": {
         "properties": {
@@ -7530,6 +8008,162 @@
           "minimum_seconds"
         ],
         "title": "Terms"
+      },
+      "Trace": {
+        "properties": {
+          "by": {
+            "type": "string",
+            "enum": [
+              "contract_id",
+              "job_id",
+              "video_id",
+              "sha256",
+              "reference"
+            ],
+            "title": "By"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Value"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "default": 10
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "by",
+          "value"
+        ],
+        "title": "Trace"
+      },
+      "TraceResult": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "video_id": {
+            "type": "string",
+            "title": "Video Id"
+          },
+          "contract_id": {
+            "type": "string",
+            "title": "Contract Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256"
+          },
+          "reference": {
+            "type": "string",
+            "title": "Reference"
+          },
+          "current": {
+            "type": "boolean",
+            "title": "Current"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "current_status": {
+            "type": "string",
+            "title": "Current Status"
+          },
+          "decision_state": {
+            "type": "string",
+            "title": "Decision State"
+          },
+          "party_a": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirm",
+              "return"
+            ],
+            "title": "Party A"
+          },
+          "party_b": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "confirm",
+              "return"
+            ],
+            "title": "Party B"
+          },
+          "package": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExportReference"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "video_id",
+          "contract_id",
+          "revision",
+          "version",
+          "sha256",
+          "reference",
+          "current",
+          "status",
+          "current_status",
+          "decision_state",
+          "party_a",
+          "party_b",
+          "package"
+        ],
+        "title": "TraceResult"
       }
     }
   }

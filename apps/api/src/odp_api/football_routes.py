@@ -25,8 +25,10 @@ from starlette.concurrency import run_in_threadpool
 
 from odp_api import football_schemas as spec
 from odp_api.errors import ERROR_RESPONSES, ApiError
+from odp_api.football_inquiry import FootballInquiry
 from odp_api.football_jobs import FootballJobs
 from odp_api.football_services import assist_report, authorize, require_role, service_status
+from odp_api.football_trace import trace_acceptance
 
 _BYTES = {
     "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}
@@ -45,6 +47,32 @@ _FOOTBALL_ERRORS = {
 }
 
 
+_BODY_LOOKUPS = {"inquire", "trace_publication"}
+
+
+def _distinct(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+async def _body_lookup(request: Request) -> None:
+    """先鉴权，再接收小型 JSON。拒绝会进入访问日志的 URL 参数和有歧义的正文。"""
+    if request.query_params:
+        raise ApiError(400, "查询条件请仅放在请求正文内")
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise ApiError(400, "查询只接受 JSON 正文")
+    raw = await request.body()
+    if len(raw) > 8192:
+        raise ApiError(413, "查询正文不得超过 8192 字节")
+    try:
+        if not isinstance(json.loads(raw.decode("utf-8"), object_pairs_hook=_distinct), dict):
+            raise ValueError
+    except (ValueError, RecursionError):
+        raise ApiError(422, "请使用没有重复字段的 JSON 对象") from None
+
+
 class PrivateRoute(APIRoute):
     """先鉴权，再读取或暂存请求体。身份和凭据不从 URL 接收。"""
 
@@ -57,9 +85,11 @@ class PrivateRoute(APIRoute):
                 required = "admin"
             if self.name == "playback":
                 required = "operate"
-            if self.name == "verify_contract":
+            if self.name == "verify_contract" or self.name in _BODY_LOOKUPS:
                 required = "read"
             authorize(request, required)
+            if self.name in _BODY_LOOKUPS:
+                await _body_lookup(request)
             if any(
                 k.lower() in {"credential", "token", "x-api-key", "api_key", "key", "authorization"}
                 for k in request.query_params
@@ -357,3 +387,22 @@ def publication(jobs: Jobs, job_id: JobId, version: Positive | None = None) -> s
 @router.post("/verify", summary="与本机原库核对已有快照和意见是否仍为当前版本")
 def verify_contract(jobs: Jobs, body: spec.Object) -> spec.Object:
     return jobs.acceptance.verify(body)
+
+
+@router.post(
+    "/jobs/{job_id}/inquiry", summary="只读查询当前任务，逐项引用版本和来源，不保存或外发问题"
+)
+def inquire(jobs: Jobs, job_id: JobId, body: spec.Inquiry) -> spec.Answer:
+    return spec.Answer.model_validate(FootballInquiry(jobs).ask(job_id, **body.model_dump()))
+
+
+@router.post("/trace", summary="按一项完整标识追溯本机发布记录和同版导出登记")
+def trace_publication(jobs: Jobs, body: spec.Trace) -> spec.Publications:
+    result = trace_acceptance(
+        jobs.store,
+        **{body.by: body.value},
+        revision=body.revision,
+        version=body.version,
+        limit=body.limit,
+    )
+    return spec.Publications.model_validate(result)

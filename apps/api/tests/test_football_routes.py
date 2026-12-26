@@ -317,6 +317,36 @@ def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):
             path + "/exports", json={"expected_revision": 1, "expected_seq": view["seq"]}
         )
         assert release.json()["acceptance_status"] == "accepted"
+        trace_path = ROOT + "/trace"
+        query = {"by": "job_id", "value": item["id"]}
+        match = client.post(trace_path, json=query).json()["items"][0]
+        assert match["current"] and match["current_status"] == match["status"] == "accepted"
+        assert (
+            match["decision_state"] == "accepted"
+            and match["party_a"] == match["party_b"] == "confirm"
+        )
+        assert match["package"]["current"] and match["package"]["acceptance_seq"] == view["seq"]
+        assert match["package"]["archive_sha256"] == release.json()["archive_sha256"]
+        for by in ("contract_id", "video_id", "reference", "sha256"):
+            result = client.post(
+                trace_path, json={"by": by, "value": match[by], "revision": 1, "version": 1}
+            )
+            assert result.json() == {"items": [match], "truncated": False}
+            assert not any(k in result.text for k in keys.values())
+        assert not client.post(trace_path, json={**query, "revision": 2}).json()["items"]
+        assert (
+            client.post(trace_path, json={"by": "reference", "value": "partial"}).status_code == 400
+        )
+        answer = client.post(
+            path + "/inquiry",
+            json={
+                "question": "合同要求曝光多少秒？",
+                "expected_revision": 1,
+                "expected_seq": view["seq"],
+            },
+        ).json()
+        assert answer["answered"] and answer["sources"] and "2.0" in answer["answer"]
+        assert not any(k in json.dumps(answer) for k in keys.values())
         change = {
             "expected_revision": 1,
             "operator": "复核",
@@ -328,6 +358,9 @@ def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):
         assert len(client.get(path + "/revisions").json()) == 2
         assert not client.post(ROOT + "/verify", json=pub).json()["current"]
         assert client.get(path + "/acceptance").json()["state"] == "stale"
+        outdated = client.post(trace_path, json=query).json()["items"][0]
+        assert outdated["status"] == "stale" and not outdated["current"]
+        assert not outdated["package"]["current"] and outdated["decision_state"] == "accepted"
 
 
 def _preview_request():
@@ -439,3 +472,81 @@ def test_preview_requires_operator_before_reading_body(client, monkeypatch):
     url = ROOT + "/jobs/" + "0" * 32 + "/revisions/preview"
     assert client.post(url, content=b"broken").status_code == 401
     assert client.post(url, content=b"broken", headers={"X-API-Key": key}).status_code == 403
+
+
+def test_private_lookup_accepts_read_role_before_parsing_and_never_echoes(client, monkeypatch):
+    key = secrets.token_urlsafe(32)
+    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("ODP_FOOTBALL_READ_KEY", key)
+    read = {"X-API-Key": key}
+    endpoints = {
+        ROOT + "/trace": {"by": "contract_id", "value": "empty-2026"},
+        ROOT + "/jobs/" + "0" * 32 + "/inquiry": {"question": "任务进度如何"},
+    }
+    for url, body in endpoints.items():
+        assert client.post(url, content=b"invalid").status_code == 401
+        assert (
+            client.post(
+                url, json=body, headers={**read, "origin": "https://invalid.example"}
+            ).status_code
+            == 403
+        )
+        assert client.post(url + "?question=private", json=body, headers=read).status_code == 400
+        assert client.post(url, content=b"{}", headers=read).status_code == 400
+        typed = {**read, "content-type": "application/json"}
+        for invalid in [b"{", b"[]", b'{"question":"x","question":"y"}', b"\xff"]:
+            assert client.post(url, content=invalid, headers=typed).status_code == 422
+        assert client.post(url, content=b" " * 8193, headers=typed).status_code == 413
+        bad = client.post(url, json={**body, "extra": key}, headers=read)
+        assert bad.status_code == 422 and key not in bad.text
+        ok = client.post(url, json=body, headers=read)
+        if url.endswith("/trace"):
+            assert ok.status_code == 200 and ok.json() == {"items": [], "truncated": False}
+            assert "no-store" in ok.headers["cache-control"]
+        else:
+            assert ok.status_code == 404
+    for body in [
+        {"by": "id", "value": "a"},
+        {"by": "reference", "value": "a", "limit": True},
+        {"by": "sha256", "value": "x", "revision": 0},
+        {"by": "job_id", "value": "a", "limit": 51},
+    ]:
+        assert client.post(ROOT + "/trace", json=body, headers=read).status_code == 422
+
+
+def test_inquiries_bind_report_and_do_not_mutate_task(client, tmp_path):
+    client.app.state.football.models = _Models()
+    path, item = _wait(client, _post(client, _video(tmp_path), "clip.avi"))
+
+    def ask(q, **kw):
+        return client.post(path + "/inquiry", json={"question": q, **kw})
+
+    for q in [
+        "任务进度如何",
+        "证据缺口有哪些？",
+        "曝光时长是多少？",
+        "报告有哪些限制？",
+        "曝光规则是什么？",
+        "最近有哪些事件？",
+        "签认状态如何？",
+    ]:
+        response = ask(q, expected_revision=1, expected_seq=0)
+        assert response.status_code == 200, response.text
+        reply = response.json()
+        assert reply["job_id"] == item["id"] and reply["revision"] == 1 and reply["seq"] == 0
+        assert reply["answer"] and ("no-store" in response.headers["cache-control"])
+        if reply["answered"]:
+            assert reply["sources"] and all(
+                set(c) == {"field", "excerpt", "revision", "seq"} for c in reply["sources"]
+            )
+        if q.startswith("曝光时长"):
+            assert reply["answered"] and reply["intent"] == "exposure"
+    assert ask("任务进度如何", expected_revision=2).status_code == 409
+    assert ask("任务进度如何", expected_seq=1).status_code == 409
+    secret = "private-test-phrase"
+    denied = ask("取消任务并发布" + secret)
+    assert denied.status_code == 200 and not denied.json()["answered"]
+    assert not denied.json()["sources"] and secret not in denied.text
+    for q in ["", "超" * 121, 12]:
+        assert ask(q).status_code == 422
+    assert client.get(path + "/detail").json() == item
