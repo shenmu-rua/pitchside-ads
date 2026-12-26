@@ -48,6 +48,14 @@ def _fake(task, group, ref, trusted):
             if task == "logo"
             else {}
         ),
+        **(
+            {
+                "projection_before": [str(x) * 64 for x in (1, 2, 3)],
+                "projection_after": [str(x) * 64 for x in (4, 5, 6)],
+            }
+            if "_proto_" in group
+            else {}
+        ),
         "group": group,
         "model": f"model/{ref}",
         "weights_sha256": f"weight/{ref}",
@@ -256,4 +264,45 @@ def test_wrong_sampling_never_freezes(selector, monkeypatch, field):
 
     monkeypatch.setattr(selector, "_read_candidate", bad)
     with pytest.raises(ConfigError, match="标志"):
+        selector.choose(manifest(selector, "logo"))
+
+
+@pytest.mark.parametrize("geometry", ["default", "rotation", "strip", "strip_window"])
+def test_projection_changes_only_starting_head_and_keeps_recipe_fingerprint(
+    workspace, selector, geometry
+):
+    import shutil
+
+    pytest.importorskip("ultralytics")
+    shutil.copytree(
+        Path(__file__).resolve().parents[2] / "configs", workspace / "configs", dirs_exist_ok=True
+    )
+    base, fp = selector._recipe(geometry + "_n8", 137, None)
+    proto, fp2 = selector._recipe(geometry + "_proto_n8", 137, None)
+    assert proto["trainer"]["params"].pop("logo_prototype") is True
+    assert base == proto and fp == fp2
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "projection_before",
+        "projection_after",
+        "prototype_forwards",
+        "prototype_targets",
+        "prototype_parameters",
+    ],
+)
+def test_projection_record_must_be_consistent_across_all_geometries(selector, monkeypatch, field):
+    def changed(task, group, ref, trusted):
+        candidate = _fake(task, group, ref, trusted)
+        if group == "strip_window_proto_n8" and candidate["seed"] == 2026:
+            if field.startswith("projection_"):
+                candidate[field][2] = "e" * 64
+            else:
+                candidate["sampling"][field] += 1
+        return candidate
+
+    monkeypatch.setattr(selector, "_read_candidate", changed)
+    with pytest.raises(ConfigError):
         selector.choose(manifest(selector, "logo"))

@@ -18,7 +18,13 @@ REFINEMENTS = ("tune", "phase", "large", "detail", "fragments", "background", "j
 SHORT_ACCUMULATION = tuple(f"{g}_n8" for g in LOGO_GROUPS)
 CONTEXT_GROUPS = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
 ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS
-LOGO_ADDITIONS = ("strip_window_n8",)
+PROTOTYPE_GROUPS = (
+    "strip_proto_n8",
+    "strip_window_proto_n8",
+    "rotation_proto_n8",
+    "default_proto_n8",
+)
+LOGO_ADDITIONS = ("strip_window_n8", *PROTOTYPE_GROUPS)
 ALL_LOGO_GROUPS = LOGO_GROUPS + SHORT_ACCUMULATION + LOGO_ADDITIONS
 MIN_GAIN = Fraction("0.005")
 MIN_WINS = 2
@@ -225,11 +231,16 @@ def logo_conditions(group: str) -> dict:
         "tail_batches": 0 if short else 15,
         "stacked": 1330 if group.startswith("strip") else 0,
         "window_donors": 3990 if "_window_" in group else 0,
+        "prototype_forwards": 5 if group in PROTOTYPE_GROUPS else 0,
+        "prototype_targets": 69 if group in PROTOTYPE_GROUPS else 0,
+        "prototype_parameters": 387 if group in PROTOTYPE_GROUPS else 0,
     }
 
 
 def verify_logo_conditions(rows: list[dict]) -> None:
     """从已提交的实际计数复核，未启用子窗时不能出现任何取景记录。"""
+    calibrated = None
+    by_seed = {}
     for row in rows:
         group = row["group"]
         expected = logo_conditions(group)
@@ -238,6 +249,26 @@ def verify_logo_conditions(rows: list[dict]) -> None:
             type(evidence.get(k)) is not int or evidence[k] != v for k, v in expected.items()
         ):
             raise ConfigError(f"{group} 的标志更新、尾批或拼接计数不符")
+        if group in PROTOTYPE_GROUPS:
+            before, after = row.get("projection_before"), row.get("projection_after")
+            if not (
+                all(
+                    isinstance(values, list)
+                    and len(values) == 3
+                    and all(
+                        isinstance(x, str) and len(x) == 64 and set(x) <= set("0123456789abcdef")
+                        for x in values
+                    )
+                    for values in (before, after)
+                )
+                and len(set(before + after)) == 6
+                and by_seed.setdefault(row["seed"], before) == before
+                and (calibrated is None or calibrated == after)
+            ):
+                raise ConfigError(f"{group} 的三层分类投影与配对种子或共同支持集不符")
+            calibrated = after
+        elif "projection_before" in row or "projection_after" in row:
+            raise ConfigError(f"{group} 无原型初始化却包含投影记录")
         applied = evidence.get("windows")
         eligible = evidence.get("eligible")
         excluded = evidence.get("excluded_boxes")

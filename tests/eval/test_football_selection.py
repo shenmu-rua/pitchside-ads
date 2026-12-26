@@ -329,3 +329,29 @@ def test_extra_logo_selection_compares_with_second_winner_and_requires_all_seeds
             select_logo_protocol(bad)
     rows[18]["secondary"] = 0.8
     assert select_logo_protocol(rows)["selected_group"] == "rotation_n8"
+
+
+def test_logo_protocol_requires_all_frozen_prototype_pairs_without_reranking_stages():
+    from odplatform.eval.football_selection import select_logo_protocol
+
+    additions = (
+        "strip_window_n8",
+        "strip_proto_n8",
+        "strip_window_proto_n8",
+        "rotation_proto_n8",
+        "default_proto_n8",
+    )
+    rows = rows_for(
+        LOGO + EXTRA_LOGO + additions,
+        primary={
+            "default_n8": (0.57,) * 3,
+            **dict.fromkeys(additions, (0.575, 0.57, 0.58)),
+        },
+    )
+    result = select_logo_protocol(rows[::-1])
+    assert result["selected_group"] == "strip_window_n8" and result["selected_seed"] == 2026
+    assert result["additional"]["rule"]["group_order"] == ["default_n8", *additions]
+    for row in rows:
+        if row["group"] == "strip_window_n8":
+            row["primary"] = 0.56
+    assert select_logo_protocol(rows)["selected_group"] == "strip_proto_n8"

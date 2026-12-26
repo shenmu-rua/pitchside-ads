@@ -50,6 +50,9 @@ def _setup(monkeypatch, dataset=gate.BOARD):
                 "weights_sha256": suffix,
             }
             if task == "logo":
+                if "_proto_" in group:
+                    row["projection_before"] = [str(i) * 64 for i in (1, 2, 3)]
+                    row["projection_after"] = [str(i) * 64 for i in (4, 5, 6)]
                 count = int("_window_" in group)
                 row["sampling"] = {
                     **logo_conditions(group),
@@ -392,5 +395,16 @@ def test_logo_rechecks_window_counts_even_after_rehash(workspace, monkeypatch):
     row["sampling"]["windows"] = 0
     doc["fingerprint"] = fingerprint_of({"rows": doc["rows"], "selection": doc["statistics"]})
     with pytest.raises(ConfigError, match="标志子窗"):
+        gate.authorize(fixture.frozen, fixture.stage)
+    assert not gate._ticket(gate.LOGO, fixture.stage).exists()
+
+
+def test_original_21_logo_candidates_cannot_authorize_after_adding_prototypes(
+    workspace, monkeypatch
+):
+    fixture = _setup(monkeypatch, gate.LOGO)
+    assert len(fixture.doc["rows"]) == 33
+    fixture.doc["rows"] = fixture.doc["rows"][:21]
+    with pytest.raises(ConfigError, match="缺少验证结果"):
         gate.authorize(fixture.frozen, fixture.stage)
     assert not gate._ticket(gate.LOGO, fixture.stage).exists()

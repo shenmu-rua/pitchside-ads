@@ -19,6 +19,7 @@ from odplatform.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
+    PROTOTYPE_GROUPS,
     REFINEMENTS,
     SEEDS,
     context_conditions,
@@ -99,7 +100,9 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
         )
     else:
         _require(group in ALL_LOGO_GROUPS, "未知定位组")
-        base = group.removesuffix("_n8")
+        base = group.removesuffix("_n8").removesuffix("_proto")
+        if group in PROTOTYPE_GROUPS:
+            sets.append("trainer.params.logo_prototype=true")
         name = {
             "strip": "football-logo-ee-strip",
             "strip_window": "football-logo-ee-strip-window",
@@ -192,6 +195,11 @@ def _read_candidate(task, group, ref, trusted):
             evidence["instances"] == 33 and evidence["tp"] > 0,
             f"{ref} 标志验证样本数异常或无正确定位，不能冻结",
         )
+        prototype = training["logo_prototype"]
+        _require(
+            (prototype is not None) == (group in PROTOTYPE_GROUPS),
+            "标志初始化与实验组不符",
+        )
         trace = training["optimizer_trace"]
         strip, window = training["logo_strip"], training["logo_window"]
         _require(
@@ -212,6 +220,9 @@ def _read_candidate(task, group, ref, trusted):
             "eligible": window["eligible"] if window else 0,
             "windows": window["applied"] if window else 0,
             "excluded_boxes": window["excluded_boxes"] if window else 0,
+            "prototype_forwards": prototype["forward_batches"] if prototype else 0,
+            "prototype_targets": prototype["covered_boxes"] if prototype else 0,
+            "prototype_parameters": prototype["parameters"] if prototype else 0,
         }
         primary, secondary = evidence["AP50-95"], evidence["AP50"]
     return {
@@ -220,6 +231,14 @@ def _read_candidate(task, group, ref, trusted):
         "mask_ratio": ratio,
         "imgsz": framework["imgsz"],
         **({"sampling": sampling} if task == "logo" else {}),
+        **(
+            {
+                f"projection_{tag}": [level[f"{tag}_sha256"] for level in prototype["levels"]]
+                for tag in ("before", "after")
+            }
+            if task == "logo" and prototype
+            else {}
+        ),
         **(parent or {}),
         **(
             {k: framework.get(k) for k in context_conditions(group)}
