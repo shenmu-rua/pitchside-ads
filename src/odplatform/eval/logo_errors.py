@@ -7,7 +7,8 @@ from statistics import mean, stdev
 
 from odplatform.common.errors import ConfigError
 from odplatform.eval.football_selection import SEEDS
-from odplatform.eval.logo_obb import _game_id, _quad, quad_iou
+from odplatform.eval.logo_obb import _best_f1, _game_id, _quad, quad_iou
+from odplatform.eval.metrics import ImageMatch
 
 BINS = {
     "angle_deg": ["aspect_lt2", "lt5", "5_to_lt15", "ge15"],
@@ -183,6 +184,75 @@ def holdout_summary(rows, sizes, report):
         "games": games,
         "by_gt": result["by_gt"],
     }
+
+
+def _operating_point(tp, fp, fn):
+    divisor = 2 * tp + fp + fn
+    return {
+        "tp": tp,
+        "fp": fp,
+        "fn": fn,
+        "precision": tp / (tp + fp) if tp + fp else None,
+        "recall": tp / (tp + fn) if tp + fn else None,
+        "F1": 2 * tp / divisor if divisor else None,
+    }
+
+
+def validation_transfer(rows, threshold):
+    """在已复核的验证集内逐场留出。只诊断校准敏感性，不参与选择。"""
+    grouped = {}
+    seen = set()
+    for row in rows:
+        name = row["image"]
+        if name in seen or not name.startswith("val/"):
+            raise ConfigError("阈值迁移只接收不同的验证图片")
+        seen.add(name)
+        game = _game_id(name)
+        gt = row["ground_truth"]
+        ds = row["detections"]
+        if any(g["ignored"] for g in gt) or any(d["match50"] not in ("tp", "fp") for d in ds):
+            raise ConfigError("逐场校准诊断不接受忽略项")
+        # 完整排序已逐四边形重算。留出整场不影响各帧内的一对一匹配。
+        grouped.setdefault(game, []).append(
+            ImageMatch(
+                [d["score"] for d in ds],
+                [[d["match50"] == "tp" for d in ds]],
+                [[False] * len(ds)],
+                len(gt),
+            )
+        )
+    all_matches = [m for matches in grouped.values() for m in matches]
+    if _best_f1(all_matches) != threshold:
+        raise ConfigError("全验证集阈值不符")
+
+    def score(matches, cut):
+        tp = fp = 0
+        for m in matches:
+            for v, hit in zip(m.scores, m.tp[0], strict=True):
+                if v >= cut:
+                    tp += int(hit)
+                    fp += int(not hit)
+        return _operating_point(tp, fp, sum(m.gt_count for m in matches) - tp)
+
+    folds = {}
+    for game, matches in sorted(grouped.items()):
+        others = [m for k, items in grouped.items() if k != game for m in items]
+        # 没有其他比赛或其他场无正确定位时，不能回退到包含本场的全量阈值。
+        cut = _best_f1(others) if any(any(m.tp[0]) for m in others) else None
+        folds[game] = {
+            "calibrated_on": sorted(set(grouped) - {game}),
+            "threshold": cut,
+            "images": len(matches),
+            "pooled": score(matches, threshold),
+            "transferred": score(matches, cut) if cut is not None else None,
+        }
+    pooled = score(all_matches, threshold)
+    total = None
+    if all(f["transferred"] is not None for f in folds.values()):
+        total = _operating_point(
+            *(sum(f["transferred"][k] for f in folds.values()) for k in ("tp", "fp", "fn"))
+        )
+    return {"pooled": pooled, "transferred": total, "folds": folds}
 
 
 def compare(results):

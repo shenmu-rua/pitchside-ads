@@ -13,7 +13,7 @@ from odplatform.common.fileio import read_yaml, write_yaml
 from odplatform.common.run import start_run
 from odplatform.data.core.model import Box, Obj, Sample
 from odplatform.eval.football_selection import SEEDS
-from odplatform.eval.logo_errors import _assign, compare, diagnose
+from odplatform.eval.logo_errors import _assign, compare, diagnose, validation_transfer
 from odplatform.eval.logo_obb import _best_f1, _match, _summarize, evaluate_logo_obb
 from odplatform.models.card import write_card
 
@@ -125,6 +125,7 @@ def test_archive_end_to_end(pilot, monkeypatch):
     assert out["all"]["gt_per_seed"] == 1 and out["seeds"][42]["all"]["images"] == 2
     assert out["all"]["recall50"]["mean"] == 1.0
     assert list(out["games"]) == ["2"]
+    assert out["seeds"][42]["transfer"]["transferred"] is None
     assert module.run(refs[::-1])["all"] == out["all"]
     json.dumps(out, allow_nan=False)
     with pytest.raises(ConfigError, match="三次不同"):
@@ -142,3 +143,50 @@ def test_archive_end_to_end(pilot, monkeypatch):
     with pytest.raises(ConfigError, match="种子无效"):
         module.run(refs)
     assert len(pilot.calls) == 8
+
+
+def _transfer_frame(game, score, extra=False):
+    s = sample(f"val/{game}/{game}_9_1.png", [0])
+    dets = [("logo", score, q(0))]
+    if extra:
+        dets.append(("logo", score, q(35)))
+    return _match(s, dets)[1]
+
+
+def test_transfer_does_not_use_the_held_game_and_preserves_ties():
+    a = _transfer_frame("01", 0.9)
+    b = _transfer_frame("2", 0.3, True)
+    original = deepcopy([a, b])
+    out = validation_transfer([b, a], 0.3)
+    assert [a, b] == original
+    assert out["pooled"]["F1"] == pytest.approx(4 / 5)
+    assert out["folds"]["1"]["calibrated_on"] == ["2"]
+    assert out["folds"]["1"]["threshold"] == 0.3
+    assert out["folds"]["2"]["threshold"] == 0.9
+    assert out["folds"]["2"]["transferred"]["tp"] == 0
+    assert out["folds"]["2"]["transferred"]["precision"] is None
+    assert out["folds"]["2"]["pooled"]["fp"] == 1
+    assert out["transferred"]["F1"] == pytest.approx(2 / 3)
+    b2 = _transfer_frame("2", 0.45, True)
+    other = validation_transfer([a, b2], 0.45)
+    assert other["folds"]["2"]["threshold"] == 0.9
+    with pytest.raises(ConfigError, match="全验证集"):
+        validation_transfer([a, b], 0.9)
+
+
+def test_unavailable_transfer_never_uses_full_threshold():
+    a = _transfer_frame("1", 0.9)
+    b = _transfer_frame("2", 0.95)
+    b["detections"] = []
+    result = validation_transfer([a, b], 0.9)
+    assert result["folds"]["1"]["threshold"] is None
+    assert result["folds"]["1"]["transferred"] is None
+    assert result["folds"]["2"]["transferred"]["fn"] == 1
+    assert result["transferred"] is None
+    assert validation_transfer([a], 0.9)["transferred"] is None
+    for rows in ([a, a], [{**a, "image": "test/1/1_1_1.png"}]):
+        with pytest.raises(ConfigError, match="验证图片"):
+            validation_transfer(rows, 0.9)
+    a["ground_truth"][0]["ignored"] = True
+    with pytest.raises(ConfigError, match="忽略"):
+        validation_transfer([a], 0.9)

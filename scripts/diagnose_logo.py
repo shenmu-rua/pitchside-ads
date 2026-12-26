@@ -10,7 +10,7 @@ from odplatform.common.errors import OdpError
 from odplatform.common.fileio import read_yaml
 from odplatform.common.fingerprint import canonical_json, fingerprint_of
 from odplatform.eval.football_selection import SEEDS
-from odplatform.eval.logo_errors import compare, diagnose
+from odplatform.eval.logo_errors import compare, diagnose, validation_transfer
 
 DATASET = "football-logo-ee"
 
@@ -68,6 +68,7 @@ def run(refs):
             model=m["model"],
             weights_sha256=m["weights_sha256"],
             predictions_sha256=m["predictions_sha256"],
+            transfer=validation_transfer(rows, m["threshold"]),
             **errors,
         )
     return {
