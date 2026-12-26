@@ -275,6 +275,31 @@ def test_logo_guard_checks_actual_augmented_samples(tmp_path):
             check(tmp_path, config, inputs, args)
 
 
+@pytest.mark.parametrize(
+    ("imgsz", "shape"),
+    [(960, [544, 960]), (1536, [864, 1536]), (1920, [1088, 1920])],
+)
+def test_union_shape_from_train_and_val_only(imgsz, shape):
+    from odplatform.data.core.model import Sample, Split
+
+    check = audit["_check_union_shape"]
+    split = Split("manual", {}, {"a.png": "train", "b.png": "val", "c.png": "test"})
+    train = Sample("a.png", 1920, 1080, "labeled")
+    val = Sample("b.png", 1280, 720, "labeled")
+    test = Sample("c.png", 720, 1280, "labeled")
+    samples = (train, val, test)
+    check(shape, imgsz, samples, split)
+    for wrong in (shape[::-1], [shape[0] - 32, shape[1]], [float(shape[0]), shape[1]]):
+        with pytest.raises(ValueError, match="补边尺寸"):
+            check(wrong, imgsz, samples, split)
+    for missing in ((train,), (val,)):
+        with pytest.raises(ValueError, match="缺少发布尺寸"):
+            check(shape, imgsz, missing, split)
+    portrait = Sample("b.png", 720, 1280, "labeled")
+    with pytest.raises(ValueError, match="补边尺寸"):
+        check(shape, imgsz, (train, portrait), split)
+
+
 def test_checked_refinement_counts_have_correct_area_and_bounds():
     check = audit["_refinement_counts"]
     args = dict(imgsz=1536, epochs=32, fragment_gain=2.0, background_gain=4.0)

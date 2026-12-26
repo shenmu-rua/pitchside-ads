@@ -379,6 +379,25 @@ def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
     }
 
 
+def _check_union_shape(shape, imgsz, samples, split):
+    """从清单中的显示尺寸独立还原高宽。训练和验证共用一个补边尺寸。"""
+    expected = set(split.ids("train")) | set(split.ids("val"))
+    seen = set()
+    for sample in samples:
+        if sample.id not in expected:
+            continue
+        h, w = sample.height, sample.width
+        _check(h > 0 and w > 0 and sample.id not in seen, "训练或验证清单的尺寸或标识无效")
+        scale = imgsz / max(h, w)
+        padded = [32 * math.ceil(max(1, round(side * scale)) / 32) for side in (h, w)]
+        _check(
+            shape == padded and all(type(n) is int for n in shape),
+            f"并集训练补边尺寸与发布清单不符，期望 {padded}，实际 {shape}",
+        )
+        seen.add(sample.id)
+    _check(expected and seen == expected, "训练或验证样本缺少发布尺寸")
+
+
 def _refinement_counts(doc, args):
     """核对几何加权的实际激活量。仅由形状可以导出上界，不能替代逐帧重算。"""
     from odplatform.train.board_refinement import geometry
@@ -770,7 +789,8 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     split = version.split()
     counts = {part: len(split.ids(part)) for part in PARTS}
     _check(all(counts.values()), "训练、验证、测试必须都有样本")
-    _check(all(s.status != "unlabeled" for s in version.samples()), "发布版本中存在未标注样本")
+    samples = version.samples()
+    _check(all(s.status != "unlabeled" for s in samples), "发布版本中存在未标注样本")
 
     source = config["trainer"]["params"]["model"]
     _check(Path(source).name == source and source.endswith(".pt"), "预训练权重路径无效")
@@ -792,6 +812,8 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     remote = _check_tracking(info, config, client)
     artifacts = _check_artifacts(folder, client, remote)
     details = audit(entry, config, args, inputs, counts, client, trusted_checkpoint)
+    if "union" in details:
+        _check_union_shape(details["union"]["shape"], args["imgsz"], samples, split)
     return {
         "ok": True,
         "ref": ref,
