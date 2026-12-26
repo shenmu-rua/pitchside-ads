@@ -40,15 +40,15 @@ pub fn configure(ctx: &egui::Context) {
     visuals.extreme_bg_color = Color32::from_rgb(7, 9, 11);
     visuals.faint_bg_color = PANEL_2;
     visuals.widgets.noninteractive.bg_fill = PANEL_2;
-    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, MUTED);
+    visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, MUTED);
     visuals.widgets.inactive.bg_fill = PANEL_2;
-    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     visuals.widgets.hovered.bg_fill = Color32::from_rgb(43, 52, 56);
-    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, LIME);
+    visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, LIME);
     visuals.widgets.active.bg_fill = LIME;
-    visuals.widgets.active.fg_stroke = Stroke::new(1.0, BG);
+    visuals.widgets.active.fg_stroke = Stroke::new(1.0_f32, BG);
     visuals.selection.bg_fill = Color32::from_rgb(74, 91, 24);
-    visuals.selection.stroke = Stroke::new(1.0, LIME);
+    visuals.selection.stroke = Stroke::new(1.0_f32, LIME);
     ctx.set_visuals(visuals);
 }
 
@@ -120,7 +120,7 @@ impl Desktop {
     fn badge(ui: &mut egui::Ui, text: &str, color: Color32) {
         egui::Frame::new()
             .fill(color.linear_multiply(0.16))
-            .stroke(Stroke::new(1.0, color.linear_multiply(0.6)))
+            .stroke(Stroke::new(1.0_f32, color.linear_multiply(0.6)))
             .corner_radius(4.0)
             .inner_margin(egui::Margin::symmetric(7, 3))
             .show(ui, |ui| {
@@ -254,7 +254,7 @@ impl Desktop {
                 ui.add_space(8.0);
                 egui::Frame::new()
                     .fill(PANEL)
-                    .stroke(Stroke::new(1.0, LINE))
+                    .stroke(Stroke::new(1.0_f32, LINE))
                     .corner_radius(6.0)
                     .inner_margin(10.0)
                     .show(ui, |ui| {
@@ -314,7 +314,7 @@ impl Desktop {
                 ui.add_space(8.0);
                 egui::Frame::new()
                     .fill(PANEL)
-                    .stroke(Stroke::new(1.0, LINE))
+                    .stroke(Stroke::new(1.0_f32, LINE))
                     .corner_radius(6.0)
                     .inner_margin(11.0)
                     .show(ui, |ui| {
@@ -352,7 +352,7 @@ impl Desktop {
                 ui.add_space(8.0);
                 egui::Frame::new()
                     .fill(PANEL)
-                    .stroke(Stroke::new(1.0, LINE))
+                    .stroke(Stroke::new(1.0_f32, LINE))
                     .corner_radius(6.0)
                     .inner_margin(11.0)
                     .show(ui, |ui| {
@@ -384,7 +384,7 @@ impl Desktop {
                 ui.add_space(8.0);
                 egui::Frame::new()
                     .fill(PANEL)
-                    .stroke(Stroke::new(1.0, LINE))
+                    .stroke(Stroke::new(1.0_f32, LINE))
                     .corner_radius(6.0)
                     .inner_margin(11.0)
                     .show(ui, |ui| {
@@ -435,7 +435,7 @@ impl Desktop {
                     egui::pos2(rect.left(), y),
                     egui::pos2(rect.right(), y - i as f32 * 2.0),
                 ],
-                Stroke::new(1.0, Color32::from_rgb(25, 50, 48)),
+                Stroke::new(1.0_f32, Color32::from_rgb(25, 50, 48)),
             );
         }
         painter.rect_filled(
@@ -448,7 +448,7 @@ impl Desktop {
                 egui::pos2(rect.left(), rect.bottom() - 101.0),
                 egui::pos2(rect.right(), rect.bottom() - 101.0),
             ],
-            Stroke::new(1.0, LIME),
+            Stroke::new(1.0_f32, LIME),
         );
         painter.text(
             rect.left_top() + egui::vec2(15.0, 15.0),
@@ -489,7 +489,7 @@ impl Desktop {
                 egui::pos2(split, rect.top() + 35.0),
                 egui::pos2(split, rect.bottom() - 112.0),
             ],
-            Stroke::new(1.0, CYAN),
+            Stroke::new(1.0_f32, CYAN),
         );
         painter.text(
             egui::pos2(split + 10.0, rect.top() + 42.0),
@@ -545,13 +545,13 @@ impl Desktop {
                 );
             });
         });
-        let (timeline, _) = ui.allocate_exact_size(
+        let (timeline, timeline_response) = ui.allocate_exact_size(
             egui::vec2(ui.available_width(), 148.0),
             egui::Sense::click(),
         );
         let p = ui.painter_at(timeline);
         p.rect_filled(timeline, 5.0, Color32::from_rgb(11, 15, 18));
-        for (idx, (label, color, y)) in [
+        for (label, color, y) in [
             ("VIDEO / SOURCE", CYAN, 26.0),
             ("BOARD / MASK", LIME, 58.0),
             ("BRAND / REVIEW", ORANGE, 90.0),
@@ -582,12 +582,11 @@ impl Desktop {
                     }),
                 );
                 if n == self.selected_evidence {
-                    p.rect_stroke(rect, 2.0, Stroke::new(1.0, color), StrokeKind::Inside);
+                    p.rect_stroke(rect, 2.0, Stroke::new(1.0_f32, color), StrokeKind::Inside);
                 }
             }
-            let _ = idx;
         }
-        if timeline.clicked() {
+        if timeline_response.clicked() {
             self.selected_evidence = (self.selected_evidence + 1) % 10;
         }
     }
@@ -726,7 +725,7 @@ impl eframe::App for Desktop {
                 .show(ctx, |ui| {
                     egui::Frame::new()
                         .fill(Color32::from_rgb(42, 52, 25))
-                        .stroke(Stroke::new(1.0, LIME))
+                        .stroke(Stroke::new(1.0_f32, LIME))
                         .corner_radius(5.0)
                         .inner_margin(10.0)
                         .show(ui, |ui| {
