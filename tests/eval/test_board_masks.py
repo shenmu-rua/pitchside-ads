@@ -11,7 +11,7 @@ from PIL import Image
 
 from odplatform.common.errors import ConfigError, OdpError
 from odplatform.common.fileio import read_json, read_jsonl, write_json, write_yaml
-from odplatform.common.fingerprint import hash_file
+from odplatform.common.fingerprint import fingerprint_folder, hash_file
 from odplatform.common.paths import dataset_config_path, raw_source_dir, runs_dir
 from odplatform.common.run import start_run
 from odplatform.data.core.fingerprints import processed_fingerprint, raw_fingerprint
@@ -208,6 +208,18 @@ def test_validation_once_per_frame_and_frozen_test(boards):
     assert read_card(boards.root) == boards.card
     with pytest.raises(ConfigError, match="掩膜验证"):
         evaluate_board_masks(boards.card.ref, part="test", calibration=test["ref"])
+
+
+@pytest.mark.parametrize("file", ["predictions.jsonl", "masks/valid/000.png"])
+def test_refuse_modified_calibration_evidence(boards, file):
+    val = evaluate_board_masks(boards.card.ref, thresholds=[0.5, 0.8])
+    folder = runs_dir() / val["ref"]
+    assert val["predictions_sha256"] == hash_file(folder / "predictions.jsonl")
+    assert val["masks_fp"] == fingerprint_folder(folder / "masks")
+    (folder / file).write_bytes(b"changed")
+    with pytest.raises(ConfigError, match="逐帧预测或掩膜"):
+        evaluate_board_masks(boards.card.ref, part="test", calibration=val["ref"])
+    assert len(boards.calls) == 2
 
 
 def test_tampered_calibration_and_weight_changes_are_refused(boards):

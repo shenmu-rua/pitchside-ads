@@ -17,7 +17,7 @@ from PIL import Image
 
 from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import read_json, write_json, write_jsonl
-from odplatform.common.fingerprint import fingerprint_of, hash_file
+from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
 from odplatform.common.paths import get_workspace, raw_source_dir
 from odplatform.common.run import RUN_FILE, start_run
 from odplatform.common.runs import find_run
@@ -225,6 +225,16 @@ def _calibration(key: str, identity: dict) -> dict:
         or record["threshold"] != run["summary"]["threshold"]
     ):
         raise ConfigError("校准记录的模型、数据版本、划分或阈值不一致")
+    # 首版归档只有指标摘要。新记录同时绑定逐帧明细和入选阈值下的全部 PNG。
+    if "predictions_sha256" in record or "masks_fp" in record:
+        rows, masks = source.parent / "predictions.jsonl", source.parent / "masks"
+        if (
+            not rows.is_file()
+            or not masks.is_dir()
+            or hash_file(rows) != record.get("predictions_sha256")
+            or fingerprint_folder(masks) != record.get("masks_fp")
+        ):
+            raise ConfigError("校准记录的逐帧预测或掩膜已变化")
     return record
 
 
@@ -339,6 +349,8 @@ def evaluate_board_masks(
             "thresholds_from": run.ref if part == "val" else frozen["ref"],
             "selection": "max(global_iou, threshold)" if part == "val" else "frozen",
             "scenes": _by_scene(frames),
+            "predictions_sha256": hash_file(run.dir / "predictions.jsonl"),
+            "masks_fp": fingerprint_folder(run.dir / "masks"),
         }
         if part == "val":
             report["sweep"] = sweep
