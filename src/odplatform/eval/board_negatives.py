@@ -65,7 +65,7 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
     threshold = frozen["threshold"]
     dense = board_masks._probability_model(identity)
     retina_masks = not dense
-    expected = {"imgsz", "device"}
+    expected = board_masks._dense_keys(params) if dense else {"imgsz", "device"}
     if not dense:
         expected.update(("conf", "iou", "batch", "max_det", "rect"))
     if (

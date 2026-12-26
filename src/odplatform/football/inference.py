@@ -57,13 +57,14 @@ def _settings(entry: ModelEntry, validation: dict) -> tuple[dict, bool]:
         raise ConfigError("只接受单类栏面分割或标志四角点模型")
     dense = board and board_masks._probability_model(validation)
     params = validation.get("params")
-    keys = {"device", "imgsz"}
+    keys = board_masks._dense_keys(params) if dense else {"device", "imgsz"}
     if not dense:
         keys.update(("batch", "conf", "iou", "rect", "max_det"))
     if (
         not isinstance(params, dict)
         or set(params) != keys
         or not isinstance(params["device"], str)
+        or type(params["imgsz"]) is not int
         or params["imgsz"] != card.imgsz
         or (board and (validation.get("retina_masks") is not (not dense) or threshold >= 1))
         or (

@@ -270,6 +270,8 @@ def _configuration(target: EvalTarget, info: dict, config: dict, report: dict):
         expected_params = frozen["params"]
     elif dense:
         expected_params = {"imgsz": identity["imgsz"], "device": params["device"]}
+        if "hflip" in board_masks._dense_keys(params):
+            expected_params["hflip"] = True
     elif is_mask:
         _check(
             0 < params["iou"] <= 1

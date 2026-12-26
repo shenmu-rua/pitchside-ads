@@ -302,3 +302,37 @@ def test_bad_calibration_does_not_request_test_samples(boards, monkeypatch):
     with pytest.raises(ConfigError, match="掩膜验证"):
         evaluate_board_masks(boards.card.ref, part="test", calibration=boards.card.ref)
     assert requested == ["val"] and not boards.calls
+
+
+@pytest.mark.parametrize("bad", [1, "true", 0, {}, []])
+def test_invalid_mirror_option_precedes_dataset_lookup(bad):
+    with pytest.raises(ConfigError, match="镜像"):
+        evaluate_board_masks("unused", thresholds=[0.5], hflip=bad)
+
+
+def test_instances_cannot_average_class_confidence_as_probability(boards):
+    with pytest.raises(ConfigError, match="镜像"):
+        evaluate_board_masks(boards.card.ref, thresholds=[0.5], hflip=True)
+    assert not boards.calls
+
+
+@pytest.mark.parametrize(
+    "part,flag,expected", [("val", [], None), ("val", ["--hflip"], True), ("test", [], None)]
+)
+def test_mirror_cli_preserves_omitted_flag(monkeypatch, part, flag, expected):
+    from runpy import run_path
+
+    from click.testing import CliRunner
+
+    cmd = run_path(
+        str(Path(__file__).resolve().parents[2] / "scripts" / "evaluate_board_masks.py")
+    )["main"]
+    seen = []
+
+    def stop(model, **kwargs):
+        seen.append(kwargs["hflip"])
+        raise ConfigError("synthetic")
+
+    monkeypatch.setitem(cmd.callback.__globals__, "evaluate_board_masks", stop)
+    result = CliRunner().invoke(cmd, ["model", "--part", part, *flag])
+    assert result.exit_code == 1 and seen == [expected]

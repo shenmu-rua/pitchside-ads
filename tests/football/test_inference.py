@@ -22,9 +22,9 @@ if find_spec("cv2") is not None:
     pilot = run_path(str(HERE / "test_logo_obb.py"))["pilot"]
 
 
-@pytest.mark.parametrize("mode", ["instance", "pixel"])
+@pytest.mark.parametrize("mode", ["instance", "pixel", "mirror"])
 def test_replay_masks_including_confidence_ties_and_empty_frame(boards, monkeypatch, mode):
-    if mode == "pixel":
+    if mode in ("pixel", "mirror"):
         boards.card.predictor = "board-union"
         write_card(boards.root, boards.card)
 
@@ -35,17 +35,24 @@ def test_replay_masks_including_confidence_ties_and_empty_frame(boards, monkeypa
             return p
 
         def load(*args, **kw):
+            assert kw.get("hflip") is (True if mode == "mirror" else None)
             return SimpleNamespace(mask_device="cpu", predict_probabilities=predict)
 
         monkeypatch.setattr(board_masks, "load_predictor", load)
         monkeypatch.setattr(inference, "load_predictor", load)
     report = board_masks.evaluate_board_masks(
-        boards.card.ref, thresholds=[0.2, 0.7, 0.8, 0.95], device="cpu"
+        boards.card.ref, thresholds=[0.2, 0.7, 0.8, 0.95], device="cpu", hflip=mode == "mirror"
     )
     target, frozen = inference.validation_source(boards.card.ref, report["ref"])
     assert target.part == "val"
     runner = inference.CalibratedPredictor(target.model, frozen)
-    assert runner.threshold == (0.7 if mode == "pixel" else 0.8)
+    assert runner.threshold == (0.8 if mode == "instance" else 0.7)
+    if mode == "mirror":
+        for invalid in (1, 0, "true", False, None):
+            with pytest.raises(ConfigError, match="镜像"):
+                inference.CalibratedPredictor(
+                    target.model, {**frozen, "params": {**frozen["params"], "hflip": invalid}}
+                )
     for sample in target.samples:
         expected = runs_dir() / report["ref"] / "masks" / sample.id
         result = runner.predict(target.images / sample.id, (sample.width, sample.height))

@@ -24,7 +24,13 @@ from odplatform.eval.gate import GateError
 @click.option("--nms-iou", type=float, help="仅验证可设。默认沿用平台的 NMS IoU。")
 @click.option("--max-det", type=int, help="仅验证可设。默认沿用平台每帧实例数上限。")
 @click.option("--calibration", help="测试必填，使用已有的 mask-eval 验证运行引用。")
-def main(model, part, device, threshold, nms_iou, max_det, calibration):
+@click.option(
+    "--hflip",
+    is_flag=True,
+    default=None,
+    help="仅稠密验证。原图与镜像各预测一次，逆变换后平均概率。",
+)
+def main(model, part, device, threshold, nms_iou, max_det, calibration, hflip):
     """逐帧评估 MODEL 的可见广告栏分割。在验证集上选阈值，测试集上只报告。"""
     setup_logging()
     grid = threshold or (tuple(i / 20 for i in range(1, 20)) if part == "val" else None)
@@ -38,6 +44,7 @@ def main(model, part, device, threshold, nms_iou, max_det, calibration):
                 nms_iou=nms_iou,
                 max_det=max_det,
                 calibration=calibration,
+                hflip=hflip,
             )
     except GateError as exc:
         raise click.ClickException("\n".join(exc.problems)) from exc

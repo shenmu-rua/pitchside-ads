@@ -226,9 +226,10 @@ def test_cli_has_no_override(monkeypatch):
         assert cli.invoke(main, ["model", "--calibration", "val", option, "0"]).exit_code == 2
 
 
-def test_dense_negatives_only_use_frozen_pixel_threshold(fixture, monkeypatch):
+@pytest.mark.parametrize("flip", [False, True])
+def test_dense_negatives_only_use_frozen_pixel_threshold(fixture, monkeypatch, flip):
     monkeypatch.setattr(board_masks, "_probability_model", lambda identity: True)
-    params = {"device": "cpu", "imgsz": 320}
+    params = {"device": "cpu", "imgsz": 320, **({"hflip": True} if flip else {})}
     metrics = fixture.val.path("metrics.json")
     write_json(metrics, {**fixture.frozen, "params": params, "retina_masks": False})
     info = read_json(fixture.val.path("run.json"))

@@ -249,7 +249,8 @@ def test_obb_rejects_rehashed_corruption(pilot, case):
         verify(val["ref"])
 
 
-def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch):
+@pytest.mark.parametrize("flip", [None, True])
+def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch, flip):
     from types import SimpleNamespace
 
     import numpy as np
@@ -268,7 +269,7 @@ def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch):
         return p
 
     def load(entry, **params):
-        assert params == {"imgsz": 320, "device": "cpu"}
+        assert params == {"imgsz": 320, "device": "cpu", **({"hflip": True} if flip else {})}
         return SimpleNamespace(predict_probabilities=predict, mask_device="cpu")
 
     monkeypatch.setattr(board_masks, "load_predictor", load)
@@ -276,13 +277,16 @@ def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch):
     for unsupported in (dict(nms_iou=0.7), dict(max_det=30)):
         with pytest.raises(ConfigError, match="NMS"):
             evaluate(boards.card.ref, thresholds=[0.5], **unsupported)
-    val = evaluate(boards.card.ref, thresholds=[0.4, 0.6, 0.7, 0.8], device="cpu")
+    val = evaluate(boards.card.ref, thresholds=[0.4, 0.6, 0.7, 0.8], device="cpu", hflip=flip)
     assert val["retina_masks"] is False
     assert [r["global_iou"] for r in val["sweep"]] == [2 / 3, 1, 1, 0.5]
     assert verify(val["ref"])["threshold"] == 0.7
     test = evaluate(boards.card.ref, part="test", calibration=val["ref"])
     assert "sweep" not in test and test["thresholds"] == [0.7]
     assert verify(test["ref"])["global_iou"] == 1
+    assert test["params"] == val["params"] and test["params"].get("hflip") is flip
+    with pytest.raises(ConfigError, match="镜像"):
+        evaluate(boards.card.ref, part="test", calibration=val["ref"], hflip=not flip)
     assert calls == ["000.png", "001.png"] * 2
 
 

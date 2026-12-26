@@ -1,6 +1,6 @@
 """SoccerNet 可见广告栏像素评估。以原始索引 1 为真值，避免多边形近似和水平框误差。
 
-单类分割每帧只预测一次，按置信度合并实例或按像素概率二值化。同一版本的验证集最大化总交/总并，
+单类分割每帧共用一份预测结果，按置信度合并实例或按像素概率二值化。同一版本的验证集最大化总交/总并，
 平手取较高阈值。测试只加载成功的验证记录，不写模型卡。没有空帧时不能估计无栏误检率。
 """
 
@@ -185,6 +185,13 @@ def _probability_model(identity: dict) -> bool:
     return bool(name and PREDICTORS.entry(name).meta.get("mask_kind") == "probability")
 
 
+def _dense_keys(params: dict) -> set[str]:
+    """兼容单次预测旧记录。显式保存的镜像字段只能为布尔真值。"""
+    if not isinstance(params, dict) or ("hflip" in params and params["hflip"] is not True):
+        raise ConfigError("镜像校准参数 hflip 无效")
+    return {"device", "imgsz"} | ({"hflip"} if "hflip" in params else set())
+
+
 def _mask_adapter(runner, dense: bool):
     method = "predict_probabilities" if dense else "predict_masks"
     predict = getattr(runner, method, None)
@@ -285,6 +292,21 @@ def _calibration(key: str, identity: dict) -> dict:
         or record["threshold"] != run["summary"]["threshold"]
     ):
         raise ConfigError("校准记录的模型、数据版本、划分或阈值不一致")
+    params = record.get("params")
+    if (
+        not isinstance(params, dict)
+        or (
+            _probability_model(identity)
+            and (
+                set(params) != _dense_keys(params)
+                or type(params.get("imgsz")) is not int
+                or params["imgsz"] != identity["imgsz"]
+                or not isinstance(params.get("device"), str)
+            )
+        )
+        or (not _probability_model(identity) and "hflip" in params)
+    ):
+        raise ConfigError("校准记录的掩膜推理参数不一致")
     # 首版归档只有指标摘要。新记录同时绑定逐帧明细和入选阈值下的全部 PNG。
     if "predictions_sha256" in record or "masks_fp" in record:
         rows, masks = source.parent / "predictions.jsonl", source.parent / "masks"
@@ -307,8 +329,11 @@ def evaluate_board_masks(
     nms_iou: float | None = None,
     max_det: int | None = None,
     device: str = "",
+    hflip: bool | None = None,
 ) -> dict[str, Any]:
     """验证集上选阈值，测试集仅执行冻结的单个阈值。原始训练模型卡及别名保持不变。"""
+    if hflip is not None and (part != "val" or type(hflip) is not bool):
+        raise ConfigError("水平镜像参数只接受验证阶段的布尔值，测试从校准归档继承")
     provided_nms = nms_iou is not None or max_det is not None
     if part == "val":
         if calibration is not None or not thresholds or not all(0 < t < 1 for t in thresholds):
@@ -329,6 +354,8 @@ def evaluate_board_masks(
     target = check_gate(model, part="val")
     labels, identity = _source(target)
     dense = _probability_model(identity)
+    if hflip and not dense:
+        raise ConfigError("只有稠密像素概率模型能做水平镜像平均")
     if dense and provided_nms:
         raise ConfigError("像素概率模型不使用 NMS 或实例数上限")
     if part == "test":
@@ -343,6 +370,8 @@ def evaluate_board_masks(
             raise ConfigError("核对校准期间，模型或数据版本发生变化")
     elif dense:
         params = {"device": device, "imgsz": identity["imgsz"]}
+        if hflip:
+            params["hflip"] = True
     else:
         # 框架按 > conf 预筛，设置得比最小候选低，以便完整保留等于候选阈值的实例。
         params = {
@@ -390,7 +419,7 @@ def evaluate_board_masks(
             selected = grid.index(chosen["threshold"])
             frames = scores[selected]
             write_jsonl(run.path("predictions.jsonl"), frames)
-            # 所有阈值共享一次前向。只归档最终二值并集，测试集不生成候选结果。
+            # 所有阈值共享同一份对齐后的结果。只归档最终二值并集，测试集不生成候选结果。
             for index, row in enumerate(frames):
                 with Image.open(Path(work) / f"{index}.png") as levels:
                     levels.point(lambda k: 255 if k > selected else 0).save(
