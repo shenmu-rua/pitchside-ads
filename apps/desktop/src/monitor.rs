@@ -193,7 +193,13 @@ impl Monitor {
             return Some(hit);
         }
         let ticket = self.ticket();
-        if self.busy.len() >= PARALLEL || self.busy.contains(&(ticket, key)) {
+        // Source replay owns a single native decoder. A second rapid seek should wait
+        // for the old response, not enter the error cache as a transient HTTP 429.
+        if self.busy.len() >= PARALLEL
+            || self.busy.contains(&(ticket, key))
+            || (matches!(key, Key::Replay(_))
+                && self.busy.iter().any(|(_, k)| matches!(k, Key::Replay(_))))
+        {
             return None;
         }
         let src = self.source.as_ref()?.clone();
@@ -337,6 +343,23 @@ mod tests {
             thumbnail(ColorImage::new([1, 1024], Color32::WHITE)).size,
             [1, 126]
         );
+    }
+    #[test]
+    fn replay_lane_is_serial_even_during_a_job_switch() {
+        let ctx = Context::default();
+        let mut m = Monitor::default();
+        let c = Client::new(1, "").unwrap();
+        let previous = Key::Replay(Target::Frame(12));
+        m.busy.insert((m.ticket(), previous));
+        m.reset();
+        m.source = Some(Source {
+            job: "x".into(),
+            still: false,
+            frames_sha256: None,
+            file_sha256: None,
+        });
+        assert!(m.picture(Key::Replay(Target::Time(99)), &c, &ctx).is_none());
+        assert_eq!(m.busy.len(), 1);
     }
     #[test]
     fn a_layer_frame_and_source_timestamp_can_never_alias() {
