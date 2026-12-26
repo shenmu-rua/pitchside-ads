@@ -103,3 +103,51 @@ def test_successful_training_writes_the_model_card(dataset_version):
     }
     assert card.metrics == result.metrics
     assert card.predictor == "demo"  # 训练器声明的预测器（D6）
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_temporary_training_copy_is_isolated_no_test_and_local_cleanup(
+    dataset_version, monkeypatch, fail
+):
+    from odplatform.common.fingerprint import fingerprint_folder
+    from odplatform.train.registry import TRAINERS
+
+    plan = plan_training(recipe())
+    original = plan.job.data_yaml.parent
+    expected = {part: fingerprint_folder(original / part) for part in ("train", "val")}
+    before = hash_file(plan.job.data_yaml)
+    demo = TRAINERS.get("demo")
+    run_original = demo.train
+    seen = []
+
+    def isolated(self, job, out, on_epoch):
+        temp = job.data_yaml.parent
+        seen.append(temp)
+        assert temp.parent == out.parent
+        assert {f.name for f in temp.iterdir()} == {"train", "val", job.data_yaml.name}
+        assert not (temp / "test").exists()
+        assert hash_file(job.data_yaml) == before
+        assert {p: fingerprint_folder(temp / p) for p in expected} == expected
+        train_label = temp / "train" / "labels" / "img_00.txt"
+        assert not train_label.samefile(original / "train" / "labels" / "img_00.txt")
+        train_label.write_text("mutated", encoding="utf-8")
+        if fail:
+            raise RuntimeError("interrupted")
+        return run_original(self, job, out, on_epoch)
+
+    monkeypatch.setitem(TRAINERS.entry("demo").meta, "temporary_train_val", True)
+    monkeypatch.setattr(demo, "train", isolated)
+    if fail:
+        with pytest.raises(RuntimeError, match="interrupted"):
+            train(plan)
+    else:
+        run, result = train(plan)
+        assert result.weights.is_file() and (run.dir / "metrics.csv").is_file()
+        assert read_json(run.dir / "run.json")["summary"]["training_copy"] == {
+            "temporary": True,
+            "parts": expected,
+            "yaml_sha256": before,
+        }
+    assert len(seen) == 1 and not seen[0].exists()
+    assert verify_version(dataset_version, deep=True) == []
+    assert TRAINERS.entry("board-union").meta["temporary_train_val"] is True

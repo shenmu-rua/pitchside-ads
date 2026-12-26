@@ -11,14 +11,16 @@ from __future__ import annotations
 
 import copy
 import shutil
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from odplatform.common.errors import ConfigError, OdpError
 from odplatform.common.fileio import read_yaml
-from odplatform.common.fingerprint import fingerprint_of, hash_file
+from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
 from odplatform.common.paths import run_dir
 from odplatform.common.run import CONFIG_FILE, Run
 from odplatform.common.runs import find_run
@@ -173,13 +175,39 @@ def run_training(plan: TrainPlan, *, run: Run) -> TrainResult:
     return result
 
 
+@contextmanager
+def _training_copy(plan: TrainPlan, run: Run):
+    """默认保留完整副本。声明只读训练与验证输入的训练器可选择短期副本。"""
+    export = plan.job.data_yaml.parent
+    if not TRAINERS.entry(plan.trainer_name).meta.get("temporary_train_val", False):
+        dest = run.dir / "data"
+        shutil.copytree(export, dest)
+        yield dest / plan.job.data_yaml.name
+        return
+
+    # 新建唯一临时目录，只在此处准备完整的两份输入。退出上下文仅释放本次副本。
+    with TemporaryDirectory(dir=run.dir, prefix="trainval-") as temp:
+        dest = Path(temp)
+        yaml = dest / plan.job.data_yaml.name
+        shutil.copy2(plan.job.data_yaml, yaml)
+        hashes = {}
+        for part in ("train", "val"):
+            shutil.copytree(export / part, dest / part)
+            hashes[part] = fingerprint_folder(dest / part)
+            if hashes[part] != fingerprint_folder(export / part):
+                raise TrainError(f"{part} 副本与发布版本内容不一致")
+        if hash_file(yaml) != hash_file(plan.job.data_yaml):
+            raise TrainError("训练副本配置与发布版本内容不一致")
+        run.summary["training_copy"] = {
+            "temporary": True,
+            "parts": hashes,
+            "yaml_sha256": hash_file(yaml),
+        }
+        yield yaml
+
+
 def _train_and_archive(plan: TrainPlan, run: Run, tracker: Tracker, metrics: Path) -> TrainResult:
     version = plan.version
-    export = plan.job.data_yaml.parent
-    shutil.copytree(export, run.dir / "data")  # 训练用副本：框架往里写什么都不影响数据集版本
-    job = replace(
-        plan.job, data_yaml=run.dir / "data" / plan.job.data_yaml.name, tracking_uri=tracker.uri
-    )
     out = run.dir / "framework"
     out.mkdir(parents=True, exist_ok=True)
 
@@ -187,7 +215,9 @@ def _train_and_archive(plan: TrainPlan, run: Run, tracker: Tracker, metrics: Pat
         append_epoch(metrics, row)
         tracker.log_epoch(row)
 
-    result = plan.trainer.train(job, out, on_epoch)
+    with _training_copy(plan, run) as copied_yaml:
+        job = replace(plan.job, data_yaml=copied_yaml, tracking_uri=tracker.uri)
+        result = plan.trainer.train(job, out, on_epoch)
     if result.task != job.task:
         raise TrainError(f"训练器返回任务 {result.task} 与数据集任务 {job.task} 不符")
 

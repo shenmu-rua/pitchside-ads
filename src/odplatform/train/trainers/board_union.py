@@ -184,6 +184,7 @@ def _validate(model, frames, batch, device):
     extra="train",
     predictor="board-union",
     evidence="board_union",
+    temporary_train_val=True,
 )
 class BoardUnionTrainer:
     def __init__(self, *, model: str = "yolo11s-seg.pt"):
