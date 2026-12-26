@@ -1,0 +1,32 @@
+# 注册表继续使用 ultralytics，新增布尔参数由 UltralyticsTrainer 读取。
+dataset: football-logo-ee@2f4c5d36ca44
+trainer:
+  name: ultralytics
+  params:
+    model: yolo11s-obb.pt
+    logo_strip: true
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  amp: bf16
+  cache: false
+  rect: false
+  mosaic: 1.0
+  close_mosaic: 10
+  degrees: 20.0
+  translate: 0.1
+  scale: 0.5
+  shear: 0.0
+  perspective: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mixup: 0.0
+  cutmix: 0.0
+  copy_paste: 0.0
+tracking:
+  mlflow: true
+  experiment: football-logo-ee

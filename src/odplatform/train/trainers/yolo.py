@@ -56,6 +56,7 @@ class UltralyticsTrainer:
         gap_gain: 水平缺口附近边缘的额外权重。
         radius_px: 边缘带半径，单位为网络输入像素。
         span_px: 水平缺口向左右各自搜索的距离，单位为网络输入像素。
+        logo_strip: 为单类栏内标志 OBB 训练启用四角约束长条拼接。
     """
 
     def __init__(
@@ -66,16 +67,20 @@ class UltralyticsTrainer:
         gap_gain: float = 0.0,
         radius_px: int = 4,
         span_px: int = 32,
+        logo_strip: bool = False,
     ) -> None:
         if Path(model).name != model or "/" in model or "\\" in model or not model.endswith(".pt"):
             raise ConfigError("预训练权重须为 models/pretrained 下的 .pt 文件名")
         self.model = model
+        self.logo_strip = logo_strip
         self.boundary = BoundarySpec(edge_gain, gap_gain, radius_px, span_px)
 
     def input_files(self) -> dict[str, Path]:
         files = {"pretrained": pretrained_dir() / self.model}
         if self.boundary.enabled:
             files["board_boundary"] = Path(__file__).resolve().parents[1] / "board_boundary.py"
+        if self.logo_strip:
+            files["logo_strip"] = Path(__file__).resolve().parents[1] / "logo_strip.py"
         return files
 
     def defaults(self) -> dict[str, Any]:
@@ -120,6 +125,14 @@ class UltralyticsTrainer:
         if not job.data_yaml.is_file():
             problems.append(f"找不到 {job.data_yaml}")
         problems.extend(self.boundary.preflight(job))
+        if self.logo_strip:
+            if job.task != "obb" or job.classes != ("logo",):
+                problems.append("长条拼接仅适用于单类 logo 四角框训练")
+            for key in ("rect", "workers", "shear", "perspective", "mixup", "cutmix", "copy_paste"):
+                if job.framework.get(key):
+                    problems.append(f"长条拼接需关闭 framework.{key}，使用主进程记录几何变换")
+            if not job.framework.get("mosaic"):
+                problems.append("长条拼接需要正数 framework.mosaic")
         return problems
 
     def train(
@@ -165,10 +178,16 @@ class UltralyticsTrainer:
             "name": out.name,
             "exist_ok": True,
         }
+        if self.logo_strip:
+            from odplatform.train.logo_strip import LogoStripTrainer
+
+            args["trainer"] = LogoStripTrainer
         with _mlflow_settings(job.tracking_uri):
             results = model.train(**args)
         if hook is not None:
             write_json(out / "boundary.json", hook.evidence(model.trainer))
+        if self.logo_strip:
+            write_json(out / "logo_strip.json", model.trainer.strip_evidence())
         final = getattr(results, "results_dict", {}) or {}
         return TrainResult(
             weights=Path(model.trainer.best),

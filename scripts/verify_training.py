@@ -143,6 +143,47 @@ def _check_boundary(folder, config, inputs, args):
     return {**data, "source_sha256": inputs["board_boundary_sha256"]}
 
 
+def _check_logo(folder, config, inputs, args):
+    """核对普通旋转与长条拼接的几何参数，避免把原始增强误记成对照组。"""
+    enabled = config["trainer"]["params"].get("logo_strip", False)
+    evidence = folder / "framework" / "logo_strip.json"
+    if args.get("task") == "obb":
+        for key in (
+            "degrees",
+            "mosaic",
+            "close_mosaic",
+            "rect",
+            "scale",
+            "translate",
+            "flipud",
+            "fliplr",
+            "shear",
+            "perspective",
+            "mixup",
+            "cutmix",
+            "copy_paste",
+        ):
+            _check(args[key] == config["framework"][key], f"标志增强参数 {key} 不一致")
+    if not enabled:
+        _check(not evidence.exists() and "logo_strip_sha256" not in inputs, "未启用的长条拼接实验")
+        return None
+    data = read_json(evidence)
+    _check(
+        args["task"] == "obb"
+        and args["workers"] == 0
+        and data["outputs"] >= data["stacked"] > 0
+        and data["boxes"] > 0
+        and data["filtered"] == 0
+        and data["min_margin"] >= 0
+        and data["min_side"] >= 2
+        and data["margin_px"] == 8
+        and data["gap_px"] == 16
+        and len(inputs.get("logo_strip_sha256", "")) == 64,
+        "长条拼接未生效或存在出界、过滤及参数错误",
+    )
+    return {**data, "source_sha256": inputs["logo_strip_sha256"]}
+
+
 def _checkpoint(entry, framework):
     """仅对由本地训练产生且来源可信的权重显式启用。默认核验不反序列化权重。"""
     from ultralytics import YOLO
@@ -221,6 +262,7 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     )
     booked = _check_runtime(config["framework"], args, card.task)
     boundary = _check_boundary(folder, config, inputs, args)
+    strip = _check_logo(folder, config, inputs, args)
     split = version.split()
     counts = {part: len(split.ids(part)) for part in PARTS}
     _check(all(counts.values()), "训练、验证、测试必须都有样本")
@@ -266,6 +308,7 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
         "validation": card.metrics,
         "framework": booked,
         "boundary": boundary,
+        "logo_strip": strip,
         "checkpoint": _checkpoint(entry, config["framework"]) if trusted_checkpoint else None,
     }
 
