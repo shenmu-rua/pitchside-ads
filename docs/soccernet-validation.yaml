@@ -11,5 +11,6 @@ groups:
     - football-board-sn/mask-eval/20261226-163700-c22e
   boundary:
     - football-board-sn/mask-eval/20261226-165718-6285
+    - football-board-sn/mask-eval/20261226-171908-8848
   union: []
   union_edge: []
