@@ -90,6 +90,25 @@ class UltralyticsPredictor:
                 )
         return found
 
+    def predict_masks(self, image: Path) -> list[tuple[str, float, Any]]:
+        """单帧实例的类别、置信度和原图大小的二值数组。保留遮挡孔，不经外接框或轮廓中转。"""
+        yolo = self._load()
+        if yolo.task != "segment":
+            raise OdpError("只有 segment 权重能输出实例掩膜")
+        (result,) = yolo.predict(str(image), retina_masks=True, half=False, save=False, **self.args)
+        boxes = result.boxes
+        self.mask_device = str(boxes.conf.device)
+        if not len(boxes):
+            return []
+        if result.masks is None or result.masks.shape != (len(boxes), *result.orig_shape):
+            raise OdpError(f"{image.name} 的掩膜数量或尺寸与原图不匹配")
+        # 先转到 CPU，再展开框内存储的稀疏掩膜，避免分配 N × H × W 的显存。
+        pixels = result.masks.cpu().numpy().data
+        return [
+            (self.classes[int(k)], float(score), mask)
+            for k, score, mask in zip(boxes.cls.tolist(), boxes.conf.tolist(), pixels, strict=True)
+        ]
+
     def _load(self) -> Any:
         """第一次用到时才加载权重，并核对权重里的类别表。"""
         if self._yolo is None:
