@@ -19,8 +19,9 @@ from odplatform.common.run import Run
 from odplatform.common.runs import RUN_REF, list_runs
 from odplatform.eval.football_selection import (
     select_board_protocol,
-    select_final_logo,
+    select_logo_protocol,
     verify_lineage,
+    verify_logo_conditions,
 )
 
 BOARD = "football-board-sn@f0ada83eb26d"
@@ -28,7 +29,7 @@ LOGO = "football-logo-ee@2f4c5d36ca44"
 
 _RELEASES = {
     BOARD: ("board", "soccernet", "mask-eval", select_board_protocol),
-    LOGO: ("logo", "exposure", "obb-eval", select_final_logo),
+    LOGO: ("logo", "exposure", "obb-eval", select_logo_protocol),
 }
 
 
@@ -69,6 +70,8 @@ def _decision(report: dict, commit: str) -> dict:
         stats = select(rows)
         if task == "board":
             verify_lineage(rows, stats)
+        else:
+            verify_logo_conditions(rows)
         best = next(
             row
             for row in rows

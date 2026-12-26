@@ -18,7 +18,8 @@ REFINEMENTS = ("tune", "phase", "large", "detail", "fragments", "background", "j
 SHORT_ACCUMULATION = tuple(f"{g}_n8" for g in LOGO_GROUPS)
 CONTEXT_GROUPS = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
 ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS
-ALL_LOGO_GROUPS = LOGO_GROUPS + SHORT_ACCUMULATION
+LOGO_ADDITIONS = ("strip_window_n8",)
+ALL_LOGO_GROUPS = LOGO_GROUPS + SHORT_ACCUMULATION + LOGO_ADDITIONS
 MIN_GAIN = Fraction("0.005")
 MIN_WINS = 2
 
@@ -203,6 +204,52 @@ def select_board_protocol(rows: list[dict]) -> dict:
     _index(rows, ALL_BOARD_GROUPS)
     previous = select_final_board([r for r in rows if r["group"] not in CONTEXT_GROUPS])
     return _next_stage(rows, previous, CONTEXT_GROUPS, "context")
+
+
+def select_logo_protocol(rows: list[dict]) -> dict:
+    """保留原几何和调整累积的两次选择，追加候选只比较第二次的赢家。"""
+    _index(rows, ALL_LOGO_GROUPS)
+    previous = select_final_logo([r for r in rows if r["group"] not in LOGO_ADDITIONS])
+    return _next_stage(rows, previous, LOGO_ADDITIONS, "additional")
+
+
+def logo_conditions(group: str) -> dict:
+    """只列锁定配方应产生的实际计数，允许随机的取景次数另行记录。"""
+    if group not in ALL_LOGO_GROUPS:
+        raise ConfigError("未知标志定位组")
+    short = group.endswith("_n8")
+    return {
+        "steps": 204 if short else 25,
+        "nonzero_lr_steps": 203 if short else 24,
+        "pure_single_steps": 25 if short else 2,
+        "tail_batches": 0 if short else 15,
+        "stacked": 1330 if group.startswith("strip") else 0,
+        "window_donors": 3990 if "_window_" in group else 0,
+    }
+
+
+def verify_logo_conditions(rows: list[dict]) -> None:
+    """从已提交的实际计数复核，未启用子窗时不能出现任何取景记录。"""
+    for row in rows:
+        group = row["group"]
+        expected = logo_conditions(group)
+        evidence = row.get("sampling")
+        if not isinstance(evidence, dict) or any(
+            type(evidence.get(k)) is not int or evidence[k] != v for k, v in expected.items()
+        ):
+            raise ConfigError(f"{group} 的标志更新、尾批或拼接计数不符")
+        applied = evidence.get("windows")
+        eligible = evidence.get("eligible")
+        excluded = evidence.get("excluded_boxes")
+        if not (
+            all(type(x) is int for x in (applied, eligible, excluded))
+            and (
+                0 < applied <= eligible <= expected["window_donors"] and excluded >= applied
+                if expected["window_donors"]
+                else applied == eligible == excluded == 0
+            )
+        ):
+            raise ConfigError(f"{group} 的标志子窗取景记录不符")
 
 
 def context_conditions(group: str) -> dict:

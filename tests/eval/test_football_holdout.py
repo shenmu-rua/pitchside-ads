@@ -22,6 +22,7 @@ from odplatform.eval.football_selection import (
     REFINEMENTS,
     SEEDS,
     context_conditions,
+    logo_conditions,
 )
 
 COMMIT = "a" * 40
@@ -48,6 +49,14 @@ def _setup(monkeypatch, dataset=gate.BOARD):
                 "split_fp": "split",
                 "weights_sha256": suffix,
             }
+            if task == "logo":
+                count = int("_window_" in group)
+                row["sampling"] = {
+                    **logo_conditions(group),
+                    "eligible": count,
+                    "windows": count,
+                    "excluded_boxes": count,
+                }
             if group == "boundary":
                 row["mask_ratio"] = 4
             if group in CONTEXT_GROUPS:
@@ -374,3 +383,14 @@ def test_context_source_and_geometry_are_bound_to_holdout(workspace, monkeypatch
     with pytest.raises(ConfigError, match="整图语义"):
         gate.authorize(f.frozen, f.stage)
     assert not gate._ticket(gate.BOARD, f.stage).exists()
+
+
+def test_logo_rechecks_window_counts_even_after_rehash(workspace, monkeypatch):
+    fixture = _setup(monkeypatch, gate.LOGO)
+    doc = fixture.doc
+    row = next(r for r in doc["rows"] if r["group"] == "strip_window_n8")
+    row["sampling"]["windows"] = 0
+    doc["fingerprint"] = fingerprint_of({"rows": doc["rows"], "selection": doc["statistics"]})
+    with pytest.raises(ConfigError, match="标志子窗"):
+        gate.authorize(fixture.frozen, fixture.stage)
+    assert not gate._ticket(gate.LOGO, fixture.stage).exists()

@@ -299,3 +299,33 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
             select_board_protocol(bad)
     same = rows_for(BOARD + EXTRA_BOARD + CONTEXT)
     assert select_board_protocol(same)["selected_group"] == "ratio4"
+
+
+def test_extra_logo_selection_compares_with_second_winner_and_requires_all_seeds():
+    from odplatform.eval.football_selection import (
+        LOGO_ADDITIONS,
+        select_final_logo,
+        select_logo_protocol,
+    )
+
+    assert LOGO_ADDITIONS[0] == "strip_window_n8"
+    rows = rows_for(
+        LOGO + EXTRA_LOGO + LOGO_ADDITIONS,
+        primary={
+            "strip": (0.6, 0.61, 0.64),
+            "rotation_n8": (0.62, 0.63, 0.67),
+            "strip_window_n8": (0.63, 0.635, 0.67),
+        },
+    )
+    result = select_logo_protocol(rows[::-1])
+    previous = select_final_logo(rows[:18])
+    assert previous["original"] == result["original"]
+    assert previous["comparison"] == result["comparison"]
+    assert result["additional"]["baseline_group"] == previous["selected_group"] == "rotation_n8"
+    assert result["selected_group"] == "strip_window_n8" and result["selected_seed"] == 2026
+    assert result["additional"]["groups"]["strip_window_n8"]["primary_mean_delta"] == 0.005
+    for bad in (rows[:18], rows[:-1], [*rows, rows[-1]]):
+        with pytest.raises(ConfigError):
+            select_logo_protocol(bad)
+    rows[18]["secondary"] = 0.8
+    assert select_logo_protocol(rows)["selected_group"] == "rotation_n8"

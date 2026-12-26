@@ -23,8 +23,9 @@ from odplatform.eval.football_selection import (
     SEEDS,
     context_conditions,
     select_board_protocol,
-    select_final_logo,
+    select_logo_protocol,
     verify_lineage,
+    verify_logo_conditions,
 )
 from odplatform.train.overrides import merge
 from odplatform.train.recipe import load_recipe
@@ -99,7 +100,10 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
     else:
         _require(group in ALL_LOGO_GROUPS, "未知定位组")
         base = group.removesuffix("_n8")
-        name = "football-logo-ee-strip" if base == "strip" else "football-logo-ee"
+        name = {
+            "strip": "football-logo-ee-strip",
+            "strip_window": "football-logo-ee-strip-window",
+        }.get(base, "football-logo-ee")
         if group.endswith("_n8"):
             name += "-n8"
         if base == "rotation":
@@ -189,18 +193,33 @@ def _read_candidate(task, group, ref, trusted):
             f"{ref} 标志验证样本数异常或无正确定位，不能冻结",
         )
         trace = training["optimizer_trace"]
+        strip, window = training["logo_strip"], training["logo_window"]
         _require(
             trace
-            and trace["nonzero_lr_steps"] == (203 if group.endswith("_n8") else 24)
-            and trace["tail_batches"] == (0 if group.endswith("_n8") else 15),
-            "实际优化次数或尾批与标志对照不符",
+            and trace["train_images"] == 19
+            and (strip is not None) == group.startswith("strip")
+            and (window is not None) == ("_window_" in group)
+            and (window is None or (window["seed"] == seed and window["train_boxes"] == 69)),
+            "标志训练图、拼接或子窗记录与配方不符",
         )
+        sampling = {
+            **{
+                k: trace[k]
+                for k in ("steps", "nonzero_lr_steps", "pure_single_steps", "tail_batches")
+            },
+            "stacked": strip["stacked"] if strip else 0,
+            "window_donors": window["seen"] if window else 0,
+            "eligible": window["eligible"] if window else 0,
+            "windows": window["applied"] if window else 0,
+            "excluded_boxes": window["excluded_boxes"] if window else 0,
+        }
         primary, secondary = evidence["AP50-95"], evidence["AP50"]
     return {
         "group": group,
         "seed": seed,
         "mask_ratio": ratio,
         "imgsz": framework["imgsz"],
+        **({"sampling": sampling} if task == "logo" else {}),
         **(parent or {}),
         **(
             {k: framework.get(k) for k in context_conditions(group)}
@@ -246,9 +265,11 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
     for key in ("dataset_fp", "split_fp", "lock"):
         _require(len({r[key] for r in rows}) == 1, f"候选的 {key} 不一致")
     rows.sort(key=lambda r: (order.index(r["group"]), r["seed"]))
-    stats = select_board_protocol(rows) if task == "board" else select_final_logo(rows)
+    stats = select_board_protocol(rows) if task == "board" else select_logo_protocol(rows)
     if task == "board":
         verify_lineage(rows, stats)
+    else:
+        verify_logo_conditions(rows)
     chosen = next(
         r
         for r in rows

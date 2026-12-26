@@ -7,7 +7,12 @@ import pytest
 
 from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import write_json
-from odplatform.eval.football_selection import CONTEXT_GROUPS, SEEDS, context_conditions
+from odplatform.eval.football_selection import (
+    CONTEXT_GROUPS,
+    SEEDS,
+    context_conditions,
+    logo_conditions,
+)
 
 
 @pytest.fixture
@@ -28,8 +33,21 @@ def manifest(selector, task="board"):
 
 def _fake(task, group, ref, trusted):
     seed = int(ref.split("/")[-1])
+    count = int("_window_" in group)
     return {
         "seed": seed,
+        **(
+            {
+                "sampling": {
+                    **logo_conditions(group),
+                    "eligible": count,
+                    "windows": count,
+                    "excluded_boxes": count,
+                }
+            }
+            if task == "logo"
+            else {}
+        ),
         "group": group,
         "model": f"model/{ref}",
         "weights_sha256": f"weight/{ref}",
@@ -199,3 +217,43 @@ def test_independent_context_recipe(workspace, selector, group, size, phase, deg
     assert selector._validation_params("board", group) == dict(device="0", imgsz=size)
     with pytest.raises(ConfigError, match="父权重"):
         selector._recipe(group, 2026, None, parent={"parent": "unplanned"})
+
+
+def test_window_recipe_changes_only_donor_sampling(workspace, selector):
+    import shutil
+
+    pytest.importorskip("ultralytics")
+    shutil.copytree(
+        Path(__file__).resolve().parents[2] / "configs", workspace / "configs", dirs_exist_ok=True
+    )
+    control, fp = selector._recipe("strip_n8", 137, None)
+    window, fp2 = selector._recipe("strip_window_n8", 137, None)
+    assert fp != fp2
+    assert window["trainer"]["params"].pop("logo_window") is True
+    assert window == control
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "nonzero_lr_steps",
+        "steps",
+        "tail_batches",
+        "stacked",
+        "window_donors",
+        "eligible",
+        "windows",
+        "excluded_boxes",
+        "pure_single_steps",
+    ],
+)
+def test_wrong_sampling_never_freezes(selector, monkeypatch, field):
+    def bad(task, group, ref, trusted):
+        result = _fake(task, group, ref, trusted)
+        if group == "strip_window_n8":
+            result["sampling"][field] = False if field == "tail_batches" else 0
+        return result
+
+    monkeypatch.setattr(selector, "_read_candidate", bad)
+    with pytest.raises(ConfigError, match="标志"):
+        selector.choose(manifest(selector, "logo"))
