@@ -3,6 +3,7 @@ task: logo
 groups:
   default:
     - football-logo-ee/obb-eval/20261227-033714-0d84
+    - football-logo-ee/obb-eval/20261227-034223-e73a
   rotation: []
   strip: []
   default_n8: []
