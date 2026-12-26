@@ -1,0 +1,26 @@
+# 配置参数、两份预训练摘要与对照见 docs/football-context.md。默认 native。
+dataset: football-board-sn@f0ada83eb26d
+trainer: {name: board-context, params: {model: yolo11s-seg.pt, fusion: false}}
+framework:
+  epochs: 80
+  imgsz: 1536
+  phase: true
+  degrees: 4.0
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  device: "0"
+  amp: bf16
+  encoder_lr: 0.00015
+  lr: 0.001
+  weight_decay: 0.01
+  warmup_epochs: 3
+  min_lr_ratio: 0.05
+  grad_clip: 10.0
+  positive_weight: 2.0
+  edge_gain: 0.0
+  radius_px: 4
+  ema_decay: 0.99
+  ema_ramp: 100.0
+tracking: {mlflow: true, experiment: football-board-sn}
