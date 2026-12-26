@@ -1,0 +1,15 @@
+# 各组按 42、137、2026 列出。命令核对训练记录中的实际种子，拒绝不完整清单。
+task: board
+groups:
+  ratio4:
+    - football-board-sn/mask-eval/20261226-142534-f015
+    - football-board-sn/mask-eval/20261226-151003-47d7
+    - football-board-sn/mask-eval/20261226-153046-000a
+  ratio2:
+    - football-board-sn/mask-eval/20261226-155241-2380
+    - football-board-sn/mask-eval/20261226-161420-efa4
+    - football-board-sn/mask-eval/20261226-163700-c22e
+  boundary:
+    - football-board-sn/mask-eval/20261226-165718-6285
+  union: []
+  union_edge: []
