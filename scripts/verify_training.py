@@ -12,7 +12,7 @@ import click
 
 from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.fileio import read_csv, read_json, read_yaml
-from odplatform.common.fingerprint import hash_file
+from odplatform.common.fingerprint import fingerprint_folder, hash_file
 from odplatform.common.paths import area_dir, pretrained_dir, run_dir
 from odplatform.common.run import CONFIG_FILE, RUN_FILE
 from odplatform.common.runs import RUN_REF
@@ -628,6 +628,18 @@ AUDITORS = {
 }
 
 
+def _check_training_copy(data_yaml: Path, evidence: dict) -> None:
+    """只读发布目录重算复制前摘要，排除框架随后产生的缓存。"""
+    _check(
+        isinstance(evidence, dict)
+        and evidence.get("temporary") is True
+        and evidence.get("yaml_sha256") == hash_file(data_yaml)
+        and evidence.get("parts")
+        == {part: fingerprint_folder(data_yaml.parent / part) for part in ("train", "val")},
+        "训练与验证临时副本的分区或摘要不符",
+    )
+
+
 def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     """仅接受完整训练引用。所有核对通过才返回成功结果。"""
     _check(RUN_REF.fullmatch(ref), "请提供完整训练引用")
@@ -681,6 +693,12 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
         and inputs["data_run"] == version.info["created_by"],
         "数据版本、指纹或发布运行不符",
     )
+    if trainer.meta.get("temporary_train_val") or config["trainer"]["params"].get(
+        "optimizer_trace"
+    ):
+        _check_training_copy(
+            version.path / version.info["export"]["data_yaml"], summary.get("training_copy")
+        )
     settings = version.info["settings"]
     args = read_yaml(folder / "framework" / "args.yaml")
     _check(

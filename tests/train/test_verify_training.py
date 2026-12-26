@@ -387,3 +387,28 @@ def test_detects_drift_even_when_saved_digest_is_correct(tmp_path, monkeypatch):
         model.reader.bias.add_(0.001)
     with pytest.raises(ValueError, match="冻结张量"):
         check(doc, args, inputs, model)
+
+
+@pytest.mark.parametrize("bad", ["missing", "type", "test", "train", "val", "yaml"])
+def test_temporary_copy_is_bound_to_two_published_parts(tmp_path, bad):
+    from odplatform.common.fingerprint import fingerprint_folder, hash_file
+
+    path = tmp_path / "data.yaml"
+    path.write_bytes(b"test-only-config")
+    parts = {}
+    for part in ("train", "val"):
+        (tmp_path / part).mkdir()
+        (tmp_path / part / "item").write_bytes(part.encode())
+        parts[part] = fingerprint_folder(tmp_path / part)
+    evidence = {"temporary": True, "yaml_sha256": hash_file(path), "parts": parts}
+    audit["_check_training_copy"](path, evidence)
+    if bad == "missing":
+        evidence = None
+    elif bad == "type":
+        evidence["temporary"] = 1
+    elif bad == "yaml":
+        path.write_bytes(b"changed")
+    else:
+        parts[bad] = "different"
+    with pytest.raises(ValueError, match="临时副本"):
+        audit["_check_training_copy"](path, evidence)

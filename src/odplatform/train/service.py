@@ -177,9 +177,10 @@ def run_training(plan: TrainPlan, *, run: Run) -> TrainResult:
 
 @contextmanager
 def _training_copy(plan: TrainPlan, run: Run):
-    """默认保留完整副本。声明只读训练与验证输入的训练器可选择短期副本。"""
+    """默认保留完整副本。训练器或特定配方可选择仅含训练、验证的短期副本。"""
     export = plan.job.data_yaml.parent
-    if not TRAINERS.entry(plan.trainer_name).meta.get("temporary_train_val", False):
+    temporary = TRAINERS.entry(plan.trainer_name).meta.get("temporary_train_val", False)
+    if not temporary and getattr(plan.trainer, "temporary_train_val", False) is not True:
         dest = run.dir / "data"
         shutil.copytree(export, dest)
         yield dest / plan.job.data_yaml.name

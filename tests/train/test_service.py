@@ -106,8 +106,9 @@ def test_successful_training_writes_the_model_card(dataset_version):
 
 
 @pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize("per_recipe", [False, True])
 def test_temporary_training_copy_is_isolated_no_test_and_local_cleanup(
-    dataset_version, monkeypatch, fail
+    dataset_version, monkeypatch, fail, per_recipe
 ):
     from odplatform.common.fingerprint import fingerprint_folder
     from odplatform.train.registry import TRAINERS
@@ -135,7 +136,10 @@ def test_temporary_training_copy_is_isolated_no_test_and_local_cleanup(
             raise RuntimeError("interrupted")
         return run_original(self, job, out, on_epoch)
 
-    monkeypatch.setitem(TRAINERS.entry("demo").meta, "temporary_train_val", True)
+    if per_recipe:
+        monkeypatch.setattr(plan.trainer, "temporary_train_val", True, raising=False)
+    else:
+        monkeypatch.setitem(TRAINERS.entry("demo").meta, "temporary_train_val", True)
     monkeypatch.setattr(demo, "train", isolated)
     if fail:
         with pytest.raises(RuntimeError, match="interrupted"):
@@ -151,3 +155,11 @@ def test_temporary_training_copy_is_isolated_no_test_and_local_cleanup(
     assert len(seen) == 1 and not seen[0].exists()
     assert verify_version(dataset_version, deep=True) == []
     assert TRAINERS.entry("board-union").meta["temporary_train_val"] is True
+
+
+def test_logo_temp_copy_does_not_change_other_yolo_recipes():
+    from odplatform.train.registry import TRAINERS
+
+    trainer = TRAINERS.get("ultralytics")
+    assert trainer(optimizer_trace=True).temporary_train_val is True
+    assert trainer().temporary_train_val is False

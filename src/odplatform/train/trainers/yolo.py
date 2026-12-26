@@ -81,6 +81,8 @@ class UltralyticsTrainer:
         self.logo_strip = logo_strip
         self.logo_window = logo_window
         self.optimizer_trace = optimizer_trace
+        # 固定标志对照只需在训练期间读写训练、验证副本，框架缓存随该副本释放。
+        self.temporary_train_val = optimizer_trace
         self.boundary = BoundarySpec(edge_gain, gap_gain, radius_px, span_px)
 
     def input_files(self) -> dict[str, Path]:
