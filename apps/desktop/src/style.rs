@@ -50,8 +50,22 @@ pub fn configure(ctx: &egui::Context) {
     v.hyperlink_color = LIME;
     v.button_frame = true;
     v.window_shadow = egui::Shadow::NONE;
-    ctx.set_visuals(v);
-    ctx.style_mut(|s| {
+    // A light OS style can arrive after app creation. Keep all control palettes legible
+    // against the fixed broadcast canvas during that first frame and later theme changes.
+    ctx.set_theme(egui::ThemePreference::Dark);
+    v.widgets.inactive.bg_fill = ALT;
+    v.widgets.inactive.bg_stroke = Stroke::new(1_f32, EDGE);
+    v.widgets.inactive.corner_radius = egui::CornerRadius::same(3);
+    v.widgets.hovered.bg_fill = C::from_rgb(62, 70, 76);
+    v.widgets.hovered.bg_stroke = Stroke::new(1_f32, AQUA);
+    v.widgets.active.bg_fill = C::from_rgb(55, 64, 38);
+    v.widgets.active.bg_stroke = Stroke::new(1_f32, LIME);
+    v.widgets.open.bg_fill = ALT;
+    v.widgets.open.weak_bg_fill = EDGE;
+    v.widgets.open.fg_stroke = Stroke::new(1_f32, LIME);
+    v.text_cursor.stroke = Stroke::new(1.5_f32, LIME);
+    ctx.all_styles_mut(|s| {
+        s.visuals = v.clone();
         s.spacing.item_spacing = vec2(8., 7.);
         s.spacing.button_padding = vec2(10., 5.);
         s.spacing.interact_size.y = 26.;
@@ -77,7 +91,7 @@ pub fn action(label: &str) -> egui::Button<'_> {
 }
 pub fn nav(ui: &mut Ui, label: &str, active: bool) -> bool {
     let b = ui.add(
-        egui::Button::new(text(label, 13., if active { TYPE } else { DIM }).strong()).frame(false),
+        egui::Button::new(text(label, 13., if active { LIME } else { DIM }).strong()).frame(false),
     );
     if active {
         ui.painter().line_segment(
@@ -105,10 +119,12 @@ pub fn brand(ui: &mut Ui) {
             Stroke::NONE,
         ));
     }
-    ui.label(text("SIDELINE", 18., TYPE).strong().italics());
+    ui.label(text("SIDELINE", 19., TYPE).strong().italics());
 }
 pub fn caption(ui: &mut Ui, title: &str, code: &str) {
     ui.horizontal(|ui| {
+        let (accent, _) = ui.allocate_exact_size(vec2(3., 12.), egui::Sense::hover());
+        ui.painter().rect_filled(accent, 0., LIME);
         ui.label(text(title, 14., TYPE).strong());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(text(code, 11., DIM).monospace());
@@ -152,5 +168,26 @@ pub fn dotted_pitch(ui: &mut Ui, w: f32) {
             [b, b + vec2(a.width() / 4. - 5., 0.)],
             Stroke::new(3_f32, LIME),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn light_system_setting_keeps_desktop_palette_readable() {
+        let ctx = egui::Context::default();
+        configure(&ctx);
+        let raw = egui::RawInput {
+            system_theme: Some(egui::Theme::Light),
+            ..Default::default()
+        };
+        let _ = ctx.run(raw, |ctx| {
+            let s = ctx.style();
+            assert!(s.visuals.dark_mode);
+            assert_eq!(s.visuals.extreme_bg_color, BASE);
+            assert_eq!(s.visuals.widgets.noninteractive.fg_stroke.color, TYPE);
+            assert_eq!(s.spacing.button_padding, vec2(10., 5.));
+        });
     }
 }

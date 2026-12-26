@@ -538,7 +538,12 @@ impl Desktop {
     }
     fn foot(&mut self, ui: &mut Ui) {
         ui.horizontal_centered(|ui| {
-            if ui
+            if self.space == Space::Review && ui.available_width() < 996. {
+                if ui.small_button("项目列表").clicked() {
+                    self.show_library = true;
+                    self.space = Space::Results;
+                }
+            } else if ui
                 .small_button(if self.show_library {
                     "收起项目"
                 } else {
@@ -575,7 +580,11 @@ impl Desktop {
                 .on_hover_text(&copy);
             } else {
                 ui.label(text(
-                    "本机工作区    /    Ctrl + O  选择录像      F5  刷新",
+                    if self.space == Space::Review {
+                        "Space  播放    ← →  采样    M  标记    I / O  区间    1–4  视图    F  全片"
+                    } else {
+                        "本机工作区    /    Ctrl + O  选择录像      F5  刷新"
+                    },
                     11.,
                     DIM,
                 ));

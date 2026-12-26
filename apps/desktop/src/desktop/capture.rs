@@ -79,6 +79,9 @@ impl Capture {
         d.review.ready(client, ctx) && d.review.monitor.idle()
     }
     fn tick(&mut self, ctx: &Context) -> Result<bool> {
+        if self.current == FILES.len() {
+            return Ok(true);
+        }
         if self.started.elapsed() > Duration::from_secs(75) {
             return Err(format!(
                 "读取阶段 {} 超时，检查服务、权限、帧清单和位置。",
@@ -86,7 +89,6 @@ impl Capture {
             ));
         }
         if !self.resized {
-            ctx.set_pixels_per_point(1.);
             ctx.send_viewport_cmd(ViewportCommand::InnerSize(self.size));
             self.resized = true;
         }
@@ -100,7 +102,17 @@ impl Capture {
             if let Some(image) = shot {
                 let file = FILES[self.current];
                 write_new(&self.dest.join(format!("{file}.png")), &image)?;
-                println!("{file}  {} × {}", image.width(), image.height());
+                let actual = ctx.screen_rect().size();
+                println!(
+                    "{file}  {} × {}   logical {:.1} × {:.1}",
+                    image.width(),
+                    image.height(),
+                    actual.x,
+                    actual.y
+                );
+                if (self.size - actual).abs().max_elem() > 1. {
+                    return Err("窗口实际尺寸与预期不符".into());
+                }
                 self.waiting = false;
                 self.stable = None;
                 self.current += 1;
