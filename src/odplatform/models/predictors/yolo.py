@@ -100,18 +100,24 @@ class UltralyticsPredictor:
             raise OdpError(f"无法按验证口径解码 {image.name}")
         return Image.fromarray(bgr[:, :, ::-1].copy())
 
-    def predict_masks(self, image: Path) -> list[tuple[str, float, Any]]:
+    def predict_masks(self, image: Path | Image.Image) -> list[tuple[str, float, Any]]:
         """单帧实例的类别、置信度和原图大小的二值数组。保留遮挡孔，不经外接框或轮廓中转。"""
         yolo = self._load()
         if yolo.task != "segment":
             raise OdpError("只有 segment 权重能输出实例掩膜")
-        (result,) = yolo.predict(str(image), retina_masks=True, half=False, save=False, **self.args)
+        (result,) = yolo.predict(
+            image if isinstance(image, Image.Image) else str(image),
+            retina_masks=True,
+            half=False,
+            save=False,
+            **self.args,
+        )
         boxes = result.boxes
         self.mask_device = str(boxes.conf.device)
         if not len(boxes):
             return []
         if result.masks is None or result.masks.shape != (len(boxes), *result.orig_shape):
-            raise OdpError(f"{image.name} 的掩膜数量或尺寸与原图不匹配")
+            raise OdpError(f"{getattr(image, 'name', 'frame')} 的掩膜数量或尺寸与原图不匹配")
         # 先转到 CPU，再展开框内存储的稀疏掩膜，避免分配 N × H × W 的显存。
         pixels = result.masks.cpu().numpy().data
         return [
@@ -119,15 +125,22 @@ class UltralyticsPredictor:
             for k, score, mask in zip(boxes.cls.tolist(), boxes.conf.tolist(), pixels, strict=True)
         ]
 
-    def predict_quads(self, image: Path) -> list[tuple[str, float, tuple[float, ...]]]:
+    def predict_quads(
+        self, image: Path | Image.Image
+    ) -> list[tuple[str, float, tuple[float, ...]]]:
         """返回原图像素系的四角点，保留框的朝向和置信度精度。"""
         yolo = self._load()
         if yolo.task != "obb":
             raise OdpError("只有 obb 权重能输出旋转框")
-        (result,) = yolo.predict(str(image), half=False, save=False, **self.args)
+        (result,) = yolo.predict(
+            image if isinstance(image, Image.Image) else str(image),
+            half=False,
+            save=False,
+            **self.args,
+        )
         boxes = result.obb
         if boxes is None:
-            raise OdpError(f"{image.name} 没有返回旋转框结果")
+            raise OdpError(f"{getattr(image, 'name', 'frame')} 没有返回旋转框结果")
         self.obb_device = str(boxes.conf.device)
         corners = boxes.xyxyxyxy.reshape(-1, 8).tolist()
         return [

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PIL import Image
+
 from odplatform.common.errors import ConfigError
 from odplatform.common.fingerprint import hash_file
 from odplatform.eval import board_masks, logo_obb
@@ -108,16 +110,24 @@ class CalibratedPredictor:
     def device(self) -> str:
         return self.runner.mask_device if self.task == "segment" else self.runner.obb_device
 
-    def predict(self, path: Path, size: tuple[int, int]):
+    def predict(self, path: Path | Image.Image, size: tuple[int, int]):
         """size 按宽、高传入。分割返回 bool 数组，标志返回按置信度稳定降序的四角点列表。"""
         width, height = size
         if min(width, height) < 1:
             raise ConfigError("输入尺寸必须为正")
+        if isinstance(path, Image.Image):
+            if path.mode != "RGB" or path.size != size:
+                raise ConfigError("内存画面必须为 RGB 且宽高与声明一致")
+            label = "frame"
+        elif isinstance(path, Path):
+            label = path.name
+        else:
+            raise ConfigError("仅接受本机路径或 RGB 画面")
         raw = self._predict(path)
         if self.task == "segment":
             return board_masks.binary_union((height, width), raw, self.threshold, dense=self.dense)
         return [
             {"quad": list(points), "score": score}
-            for points, score, _ in logo_obb.ranked_logos(path.name, raw)
+            for points, score, _ in logo_obb.ranked_logos(label, raw)
             if score >= self.threshold
         ]

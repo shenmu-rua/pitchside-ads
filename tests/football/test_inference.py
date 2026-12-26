@@ -100,3 +100,58 @@ def test_reject_mismatched_calibration_before_weight_loading(boards, monkeypatch
     )
     with pytest.raises(ConfigError):
         inference.CalibratedPredictor(target.model, {**frozen, key: value})
+
+
+@pytest.mark.parametrize("task", ["obb", "segment"])
+def test_inline_rgb_does_not_use_a_filename_or_a_temporary_file(task, monkeypatch):
+    from odplatform.models.predictors.yolo import UltralyticsPredictor
+
+    image = Image.new("RGB", (9, 7), (10, 71, 91))
+    backend = UltralyticsPredictor.__new__(UltralyticsPredictor)
+    backend.args = {}
+    backend.classes = ["logo" if task == "obb" else "board"]
+    seen = []
+
+    class Vector(list):
+        def tolist(self):
+            return self
+
+        def reshape(self, *args):
+            return self
+
+        device = "cpu"
+
+    class Boxes:
+        cls = Vector([0])
+        conf = Vector([0.9])
+        xyxyxyxy = Vector([[1, 1, 6, 1, 6, 4, 1, 4]])
+
+        def __len__(self):
+            return 1
+
+    class Masks:
+        shape = (1, 7, 9)
+
+        def cpu(self):
+            return self
+
+        def numpy(self):
+            return SimpleNamespace(data=np.ones(self.shape, dtype=bool))
+
+    def predict(source, **kwargs):
+        seen.append(source)
+        return [SimpleNamespace(obb=Boxes(), boxes=Boxes(), masks=Masks(), orig_shape=(7, 9))]
+
+    monkeypatch.setattr(backend, "_load", lambda: SimpleNamespace(task=task, predict=predict))
+    runner = inference.CalibratedPredictor.__new__(inference.CalibratedPredictor)
+    runner.task, runner.dense, runner.threshold = task, False, 0.9
+    runner._predict = backend.predict_quads if task == "obb" else backend.predict_masks
+    for bad, dims in [(image, (7, 9)), (image.convert("L"), (9, 7)), ("no", (9, 7))]:
+        with pytest.raises(ConfigError, match="RGB"):
+            runner.predict(bad, dims)
+    out = runner.predict(image, image.size)
+    assert len(seen) == 1 and seen[0] is image
+    if task == "segment":
+        assert out.shape == (7, 9) and out.all()
+    else:
+        assert out == [{"quad": [1, 1, 6, 1, 6, 4, 1, 4], "score": 0.9}]
