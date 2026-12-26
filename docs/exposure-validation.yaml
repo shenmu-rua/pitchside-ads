@@ -1,0 +1,15 @@
+# 各组按 42、137、2026 列出。命令核对训练记录中的实际种子，拒绝不完整清单。
+task: logo
+groups:
+  default:
+    - football-logo-ee/obb-eval/20261227-033714-0d84
+  rotation: []
+  strip: []
+  default_n8: []
+  rotation_n8: []
+  strip_n8: []
+  strip_window_n8: []
+  strip_proto_n8: []
+  strip_window_proto_n8: []
+  rotation_proto_n8: []
+  default_proto_n8: []
