@@ -16,11 +16,13 @@ from odplatform.common.paths import run_dir
 from odplatform.common.runs import RUN_REF
 from odplatform.eval.football_holdout import BOARD, LOGO
 from odplatform.eval.football_selection import (
-    BOARD_GROUPS,
-    LOGO_GROUPS,
+    ALL_BOARD_GROUPS,
+    ALL_LOGO_GROUPS,
+    REFINEMENTS,
     SEEDS,
-    select_board,
-    select_logo,
+    select_final_board,
+    select_final_logo,
+    verify_lineage,
 )
 from odplatform.train.overrides import merge
 from odplatform.train.recipe import load_recipe
@@ -34,8 +36,8 @@ LEGACY = {
     }
 }
 DATA = {
-    "board": (BOARD, "mask-eval", BOARD_GROUPS),
-    "logo": (LOGO, "obb-eval", LOGO_GROUPS),
+    "board": (BOARD, "mask-eval", ALL_BOARD_GROUPS),
+    "logo": (LOGO, "obb-eval", ALL_LOGO_GROUPS),
 }
 INITIAL = {
     "board": "1caa81c0195412efa411b632bcfb8c184939dddb6ae41f6a80c41b211ff257c3",
@@ -56,7 +58,17 @@ def _folder(ref, dataset, stage):
     return run_dir(stage, ref.split("/")[-1], dataset)
 
 
-def _recipe(group: str, seed: int, ratio: int | None):
+def _refine_params(group: str) -> dict:
+    return {
+        "imgsz": 960 if group in ("tune", "phase") else 1536,
+        "phase": group not in ("tune", "large"),
+        "fragment_gain": 2.0 if group in ("fragments", "joint") else 0.0,
+        "background_gain": 4.0 if group in ("background", "joint") else 0.0,
+        "degrees": 6.0 if group == "tilt" else 4.0,
+    }
+
+
+def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
     """复用项目四段配方和同一环境的训练器默认参数，逐字段比较实际配置。"""
     sets = [] if seed == 42 else [f"framework.seed={seed}"]
     if group in ("ratio4", "ratio2", "boundary"):
@@ -69,17 +81,28 @@ def _recipe(group: str, seed: int, ratio: int | None):
         name = "football-board-sn-union"
         if group == "union_edge":
             sets.append("framework.edge_gain=1.0")
+    elif group in REFINEMENTS:
+        name = "football-board-sn-refine"
+        _require(parent and set(parent) == {"parent", "parent_sha256"}, "缺少父训练或权重摘要")
+        sets.extend(f"trainer.params.{k}={v}" for k, v in parent.items())
+        sets.extend(f"framework.{k}={str(v).lower()}" for k, v in _refine_params(group).items())
     else:
-        name = "football-logo-ee-strip" if group == "strip" else "football-logo-ee"
-        if group == "rotation":
+        _require(group in ALL_LOGO_GROUPS, "未知定位组")
+        base = group.removesuffix("_n8")
+        name = "football-logo-ee-strip" if base == "strip" else "football-logo-ee"
+        if group.endswith("_n8"):
+            name += "-n8"
+        if base == "rotation":
             sets.append("framework.degrees=20.0")
     recipe = load_recipe(name)
-    trainer = TRAINERS.get(recipe.trainer)(**recipe.trainer_params)
+    trainer = TRAINERS.get(recipe.trainer)(**(recipe.trainer_params | (parent or {})))
     config, _ = merge(trainer.defaults(), recipe.to_dict(), sets)
     return config, fingerprint_of(recipe.to_dict())
 
 
 def _validation_params(task, group):
+    if group in REFINEMENTS:
+        return {"device": "0", "imgsz": _refine_params(group)["imgsz"]}
     common = {"device": "0", "imgsz": 960}
     if group in ("union", "union_edge"):
         return common
@@ -110,7 +133,10 @@ def _read_candidate(task, group, ref, trusted):
     train_meta = read_json(train_folder / "run.json")
     framework = training["framework"]
     seed, ratio = framework["seed"], framework.get("mask_ratio")
-    expected, recipe_fp = _recipe(group, seed, ratio)
+    parent = None
+    if group in REFINEMENTS:
+        parent = {k: framework[k] for k in ("parent", "parent_sha256")}
+    expected, recipe_fp = _recipe(group, seed, ratio, parent=parent)
     _require(
         canonical_json(config) == canonical_json(expected)
         and train_meta["inputs"]["recipe_fp"] == recipe_fp,
@@ -124,7 +150,7 @@ def _read_candidate(task, group, ref, trusted):
         and training["split_fp"] == evidence["split_fp"]
         and training["weights_sha256"] == evidence["weights_sha256"]
         and training["pretrained_sha256"] == INITIAL[task]
-        and training["epochs"] == 80
+        and training["epochs"] == (32 if group in REFINEMENTS else 80)
         and training["mlflow_status"] == "FINISHED"
         and training["images"]["val"] == evidence["images"] == (100 if task == "board" else 13)
         and evidence["part"] == "val"
@@ -150,11 +176,20 @@ def _read_candidate(task, group, ref, trusted):
             evidence["instances"] == 33 and evidence["tp"] > 0,
             f"{ref} 标志验证样本数异常或无正确定位，不能冻结",
         )
+        trace = training["optimizer_trace"]
+        _require(
+            trace
+            and trace["nonzero_lr_steps"] == (203 if group.endswith("_n8") else 24)
+            and trace["tail_batches"] == (0 if group.endswith("_n8") else 15),
+            "实际优化次数或尾批与标志对照不符",
+        )
         primary, secondary = evidence["AP50-95"], evidence["AP50"]
     return {
         "group": group,
         "seed": seed,
         "mask_ratio": ratio,
+        "imgsz": framework["imgsz"],
+        **(parent or {}),
         "primary": primary,
         "secondary": secondary,
         "model": model,
@@ -194,13 +229,9 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
     for key in ("dataset_fp", "split_fp", "lock"):
         _require(len({r[key] for r in rows}) == 1, f"候选的 {key} 不一致")
     rows.sort(key=lambda r: (order.index(r["group"]), r["seed"]))
-    stats = select_board(rows) if task == "board" else select_logo(rows)
+    stats = select_final_board(rows) if task == "board" else select_final_logo(rows)
     if task == "board":
-        expected = int(stats["baseline_group"][-1])
-        _require(
-            all(r["mask_ratio"] == expected for r in rows if r["group"] == "boundary"),
-            "加权实例组没有使用获选倍率",
-        )
+        verify_lineage(rows, stats)
     chosen = next(
         r
         for r in rows

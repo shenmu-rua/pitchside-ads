@@ -15,7 +15,7 @@ from odplatform.common.fingerprint import fingerprint_of, hash_file
 from odplatform.common.paths import run_dir
 from odplatform.common.run import start_run
 from odplatform.eval import football_holdout as gate
-from odplatform.eval.football_selection import BOARD_GROUPS, LOGO_GROUPS, SEEDS
+from odplatform.eval.football_selection import ALL_BOARD_GROUPS, ALL_LOGO_GROUPS, REFINEMENTS, SEEDS
 
 COMMIT = "a" * 40
 
@@ -23,7 +23,7 @@ COMMIT = "a" * 40
 def _setup(monkeypatch, dataset=gate.BOARD):
     name = dataset.partition("@")[0]
     task, prefix, stage, select = gate._RELEASES[dataset]
-    groups = BOARD_GROUPS if task == "board" else LOGO_GROUPS
+    groups = ALL_BOARD_GROUPS if task == "board" else ALL_LOGO_GROUPS
     rows = []
     for group in groups:
         for seed in SEEDS:
@@ -41,6 +41,11 @@ def _setup(monkeypatch, dataset=gate.BOARD):
                 "split_fp": "split",
                 "weights_sha256": suffix,
             }
+            if group == "boundary":
+                row["mask_ratio"] = 4
+            if group in REFINEMENTS:
+                parent = next(p for p in rows if p["group"] == "union" and p["seed"] == seed)
+                row.update(parent=parent["model"], parent_sha256=parent["weights_sha256"])
             frozen = {**row, "dataset": dataset, "thresholds_from": row["calibration"]}
             path = run_dir(stage, suffix, name) / "metrics.json"
             write_json(path, frozen)
@@ -327,3 +332,13 @@ def test_concurrent_board_claims_cannot_freeze_different_choices(workspace, monk
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sum(pool.map(attempt, stages)) == 1
     assert sum(gate._ticket(gate.BOARD, stage).exists() for stage in stages) == 1
+
+
+def test_cannot_freeze_mismatched_parent_even_with_updated_fingerprint(workspace, monkeypatch):
+    f = _setup(monkeypatch)
+    rows = f.doc["rows"]
+    rows[-1]["parent_sha256"] = rows[-2]["parent_sha256"]
+    f.doc["fingerprint"] = fingerprint_of({"rows": rows, "selection": f.doc["statistics"]})
+    with pytest.raises(ConfigError, match="父模型"):
+        gate.authorize(f.frozen, f.stage)
+    assert not gate._ticket(gate.BOARD, f.stage).exists()

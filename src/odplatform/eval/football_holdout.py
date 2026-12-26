@@ -17,14 +17,14 @@ from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_f
 from odplatform.common.paths import get_workspace, run_dir, runs_dir
 from odplatform.common.run import Run
 from odplatform.common.runs import RUN_REF, list_runs
-from odplatform.eval.football_selection import select_board, select_logo
+from odplatform.eval.football_selection import select_final_board, select_final_logo, verify_lineage
 
 BOARD = "football-board-sn@f0ada83eb26d"
 LOGO = "football-logo-ee@2f4c5d36ca44"
 
 _RELEASES = {
-    BOARD: ("board", "soccernet", "mask-eval", select_board),
-    LOGO: ("logo", "exposure", "obb-eval", select_logo),
+    BOARD: ("board", "soccernet", "mask-eval", select_final_board),
+    LOGO: ("logo", "exposure", "obb-eval", select_final_logo),
 }
 
 
@@ -63,6 +63,8 @@ def _decision(report: dict, commit: str) -> dict:
         doc = json.loads(_git("show", f"{commit}:docs/{prefix}-choice.json"))
         rows = doc["rows"]
         stats = select(rows)
+        if task == "board":
+            verify_lineage(rows, stats)
         best = next(
             row
             for row in rows

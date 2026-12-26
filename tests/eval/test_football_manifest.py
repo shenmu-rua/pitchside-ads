@@ -32,6 +32,9 @@ def _fake(task, group, ref, trusted):
         "seed": seed,
         "group": group,
         "model": f"model/{ref}",
+        "weights_sha256": f"weight/{ref}",
+        "parent": f"model/union/{seed}",
+        "parent_sha256": f"weight/union/{seed}",
         "mlflow_run": f"tracking/{ref}",
         "mask_ratio": 2 if group in ("ratio2", "boundary") else 4,
         "primary": 0.75 if group in ("ratio2", "rotation") else 0.6,
@@ -109,3 +112,53 @@ def test_decline_test_run_before_loading_prediction_or_weights(workspace, select
     ):
         with pytest.raises(ConfigError, match="完整引用"):
             selector._read_candidate("board", "union", other, False)
+
+
+@pytest.mark.parametrize(
+    ("group", "size", "phase", "fragment", "background", "degrees"),
+    [
+        ("tune", 960, False, 0, 0, 4),
+        ("phase", 960, True, 0, 0, 4),
+        ("large", 1536, False, 0, 0, 4),
+        ("detail", 1536, True, 0, 0, 4),
+        ("fragments", 1536, True, 2, 0, 4),
+        ("background", 1536, True, 0, 4, 4),
+        ("joint", 1536, True, 2, 4, 4),
+        ("tilt", 1536, True, 0, 0, 6),
+    ],
+)
+def test_frozen_refinement_conditions(
+    workspace, selector, group, size, phase, fragment, background, degrees
+):
+    import shutil
+
+    shutil.copytree(
+        Path(__file__).resolve().parents[2] / "configs", workspace / "configs", dirs_exist_ok=True
+    )
+    parent = dict(parent="football-board-sn/train/20261226-120000-1abc", parent_sha256="f" * 64)
+    config, _ = selector._recipe(group, 137, None, parent=parent)
+    assert config["trainer"]["params"] == {"model": "yolo11s-seg.pt", **parent}
+    fields = config["framework"]
+    assert fields["seed"] == 137 and fields["epochs"] == 32
+    assert fields["imgsz"] == size and fields["phase"] is phase
+    assert fields["fragment_gain"] == fragment and fields["background_gain"] == background
+    assert fields["degrees"] == degrees and fields["edge_gain"] == 0
+    assert selector._validation_params("board", group) == dict(device="0", imgsz=size)
+    with pytest.raises(ConfigError, match="父训练"):
+        selector._recipe(group, 137, None)
+
+
+def test_short_accumulation_and_original_have_the_same_geometry(workspace, selector):
+    import shutil
+
+    pytest.importorskip("ultralytics")
+    shutil.copytree(
+        Path(__file__).resolve().parents[2] / "configs", workspace / "configs", dirs_exist_ok=True
+    )
+    for base in ("default", "rotation", "strip"):
+        a, _ = selector._recipe(base, 2026, None)
+        b, _ = selector._recipe(base + "_n8", 2026, None)
+        assert a["trainer"] == b["trainer"] and a["trainer"]["params"]["optimizer_trace"]
+        assert a["framework"]["nbs"] == 64 and b["framework"]["nbs"] == 8
+        for key in ("degrees", "mosaic", "close_mosaic", "seed", "epochs", "batch", "imgsz"):
+            assert a["framework"][key] == b["framework"][key]
