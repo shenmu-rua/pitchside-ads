@@ -19,8 +19,9 @@ REFINEMENTS = ("tune", "phase", "large", "detail", "fragments", "background", "j
 SHORT_ACCUMULATION = tuple(f"{g}_n8" for g in LOGO_GROUPS)
 CONTEXT_GROUPS = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
 LIGHT_GROUPS = ("light",)
-PARENT_GROUPS = REFINEMENTS + LIGHT_GROUPS
-ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS + LIGHT_GROUPS
+FULLHD_GROUPS = ("fullhd",)
+PARENT_GROUPS = REFINEMENTS + LIGHT_GROUPS + FULLHD_GROUPS
+ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS + LIGHT_GROUPS + FULLHD_GROUPS
 PROTOTYPE_GROUPS = (
     "strip_proto_n8",
     "strip_window_proto_n8",
@@ -209,11 +210,12 @@ def _next_stage(rows, previous, additions, name):
 
 
 def select_board_protocol(rows: list[dict]) -> dict:
-    """按四个独立阶段复算全部 57 份训练，局部光照与第三阶段的赢家比较。"""
+    """前四阶段按原规则选出一组，再与原尺寸微调比较，共 60 份训练。"""
     _index(rows, ALL_BOARD_GROUPS)
     first = [r for r in rows if r["group"] in BOARD_GROUPS + REFINEMENTS]
     context = _next_stage(rows, select_final_board(first), CONTEXT_GROUPS, "context")
-    return _next_stage(rows, context, LIGHT_GROUPS, "lighting")
+    lighting = _next_stage(rows, context, LIGHT_GROUPS, "lighting")
+    return _next_stage(rows, lighting, FULLHD_GROUPS, "fullhd")
 
 
 def select_logo_protocol(rows: list[dict]) -> dict:
@@ -303,6 +305,20 @@ def context_conditions(group: str) -> dict:
     }
 
 
+def refinement_conditions(group: str) -> dict:
+    """每个同父微调组只允许已登记的训练设置。"""
+    if group not in PARENT_GROUPS:
+        raise ConfigError("未知微调组")
+    size = 960 if group in ("tune", "phase") else 1536
+    return {
+        "imgsz": 1920 if group in FULLHD_GROUPS else size,
+        "phase": group not in ("tune", "large", *LIGHT_GROUPS),
+        "fragment_gain": 2.0 if group in ("fragments", "joint", *FULLHD_GROUPS) else 0.0,
+        "background_gain": 4.0 if group in ("background", "joint") else 0.0,
+        "degrees": 6.0 if group == "tilt" else 4.0,
+    }
+
+
 def light_conditions(seed: int, source_sha256: str) -> dict:
     """按 [13, seed, index, epoch] 独立重放 32 轮 × 100 张，固定训练增强的计数。"""
     if type(seed) is not int or seed not in SEEDS:
@@ -348,6 +364,11 @@ def verify_lineage(rows: list[dict], stats: dict) -> None:
             )
         ):
             raise ConfigError("整图语义组的独立初始化、图像尺寸、相位、旋转或权重来源不一致")
+        if group in FULLHD_GROUPS and any(
+            k not in row or type(row[k]) is not type(v) or row[k] != v
+            for k, v in refinement_conditions(group).items()
+        ):
+            raise ConfigError("原尺寸微调的尺寸、相位、损失或旋转参数不一致")
         if group in LIGHT_GROUPS:
             exposure = row.get("local_exposure")
             if not isinstance(exposure, dict) or row.get("imgsz") != 1536:

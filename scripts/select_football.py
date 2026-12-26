@@ -19,12 +19,14 @@ from odplatform.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
+    FULLHD_GROUPS,
     LIGHT_GROUPS,
     PARENT_GROUPS,
     PROTOTYPE_GROUPS,
     SEEDS,
     context_conditions,
     finalize_selection,
+    refinement_conditions,
     select_board_protocol,
     select_logo_protocol,
     verify_lineage,
@@ -64,16 +66,6 @@ def _folder(ref, dataset, stage):
     return run_dir(stage, ref.split("/")[-1], dataset)
 
 
-def _refine_params(group: str) -> dict:
-    return {
-        "imgsz": 960 if group in ("tune", "phase") else 1536,
-        "phase": group not in ("tune", "large", *LIGHT_GROUPS),
-        "fragment_gain": 2.0 if group in ("fragments", "joint") else 0.0,
-        "background_gain": 4.0 if group in ("background", "joint") else 0.0,
-        "degrees": 6.0 if group == "tilt" else 4.0,
-    }
-
-
 def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
     """复用项目四段配方和同一环境的训练器默认参数，逐字段比较实际配置。"""
     sets = [] if seed == 42 else [f"framework.seed={seed}"]
@@ -93,7 +85,9 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
         sets.extend(f"trainer.params.{k}={v}" for k, v in parent.items())
         if group in LIGHT_GROUPS:
             sets.append("trainer.params.local_exposure=true")
-        sets.extend(f"framework.{k}={str(v).lower()}" for k, v in _refine_params(group).items())
+        sets.extend(
+            f"framework.{k}={str(v).lower()}" for k, v in refinement_conditions(group).items()
+        )
     elif group in CONTEXT_GROUPS:
         _require(parent is None, "整图语义训练不接受微调父权重")
         name = "football-board-sn-context"
@@ -125,7 +119,7 @@ def _validation_params(task, group):
     if group in CONTEXT_GROUPS:
         return {"device": "0", "imgsz": context_conditions(group)["imgsz"]}
     if group in PARENT_GROUPS:
-        return {"device": "0", "imgsz": _refine_params(group)["imgsz"]}
+        return {"device": "0", "imgsz": refinement_conditions(group)["imgsz"]}
     common = {"device": "0", "imgsz": 960}
     if group in ("union", "union_edge"):
         return common
@@ -248,6 +242,11 @@ def _read_candidate(task, group, ref, trusted, *, hflip=False):
             else {}
         ),
         **(parent or {}),
+        **(
+            {k: framework.get(k) for k in refinement_conditions(group)}
+            if group in FULLHD_GROUPS
+            else {}
+        ),
         **({"local_exposure": exposure} if group in LIGHT_GROUPS else {}),
         **(
             {k: framework.get(k) for k in context_conditions(group)}

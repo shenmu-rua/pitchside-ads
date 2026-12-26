@@ -59,6 +59,17 @@ def _fake(task, group, ref, trusted):
         ),
         "group": group,
         **(
+            {
+                "imgsz": 1920,
+                "phase": True,
+                "degrees": 4.0,
+                "fragment_gain": 2.0,
+                "background_gain": 0.0,
+            }
+            if group == "fullhd"
+            else {}
+        ),
+        **(
             {"imgsz": 1536, "local_exposure": light_conditions(seed, "a" * 64)}
             if group == "light"
             else {}
@@ -161,6 +172,7 @@ def test_decline_test_run_before_loading_prediction_or_weights(workspace, select
         ("light", 1536, False, 0, 0, 4),
         ("detail", 1536, True, 0, 0, 4),
         ("fragments", 1536, True, 2, 0, 4),
+        ("fullhd", 1920, True, 2, 0, 4),
         ("background", 1536, True, 0, 4, 4),
         ("joint", 1536, True, 2, 4, 4),
         ("tilt", 1536, True, 0, 0, 6),

@@ -268,7 +268,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
     from odplatform.eval.football_selection import select_board_protocol, select_final_board
 
     rows = rows_for(
-        BOARD + EXTRA_BOARD + CONTEXT + ("light",),
+        BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"),
         primary={
             "union": (0.6, 0.62, 0.64),
             "phase": (0.625, 0.64, 0.67),
@@ -282,7 +282,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
     )
     before = select_final_board(rows[:39])
     result = select_board_protocol(rows)
-    assert len(rows) == 57 and result == select_board_protocol(rows[::-1])
+    assert len(rows) == 60 and result == select_board_protocol(rows[::-1])
     assert result["original"] == before["original"]
     assert result["comparison"] == before["comparison"]
     assert result["original"]["selected_group"] == "union"
@@ -297,7 +297,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
     for bad in (rows[:39], rows[:-1], [*rows, rows[-1]]):
         with pytest.raises(ConfigError):
             select_board_protocol(bad)
-    same = rows_for(BOARD + EXTRA_BOARD + CONTEXT + ("light",))
+    same = rows_for(BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"))
     assert select_board_protocol(same)["selected_group"] == "ratio4"
 
 
@@ -371,7 +371,7 @@ def test_light_only_challenges_context_winner(primary, secondary, eligible):
     from odplatform.eval.football_selection import select_board_protocol
 
     rows = rows_for(
-        BOARD + EXTRA_BOARD + CONTEXT + ("light",),
+        BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"),
         primary={"large": (0.61,) * 3, "fusion": (0.62, 0.64, 0.66), "light": primary},
         secondary={"light": secondary},
     )
@@ -404,3 +404,63 @@ def test_light_source_and_geometry_cannot_leak_across_groups():
     for key, value in (("source_sha256", "z" * 64), ("extra", 0), ("protocol", None)):
         with pytest.raises(ConfigError, match="局部光照"):
             verify_lineage([parent, {**row, "local_exposure": {**conditions, key: value}}], stats)
+
+
+@pytest.mark.parametrize(
+    ("primary", "secondary", "eligible"),
+    [
+        ((0.625, 0.645, 0.665), (0.81,) * 3, True),
+        ((0.625, 0.645, 0.6649), (0.81,) * 3, False),
+        ((0.625, 0.645, 0.665), (0.80, 0.81, 0.81), False),
+        ((0.62, 0.64, 0.68), (0.81,) * 3, False),
+        ((0.65, 0.65, 0.65), (0.81,) * 3, False),
+    ],
+)
+def test_fullhd_is_a_separate_last_stage(primary, secondary, eligible):
+    from odplatform.eval.football_selection import select_board_protocol
+
+    rows = rows_for(
+        BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"),
+        primary={
+            "fragments": (0.61,) * 3,
+            "fusion": (0.62,) * 3,
+            "light": (0.62, 0.64, 0.66),
+            "fullhd": primary,
+        },
+        secondary={"fullhd": secondary},
+    )
+    choice = select_board_protocol(rows)
+    assert choice["lighting"]["selected_group"] == "light"
+    assert choice["fullhd"]["baseline_group"] == "light"
+    assert choice["fullhd"]["groups"]["fullhd"]["eligible"] is eligible
+    assert choice["selected_group"] == ("fullhd" if eligible else "light")
+    with pytest.raises(ConfigError):
+        select_board_protocol(rows[:57])
+
+
+def test_fullhd_only_changes_size_and_retains_parent_evidence():
+    from odplatform.eval.football_selection import refinement_conditions, verify_lineage
+
+    base = refinement_conditions("fragments")
+    full = refinement_conditions("fullhd")
+    assert base["imgsz"] == 1536 and full == {**base, "imgsz": 1920}
+    with pytest.raises(ConfigError):
+        refinement_conditions("native")
+    parent = dict(group="union", seed=42, model="x", weights_sha256="y")
+    row = dict(group="fullhd", seed=42, parent="x", parent_sha256="y", **full)
+    stats = {"original": {"baseline_group": "ratio2"}}
+    verify_lineage([parent, row], stats)
+    for k, v in dict(
+        imgsz=1536,
+        phase=1,
+        degrees=6.0,
+        fragment_gain=0.0,
+        background_gain=4.0,
+        parent="w",
+        parent_sha256="z",
+    ).items():
+        with pytest.raises(ConfigError):
+            verify_lineage([parent, {**row, k: v}], stats)
+    for key in full:
+        with pytest.raises(ConfigError, match="原尺寸"):
+            verify_lineage([parent, {k: v for k, v in row.items() if k != key}], stats)

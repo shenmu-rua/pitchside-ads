@@ -66,6 +66,16 @@ def _setup(monkeypatch, dataset=gate.BOARD):
                 row["mask_ratio"] = 4
             if group in CONTEXT_GROUPS:
                 row.update(context_conditions(group))
+            if group == "fullhd":
+                row.update(
+                    {
+                        "imgsz": 1920,
+                        "phase": True,
+                        "degrees": 4.0,
+                        "fragment_gain": 2.0,
+                        "background_gain": 0.0,
+                    }
+                )
             if group == "light":
                 row.update(imgsz=1536, local_exposure=light_conditions(seed, "a" * 64))
             if group in PARENT_GROUPS:
