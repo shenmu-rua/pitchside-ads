@@ -23,3 +23,16 @@
 2. 原图 RGB 与其水平镜像分别按原模型长边缩放、居中补边，以相同权重、FP32、批大小 1 顺序预测。每次先移除补边并还原到原图大小，镜像概率再翻回，逐像素等权算术平均。验证使用 0.05 到 0.95 共 19 档，平手取较高阈值。普通模式沿用归档参数，翻转模式在 `params` 中增加 `hflip: true`。测试、补充负例、离线推理及测速均继承校准设置。
 3. 仍以原图全局 IoU 为主，辅助为正帧平均 IoU。只有当三种子主指标均值增加至少 0.005、至少两个对应种子提高、辅助指标均值和最佳单种子主指标都不降低，才采用双次推理。组内按主指标最高选择，平手取较小种子。报告单次与双次独立同步时延、误检漏检和分场景变化。耗时不参与选择。
 4. 即使翻转没有获选，也保留三份校准与完整比较。选模指纹同时绑定主表与派生记录，测试前复算两次选择。仅对获选权重和校准做一次正式测试以及一次补充无栏检查。不能利用测试或无栏结果改变权重、阈值或翻转开关。
+
+
+## 复核顺序
+
+全组训练完成后，先用仅含 `task`、`groups` 的训练清单执行初选。初选结果只列三份候选，不能授权测试。依次给初选中每个稠密模型做一次镜像验证。把三个新的完整 `mask-eval` 引用按种子顺序作为清单顶层 `hflip` 列表，重新运行完整选模。实例赢家与标志清单不含该列表。
+
+```powershell
+uv run --no-sync python scripts/select_football.py docs/soccernet-validation.yaml --training-only --trusted-checkpoints
+uv run --no-sync python scripts/evaluate_board_masks.py $model --device 0 --hflip
+uv run --no-sync python scripts/select_football.py docs/soccernet-validation.yaml --trusted-checkpoints
+```
+
+最终记录中，`rows` 仍每次训练一行，`hflip` 单列双次验证。`statistics.training_seed` 为普通推理组的选择，`statistics.inference` 保存与同一权重配对的比较，`selected` 绑定最终种子、权重、实际校准摘要和阈值。镜像没有通过替换条件时沿用原校准。测试命令不接受 `--hflip`。

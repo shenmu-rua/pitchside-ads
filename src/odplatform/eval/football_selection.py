@@ -10,6 +10,7 @@ from fractions import Fraction
 from statistics import mean, stdev
 
 from odplatform.common.errors import ConfigError
+from odplatform.common.fingerprint import canonical_json, fingerprint_of
 
 SEEDS = (42, 137, 2026)
 BOARD_GROUPS = ("ratio4", "ratio2", "boundary", "union", "union_edge")
@@ -326,3 +327,78 @@ def verify_lineage(rows: list[dict], stats: dict) -> None:
             or row.get("parent_sha256") != expected["weights_sha256"]
         ):
             raise ConfigError("二阶段权重与同种子并集父模型不一致")
+
+
+def finalize_selection(
+    rows: list[dict], training: dict, hflip: list[dict] | None = None
+) -> tuple[dict, dict, str]:
+    """训练组确定后仅比较该组三个种子的单次与双次推理，不把校准算作新训练。"""
+    group = training["selected_group"]
+    baseline = [r for r in rows if r["group"] == group]
+    evidence = {"rows": rows}
+    stats = training
+    selected = baseline
+    if any("hflip" in row for row in rows):
+        raise ConfigError("普通训练表不能混入镜像记录")
+    if group in ALL_LOGO_GROUPS or group in {"ratio4", "ratio2", "boundary"}:
+        if hflip is not None:
+            raise ConfigError("非稠密赢家不接受镜像对照")
+    else:
+        if not isinstance(hflip, list) or len(hflip) != len(SEEDS):
+            raise ConfigError("稠密训练赢家须有三份独立镜像验证")
+        varying = {
+            "primary",
+            "secondary",
+            "calibration",
+            "metrics_sha256",
+            "threshold",
+            "validation_commit",
+        }
+        by_seed = {r["seed"]: r for r in baseline}
+        used = {r["calibration"] for r in rows}
+        for row in hflip:
+            if (
+                not isinstance(row, dict)
+                or row.get("hflip") is not True
+                or type(row.get("seed")) is not int
+            ):
+                raise ConfigError("镜像记录的模式或种子不合法")
+            source = by_seed.get(row["seed"])
+            ref = row.get("calibration")
+            if (
+                source is None
+                or row.keys() != source.keys() | {"hflip"}
+                or not varying <= row.keys()
+                or any(
+                    canonical_json(row[k]) != canonical_json(source[k])
+                    for k in source.keys() - varying
+                )
+                or not isinstance(ref, str)
+                or not ref
+                or ref in used
+                or type(row["threshold"]) not in (float, int)
+                or row["threshold"] not in [i / 20 for i in range(1, 20)]
+                or not row["validation_commit"]
+                or row["metrics_sha256"] == source["metrics_sha256"]
+            ):
+                raise ConfigError("镜像验证与训练赢家同种子身份、权重、规格或独立校准不符")
+            used.add(ref)
+        comparison = _select(
+            [{**r, "group": "single"} for r in baseline] + [{**r, "group": "hflip"} for r in hflip],
+            ("single", "hflip"),
+            ("single",),
+            "global_iou",
+            "mean_positive_iou",
+            preserve_best=True,
+        )
+        if comparison["selected_group"] == "hflip":
+            selected = hflip
+        stats = {
+            **training,
+            "training_seed": training["selected_seed"],
+            "selected_seed": comparison["selected_seed"],
+            "inference": comparison,
+        }
+        evidence["hflip"] = hflip
+    chosen = next(r for r in selected if r["seed"] == stats["selected_seed"])
+    return stats, chosen, fingerprint_of({**evidence, "selection": stats})

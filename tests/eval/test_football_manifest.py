@@ -306,3 +306,78 @@ def test_projection_record_must_be_consistent_across_all_geometries(selector, mo
     monkeypatch.setattr(selector, "_read_candidate", changed)
     with pytest.raises(ConfigError):
         selector.choose(manifest(selector, "logo"))
+
+
+def _mirror(task, group, ref, trusted, *, hflip=False):
+    seed = int(ref.split("/")[-1])
+    row = _fake(task, group, f"{group}/{seed}", trusted)
+    row.update(calibration=ref, metrics_sha256=f"metrics-{ref}", validation_commit="1234567")
+    if group == "union":
+        row["primary"] = 0.83
+    if hflip:
+        row.update(hflip=True, primary=0.85 if seed == 137 else 0.84)
+    return row
+
+
+def test_mirror_prescreen_is_never_a_freeze(selector, monkeypatch):
+    monkeypatch.setattr(selector, "_read_candidate", _mirror)
+    data = manifest(selector)
+    preview = selector.choose(data, training_only=True)
+    assert preview["schema"] == "football-training-shortlist-v1"
+    assert "selected" not in preview and "fingerprint" not in preview
+    assert [x["seed"] for x in preview["candidates"]] == list(SEEDS)
+    with pytest.raises(ConfigError, match="三份"):
+        selector.choose(data)
+    data["hflip"] = [f"second/{s}" for s in SEEDS]
+    with pytest.raises(ConfigError, match="初选"):
+        selector.choose(data, training_only=True)
+    doc = selector.choose(data)
+    assert doc["statistics"]["selected_group"] == "union"
+    assert doc["statistics"]["training_seed"] == 42
+    assert doc["statistics"]["selected_seed"] == 137
+    assert doc["selected"]["calibration"] == "second/137" and doc["selected"]["hflip"] is True
+    assert doc["statistics"]["inference"]["selected_group"] == "hflip"
+    assert len(doc["rows"]) == len(selector.DATA["board"][2]) * 3 and len(doc["hflip"]) == 3
+    data["hflip"].reverse()
+    assert selector.choose(data) == doc
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("threshold", 0.026),
+        ("hflip", 1),
+        ("seed", 42.0),
+        ("calibration", "union/42"),
+        ("model", "x"),
+        ("weights_sha256", "wrong"),
+        ("mlflow_run", "wrong"),
+        ("training_commit", "wrong"),
+        ("metrics_sha256", "metrics-union/42"),
+        ("lock", "bad"),
+        ("dataset_fp", "wrong"),
+        ("split_fp", "wrong"),
+        ("imgsz", 960),
+    ],
+)
+def test_mirror_refuses_cross_training_even_without_test_io(selector, monkeypatch, key, value):
+    def bad(*args, **kwargs):
+        result = _mirror(*args, **kwargs)
+        if result.get("hflip") and result["seed"] == 42:
+            result[key] = value
+        return result
+
+    monkeypatch.setattr(selector, "_read_candidate", bad)
+    data = manifest(selector)
+    data["hflip"] = [f"second/{s}" for s in SEEDS]
+    with pytest.raises(ConfigError, match="镜像"):
+        selector.choose(data)
+
+
+@pytest.mark.parametrize("task", ["logo", "board"])
+def test_never_mirror_an_instance_model(selector, monkeypatch, task):
+    monkeypatch.setattr(selector, "_read_candidate", _fake)
+    data = manifest(selector, task)
+    data["hflip"] = [f"second/{s}" for s in SEEDS]
+    with pytest.raises(ConfigError, match="镜像"):
+        selector.choose(data)

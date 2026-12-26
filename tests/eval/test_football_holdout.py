@@ -408,3 +408,52 @@ def test_original_21_logo_candidates_cannot_authorize_after_adding_prototypes(
     with pytest.raises(ConfigError, match="缺少验证结果"):
         gate.authorize(fixture.frozen, fixture.stage)
     assert not gate._ticket(gate.LOGO, fixture.stage).exists()
+
+
+@pytest.mark.parametrize("win", [True, False])
+def test_dense_holdout_binds_both_pairs_and_explicit_policy(workspace, monkeypatch, win):
+    from odplatform.eval.football_selection import finalize_selection, select_board_protocol
+
+    fixture = _setup(monkeypatch)
+    doc = fixture.doc
+    original = [x for x in doc["rows"] if x["group"] == "union"]
+    derived = []
+    for i, row in enumerate(original):
+        row.update(primary=0.83, validation_commit=COMMIT[:7])
+        derived.append(
+            {
+                **row,
+                "calibration": f"{fixture.name}/{fixture.stage}/20261226-122100-{i:04x}",
+                "primary": 0.84 if win else 0.834,
+                "hflip": True,
+                "metrics_sha256": f"mirror-{i}",
+            }
+        )
+    training = select_board_protocol(doc["rows"])
+    assert training["selected_group"] == "union"
+    report = {
+        **(derived[0] if win else original[0]),
+        "dataset": gate.BOARD,
+        "params": {"hflip": True} if win else {},
+    }
+    report["thresholds_from"] = report["calibration"]
+    chosen = derived[0] if win else original[0]
+    path = (
+        run_dir(fixture.stage, report["calibration"].split("/")[-1], fixture.name) / "metrics.json"
+    )
+    write_json(path, report)
+    chosen["metrics_sha256"] = hash_file(path)
+    stats, best, fp = finalize_selection(doc["rows"], training, derived)
+    assert best == chosen
+    doc.update(hflip=derived, statistics=stats, selected=dict(best), fingerprint=fp)
+    assert gate.authorize(report, fixture.stage)["choice_fp"] == fp
+    for wrong in ({"hflip": 1}, {"hflip": False}, {} if win else {"hflip": True}):
+        with pytest.raises(ConfigError, match="镜像"):
+            gate.authorize({**report, "params": wrong}, fixture.stage)
+    derived[1]["metrics_sha256"] = "changed"
+    with pytest.raises(ConfigError, match="选模结果"):
+        gate.authorize(report, fixture.stage)
+    del doc["hflip"]
+    with pytest.raises(ConfigError, match="镜像"):
+        gate.authorize(report, fixture.stage)
+    assert not gate._ticket(gate.BOARD, fixture.stage).exists()

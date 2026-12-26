@@ -13,11 +13,12 @@ from pathlib import Path
 
 from odplatform.common.errors import ConfigError, FileFormatError
 from odplatform.common.fileio import read_json
-from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_file
+from odplatform.common.fingerprint import canonical_json, hash_file
 from odplatform.common.paths import get_workspace, run_dir, runs_dir
 from odplatform.common.run import Run
 from odplatform.common.runs import RUN_REF, list_runs
 from odplatform.eval.football_selection import (
+    finalize_selection,
     select_board_protocol,
     select_logo_protocol,
     verify_lineage,
@@ -72,12 +73,14 @@ def _decision(report: dict, commit: str) -> dict:
             verify_lineage(rows, stats)
         else:
             verify_logo_conditions(rows)
-        best = next(
-            row
-            for row in rows
-            if row["group"] == stats["selected_group"] and row["seed"] == stats["selected_seed"]
-        )
-        fingerprint = fingerprint_of({"rows": rows, "selection": stats})
+        stats, best, fingerprint = finalize_selection(rows, stats, doc.get("hflip"))
+        params = report.get("params", {})
+        if (
+            not isinstance(params, dict)
+            or (best.get("hflip") is True and params.get("hflip") is not True)
+            or (not best.get("hflip") and "hflip" in params)
+        ):
+            raise ConfigError("镜像推理设置与获选记录不符")
         if (
             doc["schema"] != "football-validation-choice-v1"
             or doc["checkpoints_read"] is not True

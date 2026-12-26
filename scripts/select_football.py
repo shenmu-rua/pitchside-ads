@@ -23,6 +23,7 @@ from odplatform.eval.football_selection import (
     REFINEMENTS,
     SEEDS,
     context_conditions,
+    finalize_selection,
     select_board_protocol,
     select_logo_protocol,
     verify_lineage,
@@ -135,7 +136,7 @@ def _validation_params(task, group):
     }
 
 
-def _read_candidate(task, group, ref, trusted):
+def _read_candidate(task, group, ref, trusted, *, hflip=False):
     dataset = DATA[task][0].split("@")[0]
     folder = _folder(ref, dataset, DATA[task][1])
     info = read_json(folder / "run.json")
@@ -174,7 +175,8 @@ def _read_candidate(task, group, ref, trusted):
         and training["images"]["val"] == evidence["images"] == (100 if task == "board" else 13)
         and evidence["part"] == "val"
         and evidence["thresholds_from"] == ref
-        and evidence["params"] == _validation_params(task, group)
+        and canonical_json(evidence["params"])
+        == canonical_json({**_validation_params(task, group), **({"hflip": True} if hflip else {})})
         and evidence["device"] == "cuda:0",
         f"{ref} 数据、训练或评估条件不符",
     )
@@ -227,6 +229,7 @@ def _read_candidate(task, group, ref, trusted):
         primary, secondary = evidence["AP50-95"], evidence["AP50"]
     return {
         "group": group,
+        **({"hflip": True} if hflip else {}),
         "seed": seed,
         "mask_ratio": ratio,
         "imgsz": framework["imgsz"],
@@ -261,9 +264,15 @@ def _read_candidate(task, group, ref, trusted):
     }
 
 
-def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
+def choose(
+    manifest: dict, *, trusted_checkpoints: bool = False, training_only: bool = False
+) -> dict:
     """清单只列组名和验证引用，种子、指标、阈值和权重绑定均从原始记录读取。"""
-    _require(isinstance(manifest, dict) and set(manifest) == {"task", "groups"}, "清单字段无效")
+    _require(
+        isinstance(manifest, dict)
+        and set(manifest) in ({"task", "groups"}, {"task", "groups", "hflip"}),
+        "清单字段无效",
+    )
     task, groups = manifest["task"], manifest["groups"]
     _require(isinstance(task, str) and task in DATA, "task 须为 board 或 logo")
     version, _, order = DATA[task]
@@ -289,11 +298,35 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
         verify_lineage(rows, stats)
     else:
         verify_logo_conditions(rows)
-    chosen = next(
-        r
-        for r in rows
-        if r["group"] == stats["selected_group"] and r["seed"] == stats["selected_seed"]
-    )
+    if training_only:
+        _require("hflip" not in manifest, "训练初选只读取普通清单")
+        return {
+            "schema": "football-training-shortlist-v1",
+            "task": task,
+            "dataset": version,
+            "checkpoints_read": trusted_checkpoints,
+            "statistics": stats,
+            "candidates": [r for r in rows if r["group"] == stats["selected_group"]],
+        }
+    derived = {}
+    if "hflip" in manifest:
+        refs = manifest["hflip"]
+        group = stats["selected_group"]
+        _require(
+            task == "board"
+            and group not in ("ratio4", "ratio2", "boundary")
+            and isinstance(refs, list)
+            and len(refs) == len(SEEDS)
+            and all(isinstance(x, str) for x in refs)
+            and len(set(refs)) == len(refs)
+            and not set(refs).intersection(ref for _, ref in entries),
+            "镜像清单须为稠密赢家的三份独立验证",
+        )
+        derived["hflip"] = sorted(
+            [_read_candidate(task, group, ref, trusted_checkpoints, hflip=True) for ref in refs],
+            key=lambda r: r["seed"],
+        )
+    stats, chosen, digest = finalize_selection(rows, stats, **derived)
     return {
         "schema": "football-validation-choice-v1",
         "task": task,
@@ -302,7 +335,8 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
         "rows": rows,
         "statistics": stats,
         "selected": chosen,
-        "fingerprint": fingerprint_of({"rows": rows, "selection": stats}),
+        **derived,
+        "fingerprint": digest,
     }
 
 
@@ -311,11 +345,18 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
 @click.option(
     "--trusted-checkpoints", is_flag=True, help="仅本机自产可信权重可启用。逐个检查权重内部的配置。"
 )
-def main(manifest, trusted_checkpoints):
+@click.option(
+    "--training-only", is_flag=True, help="只列训练阶段获选组和三份权重，不能用于授权测试。"
+)
+def main(manifest, trusted_checkpoints, training_only):
     """核验 MANIFEST 中全部三种子验证结果，输出可复算 JSON，不启动测试推理。"""
     try:
         with diagnostics_to_stderr():
-            result = choose(read_yaml(manifest), trusted_checkpoints=trusted_checkpoints)
+            result = choose(
+                read_yaml(manifest),
+                trusted_checkpoints=trusted_checkpoints,
+                training_only=training_only,
+            )
     except (
         OdpError,
         OSError,
