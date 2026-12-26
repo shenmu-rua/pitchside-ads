@@ -197,3 +197,21 @@ def test_phase_migration_keeps_logits_then_learns_independent_offsets(tmp_path):
     torch.save(payload, entry.weights)
     with pytest.raises(ConfigError, match="参数"):
         load_network(entry.weights, "cpu")
+
+
+def test_context_residual_is_optional_exact_and_trainable():
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("ultralytics")
+    decoder = build_network().eval()
+    sample = torch.rand(2, 3, 64, 96)
+    state = tuple(decoder.state_dict())
+    delta = torch.zeros(2, 64, 4, 6, requires_grad=True)
+    base = decoder(sample)
+    result = decoder(sample, residual=delta)
+    assert torch.equal(base, result)
+    assert tuple(decoder.state_dict()) == state
+    result.square().mean().backward()
+    assert torch.isfinite(delta.grad).all() and delta.grad.abs().sum() > 0
+    for wrong in (delta[0], delta[:1], delta[:, :63], delta[:, :, :0], delta.byte()):
+        with pytest.raises(ConfigError, match="残差"):
+            decoder(sample, residual=wrong)

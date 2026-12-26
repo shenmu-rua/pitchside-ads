@@ -51,7 +51,7 @@ def build_network(pretrained: Path | None = None):
             self.detail = nn.Sequential(conv(44, 24), nn.Conv2d(24, 1, 1))
             nn.init.constant_(self.detail[-1].bias, -2.0)
 
-        def forward(self, x):
+        def forward(self, x, *, residual=None):
             # 保留主干中后续跨层连接和精细解码要用的四处输出。
             saved = {}
             size = x.shape[-2:]
@@ -61,7 +61,17 @@ def build_network(pretrained: Path | None = None):
                 x = block(x)
                 if index in (0, 2, 4, 6):
                     saved[index] = x
-            context = F.interpolate(self.context(x), size=saved[2].shape[-2:], mode="nearest")
+            context = self.context(x)
+            if residual is not None:
+                if (
+                    residual.ndim != 4
+                    or residual.shape[:2] != context.shape[:2]
+                    or min(residual.shape[2:]) < 1
+                    or not residual.is_floating_point()
+                ):
+                    raise ConfigError("上下文残差必须是对应批次的 64 通道浮点网格")
+                context = context + F.interpolate(residual, size=context.shape[-2:], mode="nearest")
+            context = F.interpolate(context, size=saved[2].shape[-2:], mode="nearest")
             mid = self.middle(torch.cat([context, self.p2(saved[2])], 1))
             mid = F.interpolate(mid, size=saved[0].shape[-2:], mode="nearest")
             logits = self.detail(torch.cat([mid, self.p1(saved[0])], 1))
