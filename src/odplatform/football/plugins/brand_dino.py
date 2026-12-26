@@ -119,7 +119,9 @@ class BrandDino:
         try:
             self._index()
         except ImportError as exc:
-            raise ConfigError("有图库时品牌检索需要 Pillow、NumPy 和 PyTorch") from exc
+            raise ConfigError(
+                "有图库时品牌检索需要 Pillow、NumPy 和 PyTorch，并且必须能解码品牌图片"
+            ) from exc
 
     def _index(self) -> None:
         import numpy as np
