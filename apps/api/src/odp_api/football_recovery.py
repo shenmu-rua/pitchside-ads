@@ -24,7 +24,7 @@ _MIB = 1024**2
 DEFAULT_LIMIT = 16 * 1024**3
 _RESERVE = 1024**3
 _MAX_FILES = 100_000
-_MAX_JSON = 16 * _MIB
+_MAX_JSON = 64 * _MIB
 _MAX_MANIFEST = 40 * _MIB
 _DB = "football.sqlite3"
 _INDEX = "manifest.jsonl"
@@ -398,7 +398,7 @@ def _inspect(root: Path, items: dict[str, _Item], *, snapshot: Path | None = Non
         c.execute("PRAGMA trusted_schema=OFF")
         c.execute("PRAGMA cache_size=-4096")
         c.execute("PRAGMA mmap_size=0")
-        c.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 32 * _MIB)
+        c.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 64 * _MIB)
         installed = _schema(c)
         _require(
             not c.execute(
