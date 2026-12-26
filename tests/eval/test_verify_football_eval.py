@@ -284,3 +284,43 @@ def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch):
     assert "sweep" not in test and test["thresholds"] == [0.7]
     assert verify(test["ref"])["global_iou"] == 1
     assert calls == ["000.png", "001.png"] * 2
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["all_pixels", "empty_capacity", "missed_size", "bool_mean", "no_hit", "impossible_mean"],
+)
+def test_sweep_rejects_impossible_nonwinning_counts(masks, case):
+    """两张 4×2 图，正帧有 2 个前景像素。篡改未入选项并同步所有派生指标与摘要。"""
+    folder, val = masks
+    low, _, _, high = val["sweep"]
+    if case in ("all_pixels", "empty_capacity"):
+        # 报错的空帧数为 0 时，正帧最多容纳 6 个 FP。即使空帧也误报，最多也只有 14 个。
+        fp = 15 if case == "all_pixels" else 7
+        low.update(
+            false_positive_pixels=fp,
+            union=2 + fp,
+            global_iou=2 / (2 + fp),
+            pixel_precision=2 / (2 + fp),
+            mean_positive_iou=2 / (2 + fp),
+        )
+        if case == "all_pixels":
+            low.update(empty_false_positives=1, empty_fp_rate=1.0)
+    elif case == "missed_size":
+        high.update(
+            intersection=1,
+            false_negative_pixels=1,
+            global_iou=0.5,
+            pixel_precision=1.0,
+            pixel_recall=0.5,
+        )
+    elif case == "bool_mean":
+        low["mean_positive_iou"] = True
+    elif case == "no_hit":
+        low["mean_positive_iou"] = 0.0
+    else:
+        # 同样的 TP 和 FP，预测掩膜又有包含关系，逐帧 IoU 不能变化。
+        val["sweep"][1]["mean_positive_iou"] = 0.9
+    _save(folder, val)
+    with pytest.raises(ConfigError, match="候选统计"):
+        verify(val["ref"])

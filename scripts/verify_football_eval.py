@@ -79,7 +79,7 @@ def _target(model: str, part: str, dataset: str) -> EvalTarget:
     return target
 
 
-def _sweep(report: dict, result: dict):
+def _sweep(report: dict, result: dict, *, sizes: list[tuple[int, int]]):
     grid, sweep = report["thresholds"], report["sweep"]
     _check(
         0 < len(grid) <= 255
@@ -91,24 +91,38 @@ def _sweep(report: dict, result: dict):
     target = result["intersection"] + result["false_negative_pixels"]
     positive, empty = result["positive_images"], result["empty_images"]
     _check(positive and target, "验证集没有含广告栏的正帧")
+    # sizes 每项为（真值前景数，整帧像素数）。完全漏掉的正帧至少损失最小的几块真值，
+    # 无栏帧只有报出正像素的那些帧才可能贡献 FP。各帧分辨率可以不同。
+    foreground = sorted(n for n, _ in sizes if n)
+    empty_sizes = sorted((size for n, size in sizes if not n), reverse=True)
+    background = sum(size - n for n, size in sizes if n)
     previous = None
     for row in sweep:
         hit, fp = row["intersection"], row["false_positive_pixels"]
         missed, false = row["missed_positive_images"], row["empty_false_positives"]
+        mean_iou = row["mean_positive_iou"]
         _check(
             all(type(v) is int and v >= 0 for v in (hit, fp, missed, false))
-            and positive - missed <= hit <= target - missed
             and missed <= positive
+            and positive - missed <= hit <= target - sum(foreground[:missed])
             and false <= min(empty, fp)
-            and 0 <= row["mean_positive_iou"] <= (positive - missed) / positive,
+            and fp <= background + sum(empty_sizes[:false])
+            and type(mean_iou) in (int, float)
+            and 0 <= mean_iou <= (positive - missed) / positive
+            and bool(mean_iou) == bool(hit)
+            and (hit < target or fp > 0 or mean_iou == 1),
             "候选统计超出范围",
         )
         if previous:
+            # 阈值升高只会删除像素。每多漏一帧至少失去一个 TP，每少误报一帧至少失去一个 FP。
+            lost_hit = previous["intersection"] - hit
+            lost_fp = previous["false_positive_pixels"] - fp
+            prior_iou = previous["mean_positive_iou"]
             _check(
-                hit <= previous["intersection"]
-                and fp <= previous["false_positive_pixels"]
-                and false <= previous["empty_false_positives"]
-                and missed >= previous["missed_positive_images"],
+                0 <= missed - previous["missed_positive_images"] <= lost_hit
+                and 0 <= previous["empty_false_positives"] - false <= lost_fp
+                and (lost_hit > 0 or mean_iou >= prior_iou)
+                and (lost_fp > 0 or mean_iou <= prior_iou),
                 "候选统计不符合掩膜包含关系",
             )
         _same(
@@ -169,7 +183,11 @@ def _masks(target, labels, folder, rows, report, *, on_mask=None):
         "scenes": board_masks._by_scene(frames),
     }
     if target.part == "val":
-        _sweep(report, result)
+        sizes = [
+            (frame["target_pixels"], sample.width * sample.height)
+            for frame, sample in zip(frames, target.samples, strict=True)
+        ]
+        _sweep(report, result, sizes=sizes)
         extra.update(selection="max(global_iou, threshold)", sweep=report["sweep"])
     else:
         _check(report["thresholds"] == [threshold], "测试集只能使用冻结阈值")
