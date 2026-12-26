@@ -29,3 +29,15 @@ uv run --no-sync python scripts/verify_football_bench.py $benchRun --formal
 ```
 
 `$benchRun` 为成功的完整 `football-bench` 引用。复核时不加载预测器，不重复推理。通过验证来源重建配置、权重摘要、图像顺序与输入文件指纹，逐条核对轮次、图片、正整数纳秒和一致性标记，重新计算耗时分布与串行帧率。加 `--formal` 会要求登记发布版本、CUDA 设备、预热 15 张，以及分割 100 张 × 3 遍或标志 13 张 × 10 遍。分割和标志的所有候选共用验证分区进行速度对照。计时发生时的功耗、同步、预热、显存峰值和预测比对依赖原测量记录，无法仅从时延序列独立证明。
+
+## 正式测试前的只读检查
+
+先提交完整选模记录，取其中 `selected` 的模型和校准引用，找到对应的正式测速。使用同一次测速的完整引用，按阶段分别执行。镜像比较可能改变训练初选的种子。
+
+```powershell
+uv run --no-sync python scripts/preflight_football.py mask-eval $boardBench
+uv run --no-sync python scripts/preflight_football.py mask-negatives $boardBench
+uv run --no-sync python scripts/preflight_football.py obb-eval $logoBench
+```
+
+每次都核对当前提交、选模指纹、校准的逐图记录和配置、权重与测速来源。单独通过测速无法发现校准目录中所有配置改动。合成反例中更改校准 `config.yaml` 的精度开关后，测速回读仍成功，但后续校准复核会失败。预检能在计次前发现该问题。成功时输出 `claimed=false`，没有打开预测器或领取凭据。留意 `same_lock_as_validation` 和 `choice_commit`，预检只代表检查时刻。正式命令仍会自行检查资格并计次。
