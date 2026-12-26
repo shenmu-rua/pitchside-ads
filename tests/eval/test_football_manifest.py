@@ -7,7 +7,7 @@ import pytest
 
 from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import write_json
-from odplatform.eval.football_selection import SEEDS
+from odplatform.eval.football_selection import CONTEXT_GROUPS, SEEDS, context_conditions
 
 
 @pytest.fixture
@@ -33,8 +33,14 @@ def _fake(task, group, ref, trusted):
         "group": group,
         "model": f"model/{ref}",
         "weights_sha256": f"weight/{ref}",
-        "parent": f"model/union/{seed}",
-        "parent_sha256": f"weight/union/{seed}",
+        **(
+            context_conditions(group)
+            if group in CONTEXT_GROUPS
+            else {
+                "parent": f"model/union/{seed}",
+                "parent_sha256": f"weight/union/{seed}",
+            }
+        ),
         "mlflow_run": f"tracking/{ref}",
         "mask_ratio": 2 if group in ("ratio2", "boundary") else 4,
         "primary": 0.75 if group in ("ratio2", "rotation") else 0.6,
@@ -162,3 +168,34 @@ def test_short_accumulation_and_original_have_the_same_geometry(workspace, selec
         assert a["framework"]["nbs"] == 64 and b["framework"]["nbs"] == 8
         for key in ("degrees", "mosaic", "close_mosaic", "seed", "epochs", "batch", "imgsz"):
             assert a["framework"][key] == b["framework"][key]
+
+
+@pytest.mark.parametrize(
+    "group,size,phase,degrees,fusion",
+    [
+        ("native", 1536, True, 4.0, False),
+        ("native_tilt", 1536, True, 6.0, False),
+        ("fusion", 960, False, 4.0, True),
+        ("fusion_native", 1536, True, 4.0, True),
+        ("fusion_tilt", 1536, True, 6.0, True),
+    ],
+)
+def test_independent_context_recipe(workspace, selector, group, size, phase, degrees, fusion):
+    import shutil
+
+    shutil.copytree(
+        Path(__file__).resolve().parents[2] / "configs", workspace / "configs", dirs_exist_ok=True
+    )
+    base, _ = selector._recipe("union", 2026, None)
+    config, _ = selector._recipe(group, 2026, None)
+    assert config["trainer"]["name"] == "board-context"
+    assert config["trainer"]["params"] == {"model": "yolo11s-seg.pt", "fusion": fusion}
+    assert config["framework"] == {
+        **base["framework"],
+        "phase": phase,
+        "degrees": degrees,
+        "imgsz": size,
+    }
+    assert selector._validation_params("board", group) == dict(device="0", imgsz=size)
+    with pytest.raises(ConfigError, match="父权重"):
+        selector._recipe(group, 2026, None, parent={"parent": "unplanned"})

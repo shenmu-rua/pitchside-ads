@@ -259,3 +259,43 @@ def test_refinement_must_be_paired_with_actual_single_channel_parent():
         changed[-1][key] = changed[-2][key]
         with pytest.raises(ConfigError, match="父模型"):
             verify_lineage(changed, result)
+
+
+CONTEXT = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
+
+
+def test_context_keeps_both_choices_and_compares_with_second_winner_only():
+    from odplatform.eval.football_selection import select_board_protocol, select_final_board
+
+    rows = rows_for(
+        BOARD + EXTRA_BOARD + CONTEXT,
+        primary={
+            "union": (0.6, 0.62, 0.64),
+            "phase": (0.625, 0.64, 0.67),
+            "native": (0.65, 0.66, 0.66),
+            "native_tilt": (0.629, 0.645, 0.67),
+            "fusion": (0.635, 0.645, 0.67),
+            "fusion_native": (0.635, 0.645, 0.67),
+            "fusion_tilt": (0.73,) * 3,
+        },
+        secondary={"fusion_tilt": (0.81, 0.81, 0.809)},
+    )
+    before = select_final_board(rows[:39])
+    result = select_board_protocol(rows)
+    assert len(rows) == 54 and result == select_board_protocol(rows[::-1])
+    assert result["original"] == before["original"]
+    assert result["comparison"] == before["comparison"]
+    assert result["original"]["selected_group"] == "union"
+    assert result["context"]["baseline_group"] == before["selected_group"] == "phase"
+    groups = result["context"]["groups"]
+    assert not groups["native"]["checks"]["best_non_decreasing"]
+    assert not groups["native_tilt"]["checks"]["primary_gain"]
+    assert not groups["fusion_tilt"]["checks"]["secondary_non_decreasing"]
+    assert groups["fusion"]["primary_mean_delta"] == 0.005
+    assert groups["fusion"]["eligible"] and groups["fusion_native"]["eligible"]
+    assert result["selected_group"] == "fusion" and result["selected_seed"] == 2026
+    for bad in (rows[:39], rows[:-1], [*rows, rows[-1]]):
+        with pytest.raises(ConfigError):
+            select_board_protocol(bad)
+    same = rows_for(BOARD + EXTRA_BOARD + CONTEXT)
+    assert select_board_protocol(same)["selected_group"] == "ratio4"

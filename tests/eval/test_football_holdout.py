@@ -15,7 +15,14 @@ from odplatform.common.fingerprint import fingerprint_of, hash_file
 from odplatform.common.paths import run_dir
 from odplatform.common.run import start_run
 from odplatform.eval import football_holdout as gate
-from odplatform.eval.football_selection import ALL_BOARD_GROUPS, ALL_LOGO_GROUPS, REFINEMENTS, SEEDS
+from odplatform.eval.football_selection import (
+    ALL_BOARD_GROUPS,
+    ALL_LOGO_GROUPS,
+    CONTEXT_GROUPS,
+    REFINEMENTS,
+    SEEDS,
+    context_conditions,
+)
 
 COMMIT = "a" * 40
 
@@ -43,6 +50,8 @@ def _setup(monkeypatch, dataset=gate.BOARD):
             }
             if group == "boundary":
                 row["mask_ratio"] = 4
+            if group in CONTEXT_GROUPS:
+                row.update(context_conditions(group))
             if group in REFINEMENTS:
                 parent = next(p for p in rows if p["group"] == "union" and p["seed"] == seed)
                 row.update(parent=parent["model"], parent_sha256=parent["weights_sha256"])
@@ -337,8 +346,31 @@ def test_concurrent_board_claims_cannot_freeze_different_choices(workspace, monk
 def test_cannot_freeze_mismatched_parent_even_with_updated_fingerprint(workspace, monkeypatch):
     f = _setup(monkeypatch)
     rows = f.doc["rows"]
-    rows[-1]["parent_sha256"] = rows[-2]["parent_sha256"]
+    refinements = [r for r in rows if r["group"] in REFINEMENTS]
+    refinements[-1]["parent_sha256"] = refinements[-2]["parent_sha256"]
     f.doc["fingerprint"] = fingerprint_of({"rows": rows, "selection": f.doc["statistics"]})
     with pytest.raises(ConfigError, match="父模型"):
+        gate.authorize(f.frozen, f.stage)
+    assert not gate._ticket(gate.BOARD, f.stage).exists()
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("semantic_sha256", "0" * 64),
+        ("phase", 1),
+        ("imgsz", 960),
+        ("degrees", 4.0),
+        ("fusion", False),
+        ("parent", "unplanned"),
+    ],
+)
+def test_context_source_and_geometry_are_bound_to_holdout(workspace, monkeypatch, key, value):
+    f = _setup(monkeypatch)
+    rows = f.doc["rows"]
+    assert rows[-1]["group"] == "fusion_tilt"
+    rows[-1][key] = value
+    f.doc["fingerprint"] = fingerprint_of({"rows": rows, "selection": f.doc["statistics"]})
+    with pytest.raises(ConfigError, match="整图语义"):
         gate.authorize(f.frozen, f.stage)
     assert not gate._ticket(gate.BOARD, f.stage).exists()

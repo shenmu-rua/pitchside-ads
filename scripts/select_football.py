@@ -18,9 +18,11 @@ from odplatform.eval.football_holdout import BOARD, LOGO
 from odplatform.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
+    CONTEXT_GROUPS,
     REFINEMENTS,
     SEEDS,
-    select_final_board,
+    context_conditions,
+    select_board_protocol,
     select_final_logo,
     verify_lineage,
 )
@@ -86,6 +88,14 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
         _require(parent and set(parent) == {"parent", "parent_sha256"}, "缺少父训练或权重摘要")
         sets.extend(f"trainer.params.{k}={v}" for k, v in parent.items())
         sets.extend(f"framework.{k}={str(v).lower()}" for k, v in _refine_params(group).items())
+    elif group in CONTEXT_GROUPS:
+        _require(parent is None, "整图语义训练不接受微调父权重")
+        name = "football-board-sn-context"
+        params = context_conditions(group)
+        sets.append(f"trainer.params.fusion={str(params['fusion']).lower()}")
+        sets.extend(
+            f"framework.{k}={str(params[k]).lower()}" for k in ("imgsz", "phase", "degrees")
+        )
     else:
         _require(group in ALL_LOGO_GROUPS, "未知定位组")
         base = group.removesuffix("_n8")
@@ -101,6 +111,8 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
 
 
 def _validation_params(task, group):
+    if group in CONTEXT_GROUPS:
+        return {"device": "0", "imgsz": context_conditions(group)["imgsz"]}
     if group in REFINEMENTS:
         return {"device": "0", "imgsz": _refine_params(group)["imgsz"]}
     common = {"device": "0", "imgsz": 960}
@@ -190,6 +202,11 @@ def _read_candidate(task, group, ref, trusted):
         "mask_ratio": ratio,
         "imgsz": framework["imgsz"],
         **(parent or {}),
+        **(
+            {k: framework.get(k) for k in context_conditions(group)}
+            if group in CONTEXT_GROUPS
+            else {}
+        ),
         "primary": primary,
         "secondary": secondary,
         "model": model,
@@ -229,7 +246,7 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
     for key in ("dataset_fp", "split_fp", "lock"):
         _require(len({r[key] for r in rows}) == 1, f"候选的 {key} 不一致")
     rows.sort(key=lambda r: (order.index(r["group"]), r["seed"]))
-    stats = select_final_board(rows) if task == "board" else select_final_logo(rows)
+    stats = select_board_protocol(rows) if task == "board" else select_final_logo(rows)
     if task == "board":
         verify_lineage(rows, stats)
     chosen = next(

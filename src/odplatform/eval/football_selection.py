@@ -16,7 +16,8 @@ BOARD_GROUPS = ("ratio4", "ratio2", "boundary", "union", "union_edge")
 LOGO_GROUPS = ("default", "rotation", "strip")
 REFINEMENTS = ("tune", "phase", "large", "detail", "fragments", "background", "joint", "tilt")
 SHORT_ACCUMULATION = tuple(f"{g}_n8" for g in LOGO_GROUPS)
-ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS
+CONTEXT_GROUPS = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
+ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS
 ALL_LOGO_GROUPS = LOGO_GROUPS + SHORT_ACCUMULATION
 MIN_GAIN = Fraction("0.005")
 MIN_WINS = 2
@@ -176,14 +177,67 @@ def select_final_logo(rows: list[dict]) -> dict:
     return _two_stages(rows, LOGO_GROUPS, SHORT_ACCUMULATION, select_logo)
 
 
+def _next_stage(rows, previous, additions, name):
+    """用上一次选中的组作本轮唯一对照，保留全部已完成的选择依据。"""
+    baseline = previous["selected_group"]
+    groups = (baseline, *additions)
+    prior = previous["comparison"]
+    stage = _select(
+        [r for r in rows if r["group"] in groups],
+        groups,
+        (baseline,),
+        prior["primary_metric"],
+        prior["secondary_metric"],
+        preserve_best=True,
+    )
+    return {
+        **previous,
+        name: stage,
+        "selected_group": stage["selected_group"],
+        "selected_seed": stage["selected_seed"],
+    }
+
+
+def select_board_protocol(rows: list[dict]) -> dict:
+    """依次核对初始对照、全层微调和整图语义实验的 54 行数据。"""
+    _index(rows, ALL_BOARD_GROUPS)
+    previous = select_final_board([r for r in rows if r["group"] not in CONTEXT_GROUPS])
+    return _next_stage(rows, previous, CONTEXT_GROUPS, "context")
+
+
+def context_conditions(group: str) -> dict:
+    """登记约定的五组独立初始化参数和可选语义来源。"""
+    from odplatform.models.dino_features import SHA256
+
+    if group not in CONTEXT_GROUPS:
+        raise ConfigError("未知整图上下文组")
+    fusion = group.startswith("fusion")
+    return {
+        "fusion": fusion,
+        "phase": group != "fusion",
+        "degrees": 6.0 if group.endswith("_tilt") else 4.0,
+        "imgsz": 960 if group == "fusion" else 1536,
+        "semantic_sha256": SHA256 if fusion else None,
+    }
+
+
 def verify_lineage(rows: list[dict], stats: dict) -> None:
-    """仅用于冻结栏面选择。必须在每行身份和两阶段选择复算完成后调用。"""
+    """在每行身份与各阶段分数复算后，核对父权重、倍率与语义来源。"""
     ratio = int(stats["original"]["baseline_group"][-1])
     parents = {r["seed"]: r for r in rows if r["group"] == "union"}
     for row in rows:
         group = row["group"]
         if group == "boundary" and row.get("mask_ratio") != ratio:
             raise ConfigError("加权实例组没有使用获选倍率")
+        if group in CONTEXT_GROUPS and (
+            "parent" in row
+            or "parent_sha256" in row
+            or any(
+                k not in row or type(row[k]) is not type(v) or row[k] != v
+                for k, v in context_conditions(group).items()
+            )
+        ):
+            raise ConfigError("整图语义组的独立初始化、图像尺寸、相位、旋转或权重来源不一致")
         if group not in REFINEMENTS:
             continue
         expected = parents[row["seed"]]

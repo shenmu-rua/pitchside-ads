@@ -17,13 +17,17 @@ from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_f
 from odplatform.common.paths import get_workspace, run_dir, runs_dir
 from odplatform.common.run import Run
 from odplatform.common.runs import RUN_REF, list_runs
-from odplatform.eval.football_selection import select_final_board, select_final_logo, verify_lineage
+from odplatform.eval.football_selection import (
+    select_board_protocol,
+    select_final_logo,
+    verify_lineage,
+)
 
 BOARD = "football-board-sn@f0ada83eb26d"
 LOGO = "football-logo-ee@2f4c5d36ca44"
 
 _RELEASES = {
-    BOARD: ("board", "soccernet", "mask-eval", select_final_board),
+    BOARD: ("board", "soccernet", "mask-eval", select_board_protocol),
     LOGO: ("logo", "exposure", "obb-eval", select_final_logo),
 }
 
