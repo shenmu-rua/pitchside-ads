@@ -351,3 +351,51 @@ def test_reject_corruption_even_after_rehash(archive, case):
     write_json(folder / "run.json", info)
     result = CliRunner().invoke(archive.tool.main, [archive.ref, "--trials", "0"])
     assert result.exit_code == 1 and json.loads(result.output)["ok"] is False
+
+
+def test_label_roundtrip_counts_only_visible_board_and_handles_ties():
+    from odplatform.eval.board_geometry import LabelRoundTrip
+
+    study = LabelRoundTrip((3, 2))
+    source = np.array([[1, 2, 3]], dtype=np.uint8)
+    original = source.copy()
+    study.add(source)
+    study.add(np.zeros_like(source))
+    summary = study.report()
+    assert summary["images"] == 2 and np.array_equal(original, source)
+    full = summary["grids"]["3"]
+    assert all(r["roundtrip_iou"] == 1 and r["original_pixels"] == 1 for r in full)
+    # 3→2 时保留两端，线性还原后中点等于 0.50，只有前两档算入。
+    other = summary["grids"]["2"]
+    assert [r["threshold"] for r in other] == [0.35, 0.5, 0.65]
+    assert [r["added_pixels"] for r in other] == [1, 1, 0]
+    assert [r["roundtrip_iou"] for r in other] == [0.5, 0.5, 1]
+    assert all(r["removed_pixels"] == 0 for r in other)
+    study.add(np.array([[0], [1], [0]], dtype=np.uint8))
+    assert study.report()["grids"]["2"][1]["removed_pixels"] == 1
+
+
+def test_label_roundtrip_empty_and_bad_grids():
+    from odplatform.eval.board_geometry import LabelRoundTrip
+
+    for sizes in ((), (2, 2), (-1,), (True,), (2.5,)):
+        with pytest.raises(ConfigError):
+            LabelRoundTrip(sizes)
+    study = LabelRoundTrip((2,))
+    with pytest.raises(ConfigError):
+        study.report()
+    with pytest.raises(ConfigError):
+        study.add(np.array([[4]], dtype=np.uint8))
+    study.add(np.zeros((2, 2), dtype=np.uint8))
+    assert study.report()["grids"]["2"][1]["roundtrip_iou"] is None
+
+
+def test_label_grid_is_only_in_the_training_diagnostic(archive):
+    runner = CliRunner()
+    assert runner.invoke(archive.tool.main, [archive.ref, "--grid"]).exit_code == 2
+    (archive.labels / "valid/000.png").unlink()
+    result = runner.invoke(archive.tool.main, ["--train-only", "--grid", "--trials", "0"])
+    assert result.exit_code == 0, result.output
+    data = json.loads(result.output)
+    assert "archive" not in data and "val" not in data
+    assert set(data["train"]["label_roundtrip"]["grids"]) == {"960", "1536", "1920"}

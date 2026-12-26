@@ -42,3 +42,11 @@ uv run --no-sync pytest -q tests/eval/test_board_geometry.py
 第一条命令下，`val.components.hard_net` 应有 35 帧、55 块和 538,118 个前景像素，其中 287,353 像素漏检。`val.components.oblique` 有 39 块和 917,066 个前景像素，漏检 275,148 像素。`val.false_positives.isolated_pixels` 为 272,159。使用默认几何模拟参数时，训练图 10° 至小于 13° 的细长区域占比在 ±4°、±6°、±8° 下分别约为 5.48%、7.89%、7.95%。按输出中的 NumPy 和 OpenCV 版本复查边界差异。
 
 这些分组是在观察验证集后提出的探索性描述。七次运行共享验证帧，不能将像素当作独立实验样本。若开展新的对照，训练采样只能使用训练标签，单独记录预先约定的比较方案。
+
+## 训练标签往返
+
+```powershell
+uv run --no-sync python scripts/analyze_board_geometry.py --train-only --trials 0 --grid
+```
+
+查看 `train.label_roundtrip`。训练索引 1 转为二值图，按长边 960、1536、1920 用精确最近邻缩放，再以 FP32 双线性插值还原到原图，以大于等于 0.35、0.50、0.65 分别二值化。三档用于展示离散化对阈值的敏感性。有效矩形外的补边会原样去除，因此省略。按原图统计增加、消失和保留的像素，`roundtrip_iou` 为保留数除以原始前景总数加新增数。全空分母为零时返回 `null`。只使用训练标签，不计算 RGB、仿射、网络输出或选模成绩。连续概率可改变边界，不能把这些数当成可达到的性能上限。

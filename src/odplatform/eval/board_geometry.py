@@ -81,6 +81,64 @@ def _segment(counts):
     }
 
 
+class LabelRoundTrip:
+    """只量化二值真值网格缩放与还原的差异。所有数字均与模型输出无关。"""
+
+    def __init__(self, sizes=(960, 1536, 1920)):
+        if (
+            not sizes
+            or any(type(s) is not int or s <= 0 for s in sizes)
+            or len(set(sizes)) != len(sizes)
+        ):
+            raise ConfigError("重采样长边须为互不相同的正整数")
+        self.counts = {size: {t: Counter() for t in (0.35, 0.5, 0.65)} for size in sizes}
+        self.images = 0
+
+    def add(self, labels: np.ndarray) -> None:
+        _check_labels(labels)
+        cv2, np = _libraries()
+        h, w = labels.shape
+        board = labels == 1
+        binary = board.astype(np.uint8)
+        area = int(np.count_nonzero(board))
+        for size, buckets in self.counts.items():
+            scale = size / max(w, h)
+            shape = max(1, round(w * scale)), max(1, round(h * scale))
+            small = cv2.resize(binary, shape, interpolation=cv2.INTER_NEAREST_EXACT)
+            restored = cv2.resize(small.astype(np.float32), (w, h), interpolation=cv2.INTER_LINEAR)
+            for threshold, counts in buckets.items():
+                mask = restored >= threshold
+                kept = int(np.count_nonzero(board & mask))
+                counts.update(
+                    original_pixels=area,
+                    intersection=kept,
+                    removed_pixels=area - kept,
+                    added_pixels=int(np.count_nonzero(mask)) - kept,
+                )
+        self.images += 1
+
+    def report(self) -> dict:
+        if not self.images:
+            raise ConfigError("没有可供重采样的训练标签")
+        return {
+            "images": self.images,
+            "grids": {
+                str(size): [
+                    {
+                        "threshold": threshold,
+                        **counts,
+                        "roundtrip_iou": _ratio(
+                            counts["intersection"],
+                            counts["original_pixels"] + counts["added_pixels"],
+                        ),
+                    }
+                    for threshold, counts in buckets.items()
+                ]
+                for size, buckets in self.counts.items()
+            },
+        }
+
+
 class BoardGeometry:
     """逐帧累加标量。训练分区仅给出真值统计，不生成预测指标。"""
 

@@ -197,8 +197,11 @@ def _validation(ref, seed):
     }
 
 
-def analyze(ref: str | None, *, trials: int = 16, seed: int = 2026) -> dict:
+def analyze(ref: str | None, *, trials: int = 16, seed: int = 2026, grid: bool = False) -> dict:
     """无引用时只读取训练标签。旋转模拟保持 960 的固定比较尺度。"""
+    if grid and ref is not None:
+        raise ValueError("重采样只在单独读取训练标签时启用")
+    study = geometry.LabelRoundTrip() if grid else None
     cv2, np = geometry._libraries()
     rotations = geometry.RotationStudy(imgsz=IMGSZ, trials=trials, seed=seed)
     result = {
@@ -214,12 +217,17 @@ def analyze(ref: str | None, *, trials: int = 16, seed: int = 2026) -> dict:
         source = _read(path, "P")
         data.add(source)
         rotations.add(source)
+        if study is not None:
+            study.add(source)
     result["train"] = {**data.report(), "label_fp": LABEL_FP["train"], "angles": rotations.report()}
+    if study is not None:
+        result["train"]["label_roundtrip"] = study.report()
     return result
 
 
 @click.command()
 @click.argument("ref", required=False)
+@click.option("--grid", is_flag=True, help="配合 --train-only 检查三种长边的标签重采样误差。")
 @click.option("--train-only", is_flag=True, help="只看训练标签。此时不填 REF。")
 @click.option(
     "--trials",
@@ -235,12 +243,14 @@ def analyze(ref: str | None, *, trials: int = 16, seed: int = 2026) -> dict:
     show_default=True,
     help="仅用于几何模拟。",
 )
-def main(ref, train_only, trials, seed):
+def main(ref, train_only, trials, seed, grid):
     """用 CPU 分析完整验证运行 REF 的几何误差和训练角度覆盖。输出单行 JSON。"""
+    if grid and not train_only:
+        raise click.UsageError("--grid 只与 --train-only 一起使用")
     if train_only != (ref is None):
         raise click.UsageError("请指定验证运行 REF，或单独使用 --train-only")
     try:
-        result = analyze(ref, trials=trials, seed=seed)
+        result = analyze(ref, trials=trials, seed=seed, grid=grid)
     except (
         OdpError,
         OSError,
