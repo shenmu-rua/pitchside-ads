@@ -51,6 +51,7 @@ groups:
     - football-board-sn/mask-eval/20261226-205918-fc86
   tilt:
     - football-board-sn/mask-eval/20261226-210628-2840
+    - football-board-sn/mask-eval/20261226-211330-e017
   native: []
   native_tilt: []
   fusion: []
