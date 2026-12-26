@@ -137,6 +137,7 @@ def test_cpu_training_replay_has_identical_epochs_and_tensors(tmp_path, workspac
         report = read_json(out / "union.json")
         assert report["updates"] == 4 and report["best"]["metrics"] == result.metrics
         assert report["shape"] == [64, 64]
+        assert report["peak_allocated_bytes"] is None
         raw = read_csv(out / "results.csv")
         assert len(raw) == 2
         assert result.metrics["union_iou"] == max(float(r["union_iou"]) for r in raw)

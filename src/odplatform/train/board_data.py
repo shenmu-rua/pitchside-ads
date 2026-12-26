@@ -114,7 +114,7 @@ def load_frames(job: TrainJob, part: str, imgsz: int) -> list[tuple[np.ndarray, 
 
 
 def augment(
-    image: np.ndarray, mask: np.ndarray, rng: np.random.Generator
+    image: np.ndarray, mask: np.ndarray, rng: np.random.Generator, *, degrees: float = 4.0
 ) -> tuple[np.ndarray, np.ndarray]:
     """共用一次仿射变换，只对 RGB 做光照和色彩扰动。缓存数组始终只读。"""
     cv2, np = _libraries()
@@ -131,9 +131,11 @@ def augment(
         or mask.max() > 1
     ):
         raise ValueError("需要同尺寸 uint8 RGB 图像与 0/1 单通道掩膜")
+    if type(degrees) not in (float, int) or not 0 <= degrees <= 180:
+        raise ValueError("旋转幅度须在 0 至 180 度之间")
     h, w = mask.shape
     matrix = cv2.getRotationMatrix2D(
-        ((w - 1) / 2, (h - 1) / 2), rng.uniform(-4, 4), rng.uniform(0.8, 1.2)
+        ((w - 1) / 2, (h - 1) / 2), rng.uniform(-degrees, degrees), rng.uniform(0.8, 1.2)
     )
     matrix[:, 2] += rng.uniform(-0.08, 0.08, 2) * (w, h)
     if rng.random() < 0.5:

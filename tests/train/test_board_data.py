@@ -218,3 +218,20 @@ def test_augmentation_rejects_bad_arrays_and_rng():
     ):
         with pytest.raises(ValueError, match="uint8"):
             augment(im, target, np.random.default_rng(42))
+
+
+def test_paired_rotation_controls_only_the_angle():
+    mask = np.zeros((96, 160), np.uint8)
+    mask[19:61, 7:103] = 1
+    image = np.repeat(mask[:, :, None] * 255, 3, axis=2)
+    a, b, c = (np.random.default_rng(13) for _ in range(3))
+    default = augment(image, mask, a)
+    control = augment(image, mask, b, degrees=4.0)
+    tilted = augment(image, mask, c, degrees=6.0)
+    assert a.random() == b.random() == c.random()
+    for original, baseline, changed in zip(default, control, tilted, strict=True):
+        np.testing.assert_array_equal(original, baseline)
+        assert not np.array_equal(baseline, changed)
+    for angle in (float("nan"), -1, True, 181):
+        with pytest.raises(ValueError, match="旋转"):
+            augment(image, mask, a, degrees=angle)

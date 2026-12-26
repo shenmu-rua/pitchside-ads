@@ -76,3 +76,21 @@ def test_lr_groups_and_independent_moving_average():
     assert ema.model.encoder.weight[0].item() == pytest.approx(4 - 3 * old)
     assert ema.model.encoder.num_batches_tracked.item() == 1
     assert ema.step == 1 and net.encoder.weight[0].item() == 4
+
+
+def test_modulation_only_reweights_bce_and_has_no_gradient():
+    torch = pytest.importorskip("torch")
+    x = torch.zeros((2, 1, 2), requires_grad=True)
+    y = torch.tensor([[[0, 1]], [[0, 1]]])
+    scale = torch.tensor([[[1, 2]], [[3, 4]]], dtype=torch.float32)
+    params = dict(positive_weight=2, edge_gain=0, radius=1)
+    base = union_loss(x, y, **params)
+    control = union_loss(x, y, modulation=torch.ones_like(x), **params)
+    assert all(torch.equal(a, b) for a, b in zip(base, control, strict=True))
+    bce, dice = union_loss(x, y, modulation=scale, **params)
+    assert torch.equal(dice, base[1])
+    bce.backward()
+    assert x.grad.flatten().tolist() == pytest.approx([0.05, -0.20, 0.15, -0.40])
+    for weights, edge in ((scale, 1), (scale[:1], 0), (x, 0)):
+        with pytest.raises(ConfigError, match="附加权重"):
+            union_loss(x, y, modulation=weights, **(params | {"edge_gain": edge}))

@@ -19,7 +19,9 @@ def lr_multiplier(step: int, total: int, warmup: int, floor: float) -> float:
     return floor + (1 - floor) * (1 + math.cos(math.pi * phase)) / 2
 
 
-def union_loss(logits, targets, *, positive_weight: float, edge_gain: float, radius: int):
+def union_loss(
+    logits, targets, *, positive_weight: float, edge_gain: float, radius: int, modulation=None
+):
     """交叉熵的边缘权重按全批归一，Dice 在全批像素上求一次，均在 FP32 计算。"""
     import torch
     import torch.nn.functional as F
@@ -28,6 +30,11 @@ def union_loss(logits, targets, *, positive_weight: float, edge_gain: float, rad
         raise ConfigError("并集训练要求同尺寸的 B×H×W 非空预测与二元标签")
     logits, targets = logits.float(), targets.float()
     weights = None
+    if modulation is not None:
+        if edge_gain or modulation.shape != targets.shape or modulation.requires_grad:
+            raise ConfigError("附加权重需逐像素、停止梯度且与边界权重互斥")
+        weight = modulation.float()
+        weights = weight / weight.mean()
     if edge_gain:
         # 图外补值不形成假边缘。max(x) - min(x) 同时保留内外边界。
         x = targets[:, None]

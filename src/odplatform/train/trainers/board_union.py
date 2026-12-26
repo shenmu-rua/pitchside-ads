@@ -140,7 +140,7 @@ def _seeded(seed: int, device):
             os.environ[key] = previous
 
 
-def _batches(frames, batch, device, rng=None):
+def _batches(frames, batch, device, rng=None, *, degrees=4.0, objective=None):
     import numpy as np
     import torch
 
@@ -148,11 +148,13 @@ def _batches(frames, batch, device, rng=None):
     for start in range(0, len(order), batch):
         items = [frames[i] for i in order[start : start + batch]]
         if rng is not None:
-            items = [augment(image, target, rng) for image, target in items]
+            items = [augment(image, target, rng, degrees=degrees) for image, target in items]
         rgb, labels = zip(*items, strict=True)
         x = torch.from_numpy(np.stack(rgb)).permute(0, 3, 1, 2).to(device)
-        y = torch.from_numpy(np.stack(labels)).to(device)
-        yield x.float().div_(255.0), y
+        masks = np.stack(labels)
+        y = torch.from_numpy(masks).to(device)
+        aux = objective.prepare(masks, device) if objective is not None else None
+        yield x.float().div_(255.0), y, aux
 
 
 def _validate(model, frames, batch, device):
@@ -161,7 +163,7 @@ def _validate(model, frames, batch, device):
 
     counts = torch.zeros(3, dtype=torch.long, device=device)
     with torch.inference_mode():
-        for x, y in _batches(frames, batch, device):
+        for x, y, _ in _batches(frames, batch, device):
             logits = model(x)
             if not torch.isfinite(logits).all():
                 raise ConfigError("验证分割输出含非有限值")
@@ -175,6 +177,28 @@ def _validate(model, frames, batch, device):
         "pixel_precision": hit / positive if positive else 0.0,
         "pixel_recall": hit / target,
     }
+
+
+class UnionObjective:
+    """增强后的训练掩膜可提供额外监督。验证分支不执行 prepare。"""
+
+    def __init__(self, args):
+        self.args = args
+
+    def prepare(self, masks, device):
+        return None
+
+    def loss(self, logits, targets, aux):
+        return union_loss(
+            logits,
+            targets,
+            positive_weight=self.args["positive_weight"],
+            edge_gain=self.args["edge_gain"],
+            radius=self.args["radius_px"],
+        )
+
+    def evidence(self):
+        return {}
 
 
 @TRAINERS.register(
@@ -205,8 +229,11 @@ class BoardUnionTrainer:
             "union_data": here.parents[1] / "board_data.py",
         }
 
+    def check_framework(self, framework):
+        return _issues(framework)
+
     def preflight(self, job: TrainJob) -> list[str]:
-        issues = _issues(job.framework)
+        issues = self.check_framework(job.framework)
         if job.task != TASK or job.classes != ("board",):
             issues.append("并集分割要求 segment 任务和唯一类别 board")
         if not job.data_yaml.is_file():
@@ -220,13 +247,19 @@ class BoardUnionTrainer:
                 issues.append(error.message)
         return issues
 
+    def arguments(self, job):
+        return {**job.framework, "task": TASK, "model": self.model, "optimizer": "AdamW"}
+
+    def initialize(self, args):
+        return build_network(self.input_files()["pretrained"]), ARCH, UnionObjective(args)
+
     def train(
         self, job: TrainJob, out: Path, on_epoch: Callable[[dict[str, Any]], None]
     ) -> TrainResult:
         issues = self.preflight(job)
         if issues:
             raise ConfigError("，".join(issues))
-        args = {**job.framework, "task": TASK, "model": self.model, "optimizer": "AdamW"}
+        args = self.arguments(job)
         device = _device(args)
         with _seeded(args["seed"], device) as rng:
             return self._fit(job, args, out, on_epoch, device, rng)
@@ -243,7 +276,10 @@ class BoardUnionTrainer:
             raise ConfigError("本实验要求训练与验证图像等比缩放后尺寸相同")
         if not any(target.any() for _, target in frames):
             raise ConfigError("训练分区没有任何前景像素")
-        model = build_network(self.input_files()["pretrained"]).to(device).train()
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(device)
+        model, arch, objective = self.initialize(args)
+        model = model.to(device).train()
         ema = MovingAverage(model, decay=args["ema_decay"], ramp=args["ema_ramp"])
         optimizer = optimizer_for(
             model, lr=args["lr"], encoder_lr=args["encoder_lr"], weight_decay=args["weight_decay"]
@@ -257,7 +293,9 @@ class BoardUnionTrainer:
         for epoch in range(1, epochs + 1):
             start = perf_counter()
             loss_sum = torch.zeros(2, device=device)
-            for x, y in _batches(frames, batch, device, rng):
+            for x, y, aux in _batches(
+                frames, batch, device, rng, degrees=args.get("degrees", 4.0), objective=objective
+            ):
                 factor = lr_multiplier(ema.step + 1, total, warmup, args["min_lr_ratio"])
                 optimizer.param_groups[0]["lr"] = args["encoder_lr"] * factor
                 optimizer.param_groups[1]["lr"] = args["lr"] * factor
@@ -266,13 +304,7 @@ class BoardUnionTrainer:
                     device.type, dtype=torch.bfloat16, enabled=args["amp"] == "bf16"
                 ):
                     logits = model(x)
-                bce, dice = union_loss(
-                    logits,
-                    y,
-                    positive_weight=args["positive_weight"],
-                    edge_gain=args["edge_gain"],
-                    radius=args["radius_px"],
-                )
+                bce, dice = objective.loss(logits, y, aux)
                 loss = bce + dice
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(
@@ -288,7 +320,7 @@ class BoardUnionTrainer:
             if best is None or metrics["union_iou"] > best["metrics"]["union_iou"]:
                 best = {"epoch": epoch, "metrics": metrics}
                 state = {
-                    "arch": ARCH,
+                    "arch": arch,
                     "task": TASK,
                     "classes": list(job.classes),
                     "args": args,
@@ -313,7 +345,11 @@ class BoardUnionTrainer:
         write_json(
             out / "union.json",
             {
-                "arch": ARCH,
+                "arch": arch,
+                "peak_allocated_bytes": (
+                    torch.cuda.max_memory_allocated(device) if device.type == "cuda" else None
+                ),
+                **objective.evidence(),
                 "best": best,
                 "updates": ema.step,
                 "device": str(device),
@@ -327,4 +363,4 @@ class BoardUnionTrainer:
                 "validation_threshold": 0.5,
             },
         )
-        return TrainResult(weights, best["metrics"], ARCH, TASK, args["imgsz"])
+        return TrainResult(weights, best["metrics"], arch, TASK, args["imgsz"])
