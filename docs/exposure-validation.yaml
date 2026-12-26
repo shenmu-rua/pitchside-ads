@@ -4,6 +4,7 @@ groups:
   default:
     - football-logo-ee/obb-eval/20261227-033714-0d84
     - football-logo-ee/obb-eval/20261227-034223-e73a
+    - football-logo-ee/obb-eval/20261227-040332-d4e8
   rotation: []
   strip: []
   default_n8: []
