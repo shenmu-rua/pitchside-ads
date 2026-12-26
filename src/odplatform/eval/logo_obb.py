@@ -17,6 +17,7 @@ from odplatform.common.paths import get_workspace
 from odplatform.common.run import RUN_FILE, start_run
 from odplatform.common.runs import find_run
 from odplatform.data.core.model import Sample, Split
+from odplatform.eval import football_holdout
 from odplatform.eval.gate import EvalTarget, check_gate
 from odplatform.eval.metrics import (
     IOU_THRESHOLDS,
@@ -261,6 +262,7 @@ def evaluate_logo_obb(
         params = frozen["params"]
         if device and device != params["device"]:
             raise ConfigError("测试设备须与验证时一致")
+        decision = football_holdout.authorize(frozen, STAGE)
         target = check_gate(model, part="test")
         if _identity(target) != identity:
             raise ConfigError("核对校准期间，模型或数据版本发生变化")
@@ -294,6 +296,8 @@ def evaluate_logo_obb(
         predict = getattr(runner, "predict_quads", None)
         if not callable(predict):
             raise ConfigError("预测器不支持原生四角点")
+        if frozen:
+            football_holdout.claim(run, decision)
         matches, frames = [], []
         for sample in target.samples:
             match, row = _match(sample, predict(target.images / sample.id))

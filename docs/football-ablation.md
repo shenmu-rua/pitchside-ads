@@ -57,3 +57,12 @@
 
 - [Gaspar 等，CVPR Workshops 2025](https://www.openaccess.thecvf.com/content/CVPR2025W/CVSPORTS/papers/Gaspar_An_End-to-End_Pipeline_for_Virtual_Banner_Replacement_in_Football_Broadcasts_CVPRW_2025_paper.pdf)提供足球广告栏分割任务背景。本文单类可见栏面并集与多类平均 IoU 口径不同。
 - [Kirillov 等，Panoptic Feature Pyramid Networks，CVPR 2019](https://arxiv.org/abs/1901.02446)讨论多尺度语义预测。[Ronneberger 等，U-Net，2015](https://arxiv.org/abs/1505.04597)介绍边界邻域加权。多尺度特征融合、Dice 和边界加权均有已有工作。本项目的贡献按具体实现、足球数据适配与受控实验归因。
+
+## 正式测试的执行保护
+
+两份预注册发布版本采用固定路径的选模记录。运行 `scripts/select_football.py` 时必须先在本机确认候选权重来源可信，使用 `--trusted-checkpoints` 逐一回读。将完整 JSON 原样保存为 `docs/soccernet-choice.json` 或 `docs/exposure-choice.json`，和各自的验证清单一起纳入 Git。其他版本的合成实验与开发验证不使用这两份记录。
+
+- 正式测试先用验证划分检查模型身份、权重与校准归档，再从当前 Git 提交读取选择记录，核对配对种子、主辅指标、选中行、权重与校准摘要。校准不符时不向预测流程提供测试划分。全版本完整性核对仍会对各分区文件计算摘要。
+- 获选模型的正式测试和补充无栏核验分别计次。创建预测器后、首次预测前，在 `runs/<数据集>/<阶段>/.holdout-<版本>.json` 独占写入运行编号、选模提交和指纹。各阶段只执行一次。保留该文件，连同相应的运行目录和 Git 历史一并归档。
+- 若预测途中异常，保留失败运行和凭据，调查已处理的样本及中断原因，记录偏离方案的事实。不得为了重新选模型、挑选结果或调整阈值删除凭据。复核成功归档使用 `scripts/verify_football_eval.py`，不会再次启动测试推理。
+- 此约束用于防止同一工作区误操作或并发重复执行。它依赖本地 Git、运行目录和数据的完整性，无法约束脱离平台复制数据后的处理。

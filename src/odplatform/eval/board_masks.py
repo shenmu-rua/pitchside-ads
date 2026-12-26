@@ -25,6 +25,7 @@ from odplatform.data.core.config import load_dataset_config
 from odplatform.data.core.fingerprints import raw_fingerprint
 from odplatform.data.core.model import Sample
 from odplatform.data.core.origin import source_part
+from odplatform.eval import football_holdout
 from odplatform.eval.gate import EvalTarget, check_gate
 from odplatform.eval.service import EvalParams
 from odplatform.models.predictor import PREDICTORS, load_predictor
@@ -315,6 +316,7 @@ def evaluate_board_masks(
         params = frozen["params"]
         if device and device != params["device"]:
             raise ConfigError("测试推理设备须与校准时一致")
+        decision = football_holdout.authorize(frozen, STAGE)
         target = check_gate(model, part="test")
         if _source(target) != (labels, identity):
             raise ConfigError("核对校准期间，模型或数据版本发生变化")
@@ -348,6 +350,8 @@ def evaluate_board_masks(
             run.add_input("calibration", frozen["ref"])
         runner = load_predictor(target.model, **params)
         predict, score = _mask_adapter(runner, dense)
+        if part == "test":
+            football_holdout.claim(run, decision)
         scores = [[] for _ in grid]
         with TemporaryDirectory(dir=run.dir) as work:
             for index, sample in enumerate(target.samples):

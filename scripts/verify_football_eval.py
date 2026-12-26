@@ -20,7 +20,7 @@ from odplatform.common.fingerprint import (
 from odplatform.common.paths import run_dir
 from odplatform.common.run import CONFIG_FILE, RUN_FILE
 from odplatform.common.runs import RUN_REF
-from odplatform.eval import board_masks, logo_obb
+from odplatform.eval import board_masks, football_holdout, logo_obb
 from odplatform.eval.gate import EvalTarget, GateError, check_gate
 from odplatform.eval.metrics import IOU_THRESHOLDS, MAX_DETS
 from odplatform.eval.service import METRICS, PREDICTIONS, EvalParams
@@ -345,6 +345,7 @@ def _verify(ref: str, *, calibration_for: str | None = None, mask_part=None, on_
     lineage = {k: report[k] for k in keys}
     if part == "test":
         lineage["calibration"] = report["thresholds_from"]
+        lineage.update(football_holdout.audit(report, info))
     _same(inputs, lineage, "运行输入")
     return {
         "ok": True,

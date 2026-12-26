@@ -11,7 +11,7 @@ from odplatform.common.fileio import read_yaml, write_json, write_jsonl
 from odplatform.common.fingerprint import fingerprint_of, hash_file
 from odplatform.common.paths import area_dir
 from odplatform.common.run import start_run
-from odplatform.eval import board_masks
+from odplatform.eval import board_masks, football_holdout
 from odplatform.eval.gate import check_gate
 from odplatform.models.predictor import load_predictor
 
@@ -75,6 +75,7 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
         or not 0 <= params.get("conf", 0) < threshold < 1
     ):
         raise ConfigError("验证运行的掩膜推理设置不一致")
+    decision = football_holdout.authorize(frozen, STAGE)
     manifest, root = _inputs()
     config = {
         **identity,
@@ -112,6 +113,7 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
 
         truth = np.zeros(tuple(reversed(manifest["size"])), dtype=bool)
         rows = []
+        football_holdout.claim(run, decision)
         for frame in manifest["frames"]:
             stem = frame["stem"]
             path = root / f"{stem}.jpg"

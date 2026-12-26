@@ -13,6 +13,7 @@ from odplatform.common.fileio import read_json, read_yaml
 from odplatform.common.fingerprint import canonical_json, fingerprint_of
 from odplatform.common.paths import run_dir
 from odplatform.common.runs import RUN_REF
+from odplatform.eval.football_holdout import BOARD, LOGO
 from odplatform.eval.football_selection import (
     BOARD_GROUPS,
     LOGO_GROUPS,
@@ -32,8 +33,8 @@ LEGACY = {
     }
 }
 DATA = {
-    "board": ("football-board-sn@f0ada83eb26d", "mask-eval", BOARD_GROUPS),
-    "logo": ("football-logo-ee@2f4c5d36ca44", "obb-eval", LOGO_GROUPS),
+    "board": (BOARD, "mask-eval", BOARD_GROUPS),
+    "logo": (LOGO, "obb-eval", LOGO_GROUPS),
 }
 INITIAL = {
     "board": "1caa81c0195412efa411b632bcfb8c184939dddb6ae41f6a80c41b211ff257c3",
