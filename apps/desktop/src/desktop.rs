@@ -18,6 +18,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[cfg(debug_assertions)]
+pub(crate) mod capture;
 mod intake;
 mod library;
 mod overview;

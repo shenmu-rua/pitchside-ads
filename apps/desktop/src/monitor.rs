@@ -116,6 +116,9 @@ impl Monitor {
     fn ticket(&self) -> Ticket {
         self.generation.load(Ordering::Relaxed)
     }
+    pub fn idle(&self) -> bool {
+        self.busy.is_empty() && self.loading_page.is_none()
+    }
     pub fn source(&self) -> Option<&Source> {
         self.source.as_ref()
     }

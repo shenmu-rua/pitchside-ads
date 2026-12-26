@@ -29,6 +29,10 @@ fn main() -> eframe::Result {
         }
         return Ok(());
     }
+    #[cfg(debug_assertions)]
+    if std::env::args().nth(1).as_deref() == Some("--inspect-ui") {
+        return desktop::capture::run(port);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1520., 920.])
