@@ -134,7 +134,7 @@ def _sweep(report: dict, result: dict):
     _same(board_masks._best(sweep), result, "最优阈值或入选指标")
 
 
-def _masks(target, labels, folder, rows, report):
+def _masks(target, labels, folder, rows, report, *, on_mask=None):
     import numpy as np
 
     root = folder / "masks"
@@ -154,9 +154,12 @@ def _masks(target, labels, folder, rows, report):
             )
             pixels = np.asarray(image)
         _check(((pixels == 0) | (pixels == 255)).all(), f"{sample.id} 的掩膜非二值")
-        _, [counts] = board_masks._score_frame(truth, [("board", 1.0, pixels == 255)], [threshold])
+        prediction = pixels == 255
+        _, [counts] = board_masks._score_frame(truth, [("board", 1.0, prediction)], [threshold])
         frame = {"image": sample.id, "scene": scene, **counts}
         _same(row, frame, sample.id)
+        if on_mask is not None:
+            on_mask(frame.copy(), truth, prediction)
         frames.append(frame)
     result = {"threshold": threshold, **board_masks._metrics(frames)}
     extra = {
@@ -279,11 +282,16 @@ def _configuration(target: EvalTarget, info: dict, config: dict, report: dict):
     return labels, expected
 
 
-def _verify(ref: str, *, calibration_for: str | None = None) -> dict:
+def _verify(ref: str, *, calibration_for: str | None = None, mask_part=None, on_mask=None) -> dict:
     folder, info = _run(ref, (board_masks.STAGE, logo_obb.STAGE))
     inputs, summary = info["inputs"], info["summary"]
     model, part = inputs["model"], summary["part"]
     _check(part in ("val", "test"), "评估划分无效")
+    if mask_part is not None or on_mask is not None:
+        _check(
+            info["stage"] == board_masks.STAGE and part == mask_part,
+            "须提供所选分区的 mask-eval 运行",
+        )
     if calibration_for is not None:
         _check(part == "val" and model == calibration_for, "须引用同模型的验证运行")
     metrics_sha = hash_file(folder / METRICS)
@@ -308,7 +316,7 @@ def _verify(ref: str, *, calibration_for: str | None = None) -> dict:
     with path.open("rb") as stream:
         _check(len(rows) == len(target.samples) == sum(1 for _ in stream), "预测记录行数不符")
     if is_mask:
-        result, extra = _masks(target, labels, folder, rows, report)
+        result, extra = _masks(target, labels, folder, rows, report, on_mask=on_mask)
     else:
         result, extra = _quads(target, rows, report)
     _same(report, {**expected, **result, **extra}, METRICS)
@@ -333,9 +341,19 @@ def _verify(ref: str, *, calibration_for: str | None = None) -> dict:
     }
 
 
-def verify(ref: str, *, masks_fp: str | None = None, predictions_sha256: str | None = None) -> dict:
-    """复核完整评估引用。测试归档同时复核其引用的完整验证归档。"""
-    result = _verify(ref)
+def verify(
+    ref: str,
+    *,
+    masks_fp: str | None = None,
+    predictions_sha256: str | None = None,
+    mask_part: str | None = None,
+    on_mask=None,
+) -> dict:
+    """复核完整引用及其校准来源。可按指定分区逐帧旁读，校准复核不触发回调。
+
+    on_mask 接收逐帧记录和两个原图布尔掩膜。仅在本函数成功返回后才可发布分析结果。
+    """
+    result = _verify(ref, mask_part=mask_part, on_mask=on_mask)
     if masks_fp is not None:
         _check(masks_fp == result.get("masks_fp"), "外部 masks_fp 不符")
     if predictions_sha256 is not None:
