@@ -1,6 +1,6 @@
 """SoccerNet 可见广告栏像素评估。以原始索引 1 为真值，避免多边形近似和水平框误差。
 
-单类分割基线每帧只预测一次，按置信度合并实例。同一版本的验证集最大化总交/总并，
+单类分割每帧只预测一次，按置信度合并实例或按像素概率二值化。同一版本的验证集最大化总交/总并，
 平手取较高阈值。测试只加载成功的验证记录，不写模型卡。没有空帧时不能估计无栏误检率。
 """
 
@@ -136,6 +136,44 @@ def _score_frame(
         level = bisect_right(thresholds, score)
         np.maximum(levels, level, out=levels, where=mask.astype(bool, copy=False))
 
+    return _summarize_levels(truth, levels, thresholds)
+
+
+def _score_probabilities(truth: np.ndarray, probabilities: np.ndarray, thresholds: Sequence[float]):
+    """不生成 19 份二值图。浮点阈值转换为和模型概率相同的精度，等号保留。"""
+    import numpy as np
+
+    if (
+        not isinstance(probabilities, np.ndarray)
+        or probabilities.shape != truth.shape
+        or probabilities.dtype not in (np.float32, np.float64)
+        or not np.isfinite(probabilities).all()
+        or probabilities.min() < 0
+        or probabilities.max() > 1
+    ):
+        raise ConfigError("预测须为与原图同尺寸、范围 [0, 1] 的有限浮点概率图")
+    grid = np.asarray(thresholds, dtype=probabilities.dtype)
+    levels = np.searchsorted(grid, probabilities, side="right").astype(np.uint8)
+    return _summarize_levels(truth, levels, thresholds)
+
+
+def _probability_model(identity: dict) -> bool:
+    """从注册的能力决定如何抽取并集，保持旧实例评估的配置不变。"""
+    name = identity.get("predictor")
+    return bool(name and PREDICTORS.entry(name).meta.get("mask_kind") == "probability")
+
+
+def _mask_adapter(runner, dense: bool):
+    method = "predict_probabilities" if dense else "predict_masks"
+    predict = getattr(runner, method, None)
+    if not callable(predict):
+        raise ConfigError("当前预测器不支持原图掩膜")
+    return predict, _score_probabilities if dense else _score_frame
+
+
+def _summarize_levels(truth: np.ndarray, levels: np.ndarray, thresholds: Sequence[float]):
+    import numpy as np
+
     def counts(pixels):
         hist = np.bincount(pixels, minlength=len(thresholds) + 1)
         return hist[:0:-1].cumsum()[::-1].tolist()
@@ -249,6 +287,7 @@ def evaluate_board_masks(
     device: str = "",
 ) -> dict[str, Any]:
     """验证集上选阈值，测试集仅执行冻结的单个阈值。原始训练模型卡及别名保持不变。"""
+    provided_nms = nms_iou is not None or max_det is not None
     if part == "val":
         if calibration is not None or not thresholds or not all(0 < t < 1 for t in thresholds):
             raise ConfigError("验证时只接受 (0, 1) 内的候选置信度，不接受校准记录")
@@ -266,12 +305,17 @@ def evaluate_board_masks(
 
     target = check_gate(model, part=part)
     labels, identity = _source(target)
+    dense = _probability_model(identity)
+    if dense and provided_nms:
+        raise ConfigError("像素概率模型不使用 NMS 或实例数上限")
     if part == "test":
         frozen = _calibration(calibration, identity)
         grid = [frozen["threshold"]]
         params = frozen["params"]
         if device and device != params["device"]:
             raise ConfigError("测试推理设备须与校准时一致")
+    elif dense:
+        params = {"device": device, "imgsz": identity["imgsz"]}
     else:
         # 框架按 > conf 预筛，设置得比最小候选低，以便完整保留等于候选阈值的实例。
         params = {
@@ -289,7 +333,7 @@ def evaluate_board_masks(
         "part": part,
         "params": params,
         "thresholds": grid,
-        "retina_masks": True,
+        "retina_masks": not dense,
         "half": False,
         "operator": ">=",
     }
@@ -299,14 +343,12 @@ def evaluate_board_masks(
         if part == "test":
             run.add_input("calibration", frozen["ref"])
         runner = load_predictor(target.model, **params)
-        predict = getattr(runner, "predict_masks", None)
-        if not callable(predict):
-            raise ConfigError("当前预测器不支持原图掩膜")
+        predict, score = _mask_adapter(runner, dense)
         scores = [[] for _ in grid]
         with TemporaryDirectory(dir=run.dir) as work:
             for index, sample in enumerate(target.samples):
                 truth, scene = _label(labels / sample.id, sample)
-                levels, results = _score_frame(truth, predict(target.images / sample.id), grid)
+                levels, results = score(truth, predict(target.images / sample.id), grid)
                 if part == "test" and runner.mask_device != frozen["device"]:
                     raise ConfigError("实际推理设备与验证时不一致")
                 Image.fromarray(levels).save(Path(work) / f"{index}.png")
@@ -326,6 +368,8 @@ def evaluate_board_masks(
                         run.path("masks", row["image"])
                     )
 
+        if hash_file(target.model.weights) != identity["weights_sha256"]:
+            raise ConfigError("评估过程中模型权重已变化")
         comparable = fingerprint_of(
             {
                 "schema": SCHEMA,

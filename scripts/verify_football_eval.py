@@ -213,9 +213,11 @@ def _configuration(target: EvalTarget, info: dict, config: dict, report: dict):
     part = target.part
     is_mask = info["stage"] == board_masks.STAGE
     labels = None
+    dense = False
     if is_mask:
         labels, identity = board_masks._source(target)
-        options = {"thresholds": config["thresholds"], "retina_masks": True}
+        dense = board_masks._probability_model(identity)
+        options = {"thresholds": config["thresholds"], "retina_masks": not dense}
     else:
         identity = logo_obb._identity(target)
         options = {"task": "obb", "simulated": False, "iou_thresholds": list(IOU_THRESHOLDS)}
@@ -243,6 +245,8 @@ def _configuration(target: EvalTarget, info: dict, config: dict, report: dict):
             "测试阈值或实际设备偏离验证记录",
         )
         expected_params = frozen["params"]
+    elif dense:
+        expected_params = {"imgsz": identity["imgsz"], "device": params["device"]}
     elif is_mask:
         _check(
             0 < params["iou"] <= 1

@@ -60,14 +60,19 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
     frozen = board_masks._calibration(calibration, identity)
     params = frozen["params"]
     threshold = frozen["threshold"]
+    dense = board_masks._probability_model(identity)
+    retina_masks = not dense
+    expected = {"imgsz", "device"}
+    if not dense:
+        expected.update(("conf", "iou", "batch", "max_det", "rect"))
     if (
         frozen.get("simulated") is not False
-        or frozen.get("retina_masks") is not True
+        or frozen.get("retina_masks") is not retina_masks
         or frozen.get("half") is not False
         or frozen.get("operator") != ">="
-        or set(params) != {"conf", "iou", "imgsz", "batch", "device", "max_det", "rect"}
+        or set(params) != expected
         or params["imgsz"] != identity["imgsz"]
-        or not 0 <= params["conf"] < threshold < 1
+        or not 0 <= params.get("conf", 0) < threshold < 1
     ):
         raise ConfigError("验证运行的掩膜推理设置不一致")
     manifest, root = _inputs()
@@ -80,7 +85,7 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
         "thresholds_from": frozen["ref"],
         "threshold": threshold,
         "params": params,
-        "retina_masks": True,
+        "retina_masks": not dense,
         "half": False,
         "operator": ">=",
         "manifest_fp": MANIFEST_FP,
@@ -102,9 +107,7 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
         run.add_input("calibration", frozen["ref"])
         write_json(run.path("manifest.json"), manifest)
         runner = load_predictor(target.model, **params)
-        predict = getattr(runner, "predict_masks", None)
-        if not callable(predict):
-            raise ConfigError("当前预测器不支持原图掩膜")
+        predict, score = board_masks._mask_adapter(runner, dense)
         import numpy as np
 
         truth = np.zeros(tuple(reversed(manifest["size"])), dtype=bool)
@@ -112,7 +115,7 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
         for frame in manifest["frames"]:
             stem = frame["stem"]
             path = root / f"{stem}.jpg"
-            levels, [result] = board_masks._score_frame(truth, predict(path), [threshold])
+            levels, [result] = score(truth, predict(path), [threshold])
             if runner.mask_device != frozen["device"]:
                 raise ConfigError("实际推理设备与验证时不一致")
             mask = run.path("masks", f"{stem}.png")

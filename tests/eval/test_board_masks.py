@@ -269,3 +269,20 @@ def test_no_simulated_data_or_raw_drift(boards):
 def test_invalid_evaluation_cannot_start(kwargs):
     with pytest.raises(ConfigError):
         evaluate_board_masks("unused", **kwargs)
+
+
+def test_float_pixels_match_direct_thresholds():
+    from odplatform.eval.board_masks import _score_probabilities
+
+    truth = np.array([[False, True, True, False]])
+    field = np.array([[0, 0.7, 0.85, 1]], dtype=np.float32)
+    grid = [0.05, 0.7, 0.75, 0.95]
+    levels, rows = _score_probabilities(truth, field, grid)
+    assert levels.tolist() == [[0, 2, 3, 4]]
+    for t, row in zip(grid, rows, strict=True):
+        pred = field >= t
+        assert row["intersection"] == int((truth & pred).sum())
+        assert row["union"] == int((truth | pred).sum())
+    for bad in (field.T, field.astype(np.uint8), field + np.nan, field - 1, field + 0.25):
+        with pytest.raises(ConfigError, match="概率图"):
+            _score_probabilities(truth, bad, grid)

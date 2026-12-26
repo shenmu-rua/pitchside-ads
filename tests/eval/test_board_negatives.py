@@ -223,3 +223,28 @@ def test_cli_has_no_override(monkeypatch):
     assert cli.invoke(main, ["model"]).exit_code == 2
     for option in ("--threshold", "--nms-iou", "--part", "--device", "--max-det"):
         assert cli.invoke(main, ["model", "--calibration", "val", option, "0"]).exit_code == 2
+
+
+def test_dense_negatives_only_use_frozen_pixel_threshold(fixture, monkeypatch):
+    monkeypatch.setattr(board_masks, "_probability_model", lambda identity: True)
+    params = {"device": "cpu", "imgsz": 320}
+    metrics = fixture.val.path("metrics.json")
+    write_json(metrics, {**fixture.frozen, "params": params, "retina_masks": False})
+    info = read_json(fixture.val.path("run.json"))
+    info["summary"]["metrics_sha256"] = hash_file(metrics)
+    write_json(fixture.val.path("run.json"), info)
+
+    def load(entry, **kwargs):
+        assert kwargs == params
+        return SimpleNamespace(
+            mask_device="cpu",
+            predict_probabilities=lambda path: np.full(
+                (2, 4), 0.6 if path.stem == "01_002" else 0.59, np.float32
+            ),
+        )
+
+    monkeypatch.setattr(neg, "load_predictor", load)
+    report = fixture.evaluate()
+    assert report["retina_masks"] is False and report["params"] == params
+    assert report["false_positive_pixels"] == 8
+    assert report["empty_false_positives"] == 1

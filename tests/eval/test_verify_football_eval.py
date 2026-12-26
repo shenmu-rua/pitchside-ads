@@ -247,3 +247,40 @@ def test_obb_rejects_rehashed_corruption(pilot, case):
     _save(folder, val)
     with pytest.raises(ConfigError):
         verify(val["ref"])
+
+
+def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch):
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from odplatform.models.card import write_card
+
+    boards.card.predictor = "board-union"
+    write_card(boards.root, boards.card)
+    calls = []
+
+    def predict(image):
+        calls.append(image.name)
+        p = np.zeros((2, 4), np.float32)
+        if image.name == "000.png":
+            p[0] = [0.7, 0.8, 0.4, 0]
+        return p
+
+    def load(entry, **params):
+        assert params == {"imgsz": 320, "device": "cpu"}
+        return SimpleNamespace(predict_probabilities=predict, mask_device="cpu")
+
+    monkeypatch.setattr(board_masks, "load_predictor", load)
+    evaluate = board_masks.evaluate_board_masks
+    for unsupported in (dict(nms_iou=0.7), dict(max_det=30)):
+        with pytest.raises(ConfigError, match="NMS"):
+            evaluate(boards.card.ref, thresholds=[0.5], **unsupported)
+    val = evaluate(boards.card.ref, thresholds=[0.4, 0.6, 0.7, 0.8], device="cpu")
+    assert val["retina_masks"] is False
+    assert [r["global_iou"] for r in val["sweep"]] == [2 / 3, 1, 1, 0.5]
+    assert verify(val["ref"])["threshold"] == 0.7
+    test = evaluate(boards.card.ref, part="test", calibration=val["ref"])
+    assert "sweep" not in test and test["thresholds"] == [0.7]
+    assert verify(test["ref"])["global_iou"] == 1
+    assert calls == ["000.png", "001.png"] * 2
