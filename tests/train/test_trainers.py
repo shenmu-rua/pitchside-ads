@@ -126,3 +126,25 @@ def test_ultralytics_trains_in_the_run_dir_and_maps_metrics(
         320,
         {"mAP50": 0.6, "mAP50-95": 0.3},
     )
+
+
+@pytest.mark.parametrize("requested,effective", [(4, 2), (4, 4), (-1, 8), (0.7, 8)])
+def test_fixed_batch_cannot_silently_shrink(
+    dataset_version, fake_ultralytics, workspace, requested, effective
+):
+    from odplatform.common.errors import ConfigError
+
+    (workspace / "models" / "pretrained" / "yolo11n.pt").write_bytes(b"pretrained")
+    fake_ultralytics["effective_batch"] = effective
+    plan = plan_training(yolo_recipe(batch=requested))
+    if requested == 4 and effective != requested:
+        with (
+            pytest.raises(ConfigError, match="实际 batch=2"),
+            start_run("train", dataset="helmet", config=plan.config) as run,
+        ):
+            run_training(plan, run=run)
+        assert not (run.dir / "metrics.csv").exists()
+    else:
+        with start_run("train", dataset="helmet", config=plan.config) as run:
+            result = run_training(plan, run=run)
+        assert result.weights.is_file()

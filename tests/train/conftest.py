@@ -62,6 +62,7 @@ def fake_ultralytics(monkeypatch):
             epochs = args["epochs"]
             for e in [*range(epochs), epochs]:  # 最后一次是训练结束后的最终验证
                 trainer = types.SimpleNamespace(
+                    args=types.SimpleNamespace(batch=calls.get("effective_batch", args["batch"])),
                     epoch=e,
                     epochs=epochs,
                     tloss=None,

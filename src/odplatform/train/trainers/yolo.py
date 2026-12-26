@@ -154,6 +154,13 @@ class UltralyticsTrainer:
                 epoch in reported or epoch > trainer.epochs
             ):  # 训练结束后的最终验证也会触发一次，不重复记
                 return
+            # 首轮显存不足时框架可能自动减小 batch，启动时的 args.yaml 不会随之更新。
+            requested = job.framework.get("batch")
+            if type(requested) is int and requested > 0 and trainer.args.batch != requested:
+                raise ConfigError(
+                    f"框架实际 batch={trainer.args.batch} 与固定配方 batch={requested} 不符，"
+                    "请检查显存并用明确的新配方重跑"
+                )
             reported.add(epoch)
             losses = trainer.label_loss_items(trainer.tloss, prefix="train")
             row = {"epoch": epoch, **{k.split("/")[1]: float(v) for k, v in losses.items()}}
