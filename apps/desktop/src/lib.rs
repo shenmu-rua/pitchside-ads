@@ -3,6 +3,7 @@ pub mod agreement;
 pub mod client;
 pub mod evidence;
 pub mod monitor;
+pub mod profile;
 pub mod publication;
 pub mod timeline;
 pub mod wire;
