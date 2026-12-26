@@ -14,6 +14,10 @@ from odplatform.common.errors import ConfigError
 SEEDS = (42, 137, 2026)
 BOARD_GROUPS = ("ratio4", "ratio2", "boundary", "union", "union_edge")
 LOGO_GROUPS = ("default", "rotation", "strip")
+REFINEMENTS = ("tune", "phase", "large", "detail", "fragments", "background", "joint", "tilt")
+SHORT_ACCUMULATION = tuple(f"{g}_n8" for g in LOGO_GROUPS)
+ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS
+ALL_LOGO_GROUPS = LOGO_GROUPS + SHORT_ACCUMULATION
 MIN_GAIN = Fraction("0.005")
 MIN_WINS = 2
 
@@ -55,6 +59,8 @@ def _select(
     baselines: tuple[str, ...],
     primary_metric: str,
     secondary_metric: str,
+    *,
+    preserve_best: bool = False,
 ) -> dict:
     data = _index(rows, groups)
     means = {g: mean(data[g][s][0] for s in SEEDS) for g in groups}
@@ -92,6 +98,8 @@ def _select(
                 "secondary_non_decreasing": secondary_gain >= 0,
             }
         )
+        if checks is not None and preserve_best:
+            checks["best_non_decreasing"] = max(primary) >= max(ref[s][0] for s in SEEDS)
         summaries[group] = {
             "primary_mean": float(means[group]),
             "primary_stdev": stdev(primary),
@@ -116,6 +124,7 @@ def _select(
             "min_primary_gain": float(MIN_GAIN),
             "min_improved_seeds": MIN_WINS,
             "min_secondary_gain": 0.0,
+            "preserve_best": preserve_best,
             "seed_tie_break": "smallest_seed",
         },
         "groups": summaries,
@@ -133,3 +142,55 @@ def select_board(rows: list[dict]) -> dict:
 def select_logo(rows: list[dict]) -> dict:
     """输入 group、seed、primary（四角点 AP50–95）、secondary（AP50），共 9 行。"""
     return _select(rows, LOGO_GROUPS, LOGO_GROUPS[:1], "AP50-95", "AP50")
+
+
+def _two_stages(rows, first_groups, additions, choose_first):
+    """先按原规则决定对照，再以原赢家作为唯一基线比较等预算追加实验。"""
+    _index(rows, first_groups + additions)
+    original = choose_first([r for r in rows if r["group"] in first_groups])
+    baseline = original["selected_group"]
+    groups = (baseline, *additions)
+    final = _select(
+        [r for r in rows if r["group"] in groups],
+        groups,
+        (baseline,),
+        original["primary_metric"],
+        original["secondary_metric"],
+        preserve_best=True,
+    )
+    return {
+        "original": original,
+        "comparison": final,
+        "selected_group": final["selected_group"],
+        "selected_seed": final["selected_seed"],
+    }
+
+
+def select_final_board(rows: list[dict]) -> dict:
+    """五组原始方法与八组同父权重的独立微调，共 39 行。"""
+    return _two_stages(rows, BOARD_GROUPS, REFINEMENTS, select_board)
+
+
+def select_final_logo(rows: list[dict]) -> dict:
+    """三组原始几何与三组调整累积的对应实验，共 18 行。"""
+    return _two_stages(rows, LOGO_GROUPS, SHORT_ACCUMULATION, select_logo)
+
+
+def verify_lineage(rows: list[dict], stats: dict) -> None:
+    """仅用于冻结栏面选择。必须在每行身份和两阶段选择复算完成后调用。"""
+    ratio = int(stats["original"]["baseline_group"][-1])
+    parents = {r["seed"]: r for r in rows if r["group"] == "union"}
+    for row in rows:
+        group = row["group"]
+        if group == "boundary" and row.get("mask_ratio") != ratio:
+            raise ConfigError("加权实例组没有使用获选倍率")
+        if group not in REFINEMENTS:
+            continue
+        expected = parents[row["seed"]]
+        if (
+            not expected.get("model")
+            or not expected.get("weights_sha256")
+            or row.get("parent") != expected["model"]
+            or row.get("parent_sha256") != expected["weights_sha256"]
+        ):
+            raise ConfigError("二阶段权重与同种子并集父模型不一致")

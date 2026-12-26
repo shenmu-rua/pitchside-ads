@@ -199,3 +199,63 @@ def test_group_and_seed_have_strict_types(field, bad):
     rows[0][field] = bad
     with pytest.raises(ConfigError):
         select_logo(rows)
+
+
+EXTRA_BOARD = ("tune", "phase", "large", "detail", "fragments", "background", "joint", "tilt")
+EXTRA_LOGO = ("default_n8", "rotation_n8", "strip_n8")
+
+
+@pytest.mark.parametrize("task", ["board", "logo"])
+def test_final_choice_recomputes_original_and_checks_best_seed(task):
+    from odplatform.eval.football_selection import select_final_board, select_final_logo
+
+    if task == "board":
+        old, new, select = BOARD, EXTRA_BOARD, select_final_board
+    else:
+        old, new, select = LOGO, EXTRA_LOGO, select_final_logo
+    baseline = old[-1]
+    rows = rows_for(
+        old + new,
+        primary={
+            baseline: (0.60, 0.60, 0.66),
+            new[0]: (0.63, 0.64, 0.65),  # 平均值好于可选组，但最高分没有保住
+            new[1]: (0.61, 0.605, 0.66),
+            new[2]: (0.61, 0.605, 0.66),
+        },
+    )
+    result = select(rows)
+    assert select(rows[::-1]) == result
+    assert result["original"]["selected_group"] == baseline
+    assert result["comparison"]["baseline_group"] == baseline
+    assert result["comparison"]["groups"][new[0]]["checks"] == {
+        "primary_gain": True,
+        "paired_wins": True,
+        "secondary_non_decreasing": True,
+        "best_non_decreasing": False,
+    }
+    assert result["selected_group"] == new[1] and result["selected_seed"] == 2026
+    assert result["comparison"]["groups"][new[1]]["primary_mean_delta"] == 0.005
+    for invalid in (rows[:-1], rows[3:], [*rows, rows[-1]], rows_for(old)):
+        with pytest.raises(ConfigError):
+            select(invalid)
+
+
+def test_refinement_must_be_paired_with_actual_single_channel_parent():
+    from odplatform.eval.football_selection import select_final_board, verify_lineage
+
+    rows = rows_for(BOARD + EXTRA_BOARD, primary={"union": (0.8, 0.7, 0.71)})
+    result = select_final_board(rows)
+    assert result["selected_group"] == "union" and result["selected_seed"] == 42
+    for row in rows:
+        if row["group"] == "boundary":
+            row["mask_ratio"] = 4
+        elif row["group"] == "union":
+            row.update(model=row["ref"], weights_sha256=str(row["seed"]))
+        elif row["group"] in EXTRA_BOARD:
+            row.update(parent="synthetic/union/" + str(row["seed"]), parent_sha256=str(row["seed"]))
+    verify_lineage(rows, result)
+    for key in ("parent", "parent_sha256"):
+        changed = deepcopy(rows)
+        changed[-1][key] = changed[-2][key]
+        with pytest.raises(ConfigError, match="父模型"):
+            verify_lineage(changed, result)
