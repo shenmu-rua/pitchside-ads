@@ -247,6 +247,14 @@ API_ALLOWED = (  # Web 后端能用的核心库模块（docs/requirements/D9-web
     "odplatform.infer.service",
     "odplatform.infer.frames",
     "odplatform.infer.sources.files",
+    # ADR 0040 · 桌面核验服务的窄接口。不能直接调用任何模型插件。
+    "odplatform.common.fingerprint",
+    "odplatform.football.analysis",
+    "odplatform.football.exposure",
+    "odplatform.football.export",
+    "odplatform.football.media",
+    "odplatform.football.model_sources",
+    "odplatform.football.registry",
 )
 INFERENCE_LIBRARIES = ("ultralytics", "onnxruntime", "tensorrt", "torch", "cv2")
 
@@ -265,3 +273,19 @@ def test_api_uses_only_the_listed_core_modules():
         assert not engines, (
             f"Web 后端的 {module} 不应导入推理框架 {sorted(engines)}：推理在核心库里"
         )
+
+
+def test_football_api_calls_domain_services_only():
+    """专门防止领域接口的例外被通用 Web 接口或插件实现滥用。"""
+    for module, names in app_imports(APPS / "api" / "src" / "odp_api").items():
+        for name in names:
+            if name.startswith("odplatform.football"):
+                assert module.startswith("football_"), (module, name)
+                assert ".plugins" not in name and name not in (
+                    "odplatform.football",
+                    "odplatform.football.inference",
+                )
+            if module.startswith("football_"):
+                assert not name.startswith(
+                    ("odplatform.eval", "odplatform.train", "odplatform.models", "odplatform.cli")
+                ), (module, name)

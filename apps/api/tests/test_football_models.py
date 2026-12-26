@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odp_api import football_models as fm
 from odp_api.football_models import FootballModels
 from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import read_json, write_json
@@ -18,6 +17,7 @@ from odplatform.common.fingerprint import fingerprint_folder, hash_file
 from odplatform.common.paths import runs_dir
 from odplatform.eval import board_masks, logo_obb
 from odplatform.football import bundle, inference
+from odplatform.football import model_sources as fm
 from odplatform.models import dino_features
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "tests/eval"
