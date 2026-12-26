@@ -268,7 +268,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
     from odplatform.eval.football_selection import select_board_protocol, select_final_board
 
     rows = rows_for(
-        BOARD + EXTRA_BOARD + CONTEXT,
+        BOARD + EXTRA_BOARD + CONTEXT + ("light",),
         primary={
             "union": (0.6, 0.62, 0.64),
             "phase": (0.625, 0.64, 0.67),
@@ -282,7 +282,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
     )
     before = select_final_board(rows[:39])
     result = select_board_protocol(rows)
-    assert len(rows) == 54 and result == select_board_protocol(rows[::-1])
+    assert len(rows) == 57 and result == select_board_protocol(rows[::-1])
     assert result["original"] == before["original"]
     assert result["comparison"] == before["comparison"]
     assert result["original"]["selected_group"] == "union"
@@ -297,7 +297,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
     for bad in (rows[:39], rows[:-1], [*rows, rows[-1]]):
         with pytest.raises(ConfigError):
             select_board_protocol(bad)
-    same = rows_for(BOARD + EXTRA_BOARD + CONTEXT)
+    same = rows_for(BOARD + EXTRA_BOARD + CONTEXT + ("light",))
     assert select_board_protocol(same)["selected_group"] == "ratio4"
 
 
@@ -355,3 +355,52 @@ def test_logo_protocol_requires_all_frozen_prototype_pairs_without_reranking_sta
         if row["group"] == "strip_window_n8":
             row["primary"] = 0.56
     assert select_logo_protocol(rows)["selected_group"] == "strip_proto_n8"
+
+
+@pytest.mark.parametrize(
+    ("primary", "secondary", "eligible"),
+    [
+        ((0.625, 0.645, 0.665), (0.81,) * 3, True),
+        ((0.625, 0.645, 0.6649), (0.81,) * 3, False),
+        ((0.625, 0.645, 0.665), (0.80, 0.81, 0.81), False),
+        ((0.62, 0.64, 0.68), (0.81,) * 3, False),
+        ((0.65, 0.65, 0.65), (0.81,) * 3, False),
+    ],
+)
+def test_light_only_challenges_context_winner(primary, secondary, eligible):
+    from odplatform.eval.football_selection import select_board_protocol
+
+    rows = rows_for(
+        BOARD + EXTRA_BOARD + CONTEXT + ("light",),
+        primary={"large": (0.61,) * 3, "fusion": (0.62, 0.64, 0.66), "light": primary},
+        secondary={"light": secondary},
+    )
+    choice = select_board_protocol(rows)
+    assert choice["context"]["baseline_group"] == "large"
+    assert choice["lighting"]["baseline_group"] == "fusion"
+    assert choice["lighting"]["groups"]["light"]["eligible"] is eligible
+    assert choice["selected_group"] == ("light" if eligible else "fusion")
+    with pytest.raises(ConfigError):
+        select_board_protocol(rows[:54])
+
+
+def test_light_source_and_geometry_cannot_leak_across_groups():
+    from odplatform.eval.football_selection import light_conditions, verify_lineage
+
+    seed = 42
+    source = "1" * 64
+    conditions = light_conditions(seed, source)
+    assert (conditions["shadow"], conditions["glare"], conditions["skipped"]) == (522, 526, 2152)
+    stats = {"original": {"baseline_group": "ratio2"}}
+    parent = dict(group="union", seed=seed, model="x", weights_sha256="y")
+    row = dict(group="light", seed=seed, parent="x", parent_sha256="y", imgsz=1536)
+    with pytest.raises(ConfigError, match="局部光照"):
+        verify_lineage([parent, row], stats)
+    row.update(local_exposure=conditions)
+    verify_lineage([parent, row], stats)
+    for key, value in (("group", "large"), ("imgsz", 960), ("parent", "z"), ("parent_sha256", "z")):
+        with pytest.raises(ConfigError):
+            verify_lineage([parent, {**row, key: value}], stats)
+    for key, value in (("source_sha256", "z" * 64), ("extra", 0), ("protocol", None)):
+        with pytest.raises(ConfigError, match="局部光照"):
+            verify_lineage([parent, {**row, "local_exposure": {**conditions, key: value}}], stats)

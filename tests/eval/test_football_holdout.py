@@ -19,9 +19,11 @@ from odplatform.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
+    PARENT_GROUPS,
     REFINEMENTS,
     SEEDS,
     context_conditions,
+    light_conditions,
     logo_conditions,
 )
 
@@ -64,7 +66,9 @@ def _setup(monkeypatch, dataset=gate.BOARD):
                 row["mask_ratio"] = 4
             if group in CONTEXT_GROUPS:
                 row.update(context_conditions(group))
-            if group in REFINEMENTS:
+            if group == "light":
+                row.update(imgsz=1536, local_exposure=light_conditions(seed, "a" * 64))
+            if group in PARENT_GROUPS:
                 parent = next(p for p in rows if p["group"] == "union" and p["seed"] == seed)
                 row.update(parent=parent["model"], parent_sha256=parent["weights_sha256"])
             frozen = {**row, "dataset": dataset, "thresholds_from": row["calibration"]}
@@ -380,8 +384,8 @@ def test_cannot_freeze_mismatched_parent_even_with_updated_fingerprint(workspace
 def test_context_source_and_geometry_are_bound_to_holdout(workspace, monkeypatch, key, value):
     f = _setup(monkeypatch)
     rows = f.doc["rows"]
-    assert rows[-1]["group"] == "fusion_tilt"
-    rows[-1][key] = value
+    row = next(r for r in rows if r["group"] == "fusion_tilt")
+    row[key] = value
     f.doc["fingerprint"] = fingerprint_of({"rows": rows, "selection": f.doc["statistics"]})
     with pytest.raises(ConfigError, match="整图语义"):
         gate.authorize(f.frozen, f.stage)
@@ -457,3 +461,27 @@ def test_dense_holdout_binds_both_pairs_and_explicit_policy(workspace, monkeypat
     with pytest.raises(ConfigError, match="镜像"):
         gate.authorize(report, fixture.stage)
     assert not gate._ticket(gate.BOARD, fixture.stage).exists()
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("shadow", 0),
+        ("skipped", 3200),
+        ("glare", False),
+        ("samples", 3200.0),
+        ("source_sha256", "b" * 64),
+        ("protocol", "v2"),
+        ("imgsz", 960),
+        ("seed", 137),
+    ],
+)
+def test_light_stats_rechecked_at_holdout(workspace, monkeypatch, key, value):
+    f = _setup(monkeypatch)
+    rows = f.doc["rows"]
+    row = next(r for r in rows if r["group"] == "light" and r["seed"] == 42)
+    row["local_exposure"][key] = value
+    f.doc["fingerprint"] = fingerprint_of({"rows": rows, "selection": f.doc["statistics"]})
+    with pytest.raises(ConfigError, match="局部光照"):
+        gate.authorize(f.frozen, f.stage)
+    assert not gate._ticket(gate.BOARD, f.stage).exists()

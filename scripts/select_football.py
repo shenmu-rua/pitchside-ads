@@ -19,8 +19,9 @@ from odplatform.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
+    LIGHT_GROUPS,
+    PARENT_GROUPS,
     PROTOTYPE_GROUPS,
-    REFINEMENTS,
     SEEDS,
     context_conditions,
     finalize_selection,
@@ -66,7 +67,7 @@ def _folder(ref, dataset, stage):
 def _refine_params(group: str) -> dict:
     return {
         "imgsz": 960 if group in ("tune", "phase") else 1536,
-        "phase": group not in ("tune", "large"),
+        "phase": group not in ("tune", "large", *LIGHT_GROUPS),
         "fragment_gain": 2.0 if group in ("fragments", "joint") else 0.0,
         "background_gain": 4.0 if group in ("background", "joint") else 0.0,
         "degrees": 6.0 if group == "tilt" else 4.0,
@@ -86,10 +87,12 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
         name = "football-board-sn-union"
         if group == "union_edge":
             sets.append("framework.edge_gain=1.0")
-    elif group in REFINEMENTS:
+    elif group in PARENT_GROUPS:
         name = "football-board-sn-refine"
         _require(parent and set(parent) == {"parent", "parent_sha256"}, "缺少父训练或权重摘要")
         sets.extend(f"trainer.params.{k}={v}" for k, v in parent.items())
+        if group in LIGHT_GROUPS:
+            sets.append("trainer.params.local_exposure=true")
         sets.extend(f"framework.{k}={str(v).lower()}" for k, v in _refine_params(group).items())
     elif group in CONTEXT_GROUPS:
         _require(parent is None, "整图语义训练不接受微调父权重")
@@ -121,7 +124,7 @@ def _recipe(group: str, seed: int, ratio: int | None, *, parent=None):
 def _validation_params(task, group):
     if group in CONTEXT_GROUPS:
         return {"device": "0", "imgsz": context_conditions(group)["imgsz"]}
-    if group in REFINEMENTS:
+    if group in PARENT_GROUPS:
         return {"device": "0", "imgsz": _refine_params(group)["imgsz"]}
     common = {"device": "0", "imgsz": 960}
     if group in ("union", "union_edge"):
@@ -154,7 +157,7 @@ def _read_candidate(task, group, ref, trusted, *, hflip=False):
     framework = training["framework"]
     seed, ratio = framework["seed"], framework.get("mask_ratio")
     parent = None
-    if group in REFINEMENTS:
+    if group in PARENT_GROUPS:
         parent = {k: framework[k] for k in ("parent", "parent_sha256")}
     expected, recipe_fp = _recipe(group, seed, ratio, parent=parent)
     _require(
@@ -170,7 +173,7 @@ def _read_candidate(task, group, ref, trusted, *, hflip=False):
         and training["split_fp"] == evidence["split_fp"]
         and training["weights_sha256"] == evidence["weights_sha256"]
         and training["pretrained_sha256"] == INITIAL[task]
-        and training["epochs"] == (32 if group in REFINEMENTS else 80)
+        and training["epochs"] == (32 if group in PARENT_GROUPS else 80)
         and training["mlflow_status"] == "FINISHED"
         and training["images"]["val"] == evidence["images"] == (100 if task == "board" else 13)
         and evidence["part"] == "val"
@@ -191,6 +194,8 @@ def _read_candidate(task, group, ref, trusted, *, hflip=False):
             read_json(folder / "metrics.json")["thresholds"] == [i / 20 for i in range(1, 20)],
             f"{ref} 验证候选阈值范围不符",
         )
+        exposure = (training.get("union") or {}).get("local_exposure")
+        _require((exposure is not None) == (group in LIGHT_GROUPS), "局部光照记录与组别不符")
         primary, secondary = evidence["global_iou"], evidence["mean_positive_iou"]
     else:
         _require(
@@ -243,6 +248,7 @@ def _read_candidate(task, group, ref, trusted, *, hflip=False):
             else {}
         ),
         **(parent or {}),
+        **({"local_exposure": exposure} if group in LIGHT_GROUPS else {}),
         **(
             {k: framework.get(k) for k in context_conditions(group)}
             if group in CONTEXT_GROUPS

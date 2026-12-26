@@ -18,7 +18,9 @@ LOGO_GROUPS = ("default", "rotation", "strip")
 REFINEMENTS = ("tune", "phase", "large", "detail", "fragments", "background", "joint", "tilt")
 SHORT_ACCUMULATION = tuple(f"{g}_n8" for g in LOGO_GROUPS)
 CONTEXT_GROUPS = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
-ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS
+LIGHT_GROUPS = ("light",)
+PARENT_GROUPS = REFINEMENTS + LIGHT_GROUPS
+ALL_BOARD_GROUPS = BOARD_GROUPS + REFINEMENTS + CONTEXT_GROUPS + LIGHT_GROUPS
 PROTOTYPE_GROUPS = (
     "strip_proto_n8",
     "strip_window_proto_n8",
@@ -207,10 +209,11 @@ def _next_stage(rows, previous, additions, name):
 
 
 def select_board_protocol(rows: list[dict]) -> dict:
-    """依次核对初始对照、全层微调和整图语义实验的 54 行数据。"""
+    """按四个独立阶段复算全部 57 份训练，局部光照与第三阶段的赢家比较。"""
     _index(rows, ALL_BOARD_GROUPS)
-    previous = select_final_board([r for r in rows if r["group"] not in CONTEXT_GROUPS])
-    return _next_stage(rows, previous, CONTEXT_GROUPS, "context")
+    first = [r for r in rows if r["group"] in BOARD_GROUPS + REFINEMENTS]
+    context = _next_stage(rows, select_final_board(first), CONTEXT_GROUPS, "context")
+    return _next_stage(rows, context, LIGHT_GROUPS, "lighting")
 
 
 def select_logo_protocol(rows: list[dict]) -> dict:
@@ -300,9 +303,37 @@ def context_conditions(group: str) -> dict:
     }
 
 
+def light_conditions(seed: int, source_sha256: str) -> dict:
+    """按 [13, seed, index, epoch] 独立重放 32 轮 × 100 张，固定训练增强的计数。"""
+    if type(seed) is not int or seed not in SEEDS:
+        raise ConfigError("局部光照实验的种子不符")
+    shadow, glare, skipped = {
+        42: (522, 526, 2152),
+        137: (546, 550, 2104),
+        2026: (496, 554, 2150),
+    }[seed]
+    if (
+        not isinstance(source_sha256, str)
+        or len(source_sha256) != 64
+        or any(c not in "0123456789abcdef" for c in source_sha256)
+    ):
+        raise ConfigError("局部光照的源码摘要无效")
+    return {
+        "protocol": "board-local-exposure-v1",
+        "source_sha256": source_sha256,
+        "seed": seed,
+        "imgsz": 1536,
+        "samples": 3200,
+        "shadow": shadow,
+        "glare": glare,
+        "skipped": skipped,
+    }
+
+
 def verify_lineage(rows: list[dict], stats: dict) -> None:
     """在每行身份与各阶段分数复算后，核对父权重、倍率与语义来源。"""
     ratio = int(stats["original"]["baseline_group"][-1])
+    light_source = None
     parents = {r["seed"]: r for r in rows if r["group"] == "union"}
     for row in rows:
         group = row["group"]
@@ -317,7 +348,18 @@ def verify_lineage(rows: list[dict], stats: dict) -> None:
             )
         ):
             raise ConfigError("整图语义组的独立初始化、图像尺寸、相位、旋转或权重来源不一致")
-        if group not in REFINEMENTS:
+        if group in LIGHT_GROUPS:
+            exposure = row.get("local_exposure")
+            if not isinstance(exposure, dict) or row.get("imgsz") != 1536:
+                raise ConfigError("缺少局部光照记录或输入尺寸不符")
+            if light_source is None:
+                light_source = exposure.get("source_sha256")
+            expected_light = light_conditions(row["seed"], light_source)
+            if canonical_json(exposure) != canonical_json(expected_light):
+                raise ConfigError("局部光照协议、采样计数或实现摘要不一致")
+        elif "local_exposure" in row:
+            raise ConfigError("普通训练记录混入局部光照参数")
+        if group not in PARENT_GROUPS:
             continue
         expected = parents[row["seed"]]
         if (
@@ -326,7 +368,7 @@ def verify_lineage(rows: list[dict], stats: dict) -> None:
             or row.get("parent") != expected["model"]
             or row.get("parent_sha256") != expected["weights_sha256"]
         ):
-            raise ConfigError("二阶段权重与同种子并集父模型不一致")
+            raise ConfigError("微调权重与同种子并集父模型不一致")
 
 
 def finalize_selection(

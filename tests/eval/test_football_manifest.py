@@ -11,6 +11,7 @@ from odplatform.eval.football_selection import (
     CONTEXT_GROUPS,
     SEEDS,
     context_conditions,
+    light_conditions,
     logo_conditions,
 )
 
@@ -57,6 +58,11 @@ def _fake(task, group, ref, trusted):
             else {}
         ),
         "group": group,
+        **(
+            {"imgsz": 1536, "local_exposure": light_conditions(seed, "a" * 64)}
+            if group == "light"
+            else {}
+        ),
         "model": f"model/{ref}",
         "weights_sha256": f"weight/{ref}",
         **(
@@ -152,6 +158,7 @@ def test_decline_test_run_before_loading_prediction_or_weights(workspace, select
         ("tune", 960, False, 0, 0, 4),
         ("phase", 960, True, 0, 0, 4),
         ("large", 1536, False, 0, 0, 4),
+        ("light", 1536, False, 0, 0, 4),
         ("detail", 1536, True, 0, 0, 4),
         ("fragments", 1536, True, 2, 0, 4),
         ("background", 1536, True, 0, 4, 4),
@@ -169,7 +176,8 @@ def test_frozen_refinement_conditions(
     )
     parent = dict(parent="football-board-sn/train/20261226-120000-1abc", parent_sha256="f" * 64)
     config, _ = selector._recipe(group, 137, None, parent=parent)
-    assert config["trainer"]["params"] == {"model": "yolo11s-seg.pt", **parent}
+    extra = {"local_exposure": True} if group == "light" else {}
+    assert config["trainer"]["params"] == {"model": "yolo11s-seg.pt", **parent, **extra}
     fields = config["framework"]
     assert fields["seed"] == 137 and fields["epochs"] == 32
     assert fields["imgsz"] == size and fields["phase"] is phase
