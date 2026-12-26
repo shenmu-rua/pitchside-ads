@@ -15,15 +15,19 @@ def build_network(pretrained: Path | None = None):
     import torch
     from torch import nn
     from torch.nn import functional as F
-    from ultralytics import YOLO
+    from ultralytics.nn.tasks import SegmentationModel, load_checkpoint
 
     if pretrained is not None and not pretrained.is_file():
         raise ConfigError("缺少本地 YOLO11s-seg 初始化权重")
-    base = YOLO(str(pretrained) if pretrained else "yolo11s-seg.yaml", task="segment")
-    blocks = base.model.model[:17]
+    # 高层 YOLO 包装器会写入进程级 CUDA 配置。此处只加载底层模型。
+    if pretrained:
+        base, _ = load_checkpoint(str(pretrained), device="cpu")
+    else:
+        base = SegmentationModel("yolo11s-seg.yaml", verbose=False)
+    blocks = base.model[:17]
     if (
-        base.task != TASK
-        or base.model.yaml.get("scale") != "s"
+        not isinstance(base, SegmentationModel)
+        or base.yaml.get("scale") != "s"
         or [b.f for b in blocks] != [-1] * 12 + [[-1, 6], -1, -1, [-1, 4], -1]
     ):
         raise ConfigError("需要 YOLO11s-seg 的多尺度特征结构")
@@ -82,7 +86,8 @@ def load_network(path: Path, device):
         or state.get("classes") != ["board"]
     ):
         raise ConfigError("权重的稠密分割结构版本、任务或类别不符")
-    model = build_network()
+    with torch.random.fork_rng(devices=[]):
+        model = build_network()
     try:
         model.load_state_dict(state["model"], strict=True)
     except RuntimeError as exc:

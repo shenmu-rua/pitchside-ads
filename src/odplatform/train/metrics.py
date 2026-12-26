@@ -28,6 +28,13 @@ COLUMNS = (
     "seg_loss",
     "lr",
     "seconds",
+    # 稠密分割没有实例 AP。单列缩放图像素指标，不复用检测器的 precision 和 recall。
+    "union_iou",
+    "pixel_precision",
+    "pixel_recall",
+    "bce_loss",
+    "dice_loss",
+    "encoder_lr",
 )
 
 
