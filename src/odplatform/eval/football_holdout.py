@@ -11,7 +11,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from odplatform.common.errors import ConfigError
+from odplatform.common.errors import ConfigError, FileFormatError
 from odplatform.common.fileio import read_json
 from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_file
 from odplatform.common.paths import get_workspace, run_dir, runs_dir
@@ -100,6 +100,34 @@ def _decision(report: dict, commit: str) -> dict:
         raise ConfigError("已提交的选模记录不完整或校准证据缺失") from exc
 
 
+def _board_choice(dataset: str, stage: str, decision: dict, *, claim: bool = False) -> None:
+    """栏面两阶段分别计次，按全部候选行和复算统计绑定同一次选模，允许跨提交。"""
+    if dataset != BOARD:
+        return
+    name, version = dataset.split("@")
+    other = "mask-negatives" if stage == "mask-eval" else "mask-eval"
+    sibling = _ticket(dataset, other)
+    shared = runs_dir() / name / f".holdout-choice-{version}.json"
+    fingerprint = decision["choice_fp"]
+    try:
+        # 兼容先前只有分阶段凭据的归档。独立回查不需要补写共享文件。
+        if sibling.exists():
+            prior = read_json(sibling)
+            if not isinstance(prior, dict) or prior.get("choice_fp") != fingerprint:
+                raise ConfigError("栏面正式测试和无栏核验的选模指纹不一致")
+        if claim:
+            # 两个不同阶段可同时通过 authorize。先抢占同一路径，再消耗各自的凭据。
+            try:
+                with shared.open("x", encoding="utf-8") as stream:
+                    stream.write(canonical_json({"choice_fp": fingerprint}) + "\n")
+            except FileExistsError:
+                pass
+        if (claim or shared.exists()) and read_json(shared) != {"choice_fp": fingerprint}:
+            raise ConfigError("栏面正式测试和无栏核验须使用同一份选模记录")
+    except (OSError, FileFormatError) as exc:
+        raise ConfigError("无法读取栏面跨阶段选模凭据，请先检查并发进程和记录完整性") from exc
+
+
 def authorize(frozen: dict, stage: str) -> dict:
     """只在取得真实测试样本之前调用。版本完整性检查仍会计算所有分区的字节摘要。"""
     dataset = frozen["dataset"]
@@ -115,7 +143,9 @@ def authorize(frozen: dict, stage: str) -> dict:
         for r in prior
     ):
         raise ConfigError("该发布版本已有正式测试记录或执行凭据，禁止重复预测")
-    return _decision(frozen, _git("rev-parse", "HEAD"))
+    decision = _decision(frozen, _git("rev-parse", "HEAD"))
+    _board_choice(dataset, stage, decision)
+    return decision
 
 
 def claim(run: Run, decision: dict) -> None:
@@ -131,6 +161,7 @@ def claim(run: Run, decision: dict) -> None:
         or not decision["choice_commit"].startswith(code["git_commit"])
     ):
         raise ConfigError("正式测试须使用同一份干净的已提交代码")
+    _board_choice(dataset, run.stage, decision, claim=True)
     receipt = {"ref": run.ref, **decision}
     try:
         with _ticket(dataset, run.stage).open("x", encoding="utf-8") as stream:
@@ -157,4 +188,5 @@ def audit(report: dict, info: dict) -> dict:
         or code["dirty"] is not False
     ):
         raise ConfigError("正式测试凭据与运行记录或选模提交不一致")
+    _board_choice(dataset, info["stage"], expected)
     return expected

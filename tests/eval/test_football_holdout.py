@@ -202,3 +202,128 @@ def test_read_git_snapshot_ignores_mutable_copy(workspace, monkeypatch):
         gate._decision(f.frozen, "-n")
     with pytest.raises(ConfigError, match="Git"):
         gate._decision(f.frozen, "0" * 40)
+
+
+def _other_head(monkeypatch, fixture):
+    original = gate._git
+    other = "b" * 40
+
+    def git(*args):
+        if args == ("rev-parse", "HEAD"):
+            return other
+        if args == ("show", f"{other}:docs/soccernet-choice.json"):
+            return json.dumps(fixture.doc)
+        return original(*args)
+
+    monkeypatch.setattr(gate, "_git", git)
+    return other
+
+
+@pytest.mark.parametrize("first", ["mask-eval", "mask-negatives"])
+def test_same_board_choice_across_different_commits(workspace, monkeypatch, first):
+    f = _setup(monkeypatch)
+    second = "mask-negatives" if first == "mask-eval" else "mask-eval"
+    a = gate.authorize(f.frozen, first)
+    with start_run(first, dataset=f.name) as one:
+        _run(one, gate.BOARD)
+        gate.claim(one, a)
+    later = _other_head(monkeypatch, f)
+    b = gate.authorize(f.frozen, second)
+    assert a["choice_fp"] == b["choice_fp"] and a["choice_commit"] != b["choice_commit"]
+    with start_run(second, dataset=f.name) as two:
+        _run(two, gate.BOARD)
+        two.info["code"]["git_commit"] = later[:7]
+        gate.claim(two, b)
+    assert gate.audit(f.frozen, one.info) == a
+    assert gate.audit(f.frozen, two.info) == b
+    peer = gate._ticket(gate.BOARD, second)
+    write_json(peer, {**read_json(peer), "choice_fp": "drift"})
+    with pytest.raises(ConfigError, match="选模"):
+        gate.audit(f.frozen, one.info)
+
+
+@pytest.mark.parametrize("first", ["mask-eval", "mask-negatives"])
+@pytest.mark.parametrize("change", ["loser", "model", "threshold"])
+def test_board_stages_bind_full_choice_before_access_and_claim(
+    workspace, monkeypatch, first, change
+):
+    f = _setup(monkeypatch)
+    second = "mask-negatives" if first == "mask-eval" else "mask-eval"
+    first_choice = gate.authorize(f.frozen, first)
+    later = _other_head(monkeypatch, f)
+    rows = f.doc["rows"]
+    frozen = f.frozen.copy()
+    if change == "loser":
+        rows[-1]["mlflow_run"] = "unselected-run-changed"
+    else:
+        row = rows[0]
+        if change == "model":
+            row["model"] = f"{f.name}/train/20261226-120059-abcd"
+            row["weights_sha256"] = "changed"
+        else:
+            row["threshold"] = 0.45
+        suffix = "20261226-120059-abcd"
+        row["calibration"] = f"{f.name}/mask-eval/{suffix}"
+        frozen.update(row, thresholds_from=row["calibration"])
+        path = run_dir("mask-eval", suffix, f.name) / "metrics.json"
+        write_json(path, frozen)
+        row["metrics_sha256"] = hash_file(path)
+        f.doc["selected"] = row.copy()
+    f.doc["fingerprint"] = fingerprint_of({"rows": rows, "selection": f.doc["statistics"]})
+    pending = gate.authorize(frozen, second)
+    assert first_choice["choice_fp"] != pending["choice_fp"]
+    with start_run(first, dataset=f.name) as one:
+        _run(one, gate.BOARD)
+        gate.claim(one, first_choice)
+    with pytest.raises(ConfigError, match="选模"):
+        gate.authorize(frozen, second)
+    with start_run(second, dataset=f.name) as two:
+        _run(two, gate.BOARD)
+        two.info["code"]["git_commit"] = later[:7]
+        with pytest.raises(ConfigError, match="选模"):
+            gate.claim(two, pending)
+    assert not gate._ticket(gate.BOARD, second).exists()
+
+
+def test_legacy_board_receipt_binds_choice_without_shared_file(workspace, monkeypatch):
+    f = _setup(monkeypatch)
+    decision = gate.authorize(f.frozen, f.stage)
+    prior = gate._ticket(gate.BOARD, "mask-negatives")
+    receipt = {"ref": "earlier", **decision}
+    write_json(prior, receipt)
+    assert gate.authorize(f.frozen, f.stage) == decision
+    write_json(prior, {**receipt, "choice_fp": "drift"})
+    with pytest.raises(ConfigError, match="选模"):
+        gate.authorize(f.frozen, f.stage)
+
+
+def test_concurrent_board_claims_cannot_freeze_different_choices(workspace, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    f = _setup(monkeypatch)
+    barrier = Barrier(2)
+
+    def attempt(stage):
+        gate._ticket(gate.BOARD, stage).parent.mkdir(parents=True, exist_ok=True)
+        decision = {"choice_fp": fingerprint_of(stage), "choice_commit": COMMIT}
+        run = SimpleNamespace(
+            ref=stage,
+            stage=stage,
+            info={
+                "inputs": {"dataset": gate.BOARD},
+                "code": {"dirty": False, "git_commit": COMMIT},
+            },
+            add_input=lambda *args: None,
+        )
+        barrier.wait(timeout=5)
+        try:
+            gate.claim(run, decision)
+        except ConfigError:
+            return False
+        return True
+
+    stages = [f.stage, "mask-negatives"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sum(pool.map(attempt, stages)) == 1
+    assert sum(gate._ticket(gate.BOARD, stage).exists() for stage in stages) == 1
