@@ -24,6 +24,7 @@ groups:
   tune:
     - football-board-sn/mask-eval/20261226-182738-ac8e
     - football-board-sn/mask-eval/20261226-183323-2fc6
+    - football-board-sn/mask-eval/20261226-183708-3dd1
   phase: []
   large: []
   detail: []
@@ -31,3 +32,8 @@ groups:
   background: []
   joint: []
   tilt: []
+  native: []
+  native_tilt: []
+  fusion: []
+  fusion_native: []
+  fusion_tilt: []
