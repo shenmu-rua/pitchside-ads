@@ -60,8 +60,10 @@ class _Source:
     def verify(self):
         if self.stamp != _stamp(self.path):
             raise ApiError(409, "录像在核验后发生变化，请复查原文件")
-        if self.stamp[-1] is None:
-            verified(self.path, self.digest)
+        # 文件系统时间戳并不保证在原地改写时发生变化，尤其是测试环境和
+        # 某些复制/恢复流程可能保留 mtime。每次解码前后都复算登记摘要，
+        # 才能拒绝“大小和时间戳都相同但内容已被替换”的源文件。
+        verified(self.path, self.digest)
 
 
 class FootballPlayback:
