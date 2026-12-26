@@ -37,7 +37,8 @@ groups:
     - football-board-sn/mask-eval/20261226-193951-aa5e
     - football-board-sn/mask-eval/20261226-194828-5e7c
     - football-board-sn/mask-eval/20261226-195457-c968
-  fragments: []
+  fragments:
+    - football-board-sn/mask-eval/20261226-200143-e428
   background: []
   joint: []
   tilt: []
