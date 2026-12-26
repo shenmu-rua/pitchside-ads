@@ -8,6 +8,7 @@ from odplatform.common.paths import get_workspace
 from odplatform.common.perf import format_seconds
 from odplatform.common.run import start_run
 from odplatform.data.core.version import load_version
+from odplatform.eval.football_holdout import check_generic_split
 from odplatform.models.bench import bench_backends
 from odplatform.models.catalog import (
     find_model,
@@ -130,6 +131,8 @@ def export_cmd(
 ) -> None:
     """把模型导出成别的格式，结果放进训练运行的 exports/，并记进模型说明。"""
     entry = find_model(name)
+    if check_images:
+        check_generic_split(entry.card.dataset)
     given = {"imgsz": imgsz, "opset": opset, "dynamic": dynamic}
     accepted = {p.name for p in EXPORTERS.params(fmt)} if fmt in EXPORTERS else set()
     record = run_export(
@@ -169,6 +172,7 @@ def export_cmd(
 def bench_cmd(name: str, backends: str, count: int, repeat: int, warmup: int) -> None:
     """比较各个后端单张图的耗时分布。记录为一次运行。"""
     entry = find_model(name)
+    check_generic_split(entry.card.dataset)
     names = [b.strip() for b in backends.split(",") if b.strip()]
     config = {
         "model": entry.card.ref,
@@ -200,6 +204,7 @@ def bench_cmd(name: str, backends: str, count: int, repeat: int, warmup: int) ->
 
 def test_images(entry, limit: int) -> list:
     """模型训练时那个数据集版本的测试集，前 limit 张图。"""
+    check_generic_split(entry.card.dataset)
     name, _, ref = entry.card.dataset.partition("@")
     version = load_version(name, ref)
     folder = (version.path / version.info["export"]["data_yaml"]).parent / "test" / "images"

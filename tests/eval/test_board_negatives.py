@@ -51,6 +51,7 @@ def fixture(workspace, monkeypatch):
     plan = {"frames": frames, "split": "train", "size": [4, 2]}
     write_yaml(config, plan)
     monkeypatch.setattr(neg, "MANIFEST_FP", fingerprint_of(plan))
+    monkeypatch.setattr(neg, "MANIFEST_DATASET", "fixture@version")
 
     weights = workspace / "fixture.pt"
     weights.write_bytes(b"synthetic")

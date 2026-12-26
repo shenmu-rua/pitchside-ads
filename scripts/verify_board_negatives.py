@@ -58,6 +58,7 @@ def _configuration(info: dict) -> dict:
         "device",
     )
     settings = {key: frozen[key] for key in keys}
+    _check(settings["dataset"] == board_negatives.MANIFEST_DATASET, "无栏清单与数据发布版本不匹配")
     _check(
         0 <= settings["params"].get("conf", 0) < settings["threshold"] < 1
         and settings["params"]["imgsz"] == settings["imgsz"],

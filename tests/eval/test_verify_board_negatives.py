@@ -67,6 +67,7 @@ def archive(boards, monkeypatch, request):
     manifest = area_dir("configs") / "sources" / board_negatives.MANIFEST
     write_yaml(manifest, plan)
     monkeypatch.setattr(board_negatives, "MANIFEST_FP", fingerprint_of(plan))
+    monkeypatch.setattr(board_negatives, "MANIFEST_DATASET", val["dataset"])
     runner = SimpleNamespace(
         mask_device="cpu",
         predict_masks=lambda path: [("board", 0.8, masks[path.stem])],

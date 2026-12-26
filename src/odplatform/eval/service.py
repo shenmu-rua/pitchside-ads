@@ -15,6 +15,7 @@ from typing import Any
 from odplatform.common.fileio import append_jsonl, write_json
 from odplatform.common.fingerprint import fingerprint_of
 from odplatform.common.run import Run
+from odplatform.eval.football_holdout import check_generic_split
 from odplatform.eval.gate import EvalTarget
 from odplatform.eval.metrics import confusion_matrix, evaluate
 from odplatform.models.prediction import Detection
@@ -77,6 +78,7 @@ def run_eval(
         预测器抛出的任何错误：已经算完的预测保留在 predictions.jsonl 里。
     """
     model, version = target.model, target.version
+    check_generic_split(f"{version.dataset}@{version.version}", target.part)
     name = predictor or model.card.predictor
     simulated = model.card.simulated or (
         name in PREDICTORS and bool(PREDICTORS.entry(name).meta.get("simulated"))

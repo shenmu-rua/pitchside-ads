@@ -28,6 +28,15 @@ _RELEASES = {
 }
 
 
+def check_generic_split(dataset: str, part: str = "test") -> None:
+    """通用评估、后端测速和导出核对均不能提前对预注册测试集做预测。"""
+    if part == "test" and dataset in _RELEASES:
+        raise ConfigError(
+            "预注册足球测试集仅限冻结后的专项评估",
+            hint="普通评估加 --part val，测速用 scripts/benchmark_football.py，导出可加 --check-images 0",
+        )
+
+
 def _git(*args: str) -> str:
     try:
         done = subprocess.run(

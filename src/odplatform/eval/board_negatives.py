@@ -18,6 +18,7 @@ from odplatform.models.predictor import load_predictor
 STAGE = "mask-negatives"
 SCHEMA = "exposure-board-negatives-v1"
 MANIFEST = "football-board-negatives.yaml"
+MANIFEST_DATASET = football_holdout.BOARD
 # 锁定来源、文件名、逐帧 SHA-256、分辨率和复核说明。变更清单需明确重新立项。
 MANIFEST_FP = "fp1:sha256:b68f06aee7f3fca339397135b6aee5c6a49aa9a6dc05aad4d25d5003e99cf069"
 
@@ -57,6 +58,8 @@ def evaluate_board_negatives(model: str, *, calibration: str) -> dict:
         raise ConfigError("须给出冻结的掩膜验证运行")
     target = check_gate(model, part="val")
     _, identity = board_masks._source(target)
+    if identity["dataset"] != MANIFEST_DATASET:
+        raise ConfigError("固定无栏清单仅供对应发布版本的获选分割模型核验")
     frozen = board_masks._calibration(calibration, identity)
     params = frozen["params"]
     threshold = frozen["threshold"]

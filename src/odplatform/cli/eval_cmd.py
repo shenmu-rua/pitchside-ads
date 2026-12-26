@@ -47,7 +47,12 @@ def run_cmd(model, data, part, allow_other_data, predictor, conf, iou, imgsz, ba
     with HashCache(cache_file(HASH_CACHE)) as cache:
         try:
             target = check_gate(
-                model, data=data, part=part, allow_other_data=allow_other_data, cache=cache
+                model,
+                data=data,
+                part=part,
+                allow_other_data=allow_other_data,
+                cache=cache,
+                generic=True,
             )
         except GateError as exc:
             for i, problem in enumerate(exc.problems, 1):

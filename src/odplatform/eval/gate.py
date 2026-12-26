@@ -23,6 +23,7 @@ from odplatform.data.core.version import (
     load_version,
     verify_version,
 )
+from odplatform.eval.football_holdout import check_generic_split
 from odplatform.models.catalog import ModelEntry, find_model, verify_weights
 
 
@@ -71,6 +72,7 @@ def check_gate(
     part: str = "test",
     allow_other_data: bool = False,
     cache: HashCache | None = None,
+    generic: bool = False,
 ) -> EvalTarget:
     """逐项核对，全部问题一次列出；通过后返回要评估的东西。
 
@@ -80,6 +82,7 @@ def check_gate(
         part: 用哪一份：train、val 或 test。
         allow_other_data: 允许用训练时以外的数据集版本。
         cache: 文件哈希缓存，统计重叠时用。
+        generic: 通用水平框评估，解析版本后先拦截预注册测试集。
 
     Raises:
         ModelNotFoundError: 找不到模型。
@@ -99,6 +102,8 @@ def check_gate(
         problems.append(f"没有“{part}”这一份。提示：只能是 {'、'.join(PARTS)}")
     samples: list[Sample] = []
     if version is not None:
+        if generic:
+            check_generic_split(f"{version.dataset}@{version.version}", part)
         problems += [
             f"数据集版本 {version.dataset}@{version.version} 核对没有通过：{p}"
             for p in verify_version(version, deep=True)
