@@ -1,0 +1,22 @@
+# 名义批大小和学习率配对约定见 docs/exposure-updates.md。
+dataset: football-logo-ee@2f4c5d36ca44
+trainer: {name: ultralytics, params: {model: yolo11s-obb.pt, optimizer_trace: true}}
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  amp: bf16
+  cache: false
+  optimizer: AdamW
+  nbs: 8
+  lr0: 0.00025
+  lrf: 0.01
+  momentum: 0.9
+  weight_decay: 0.0005
+  warmup_epochs: 3.0
+  warmup_bias_lr: 0.0
+  cos_lr: false
+tracking: {mlflow: true, experiment: football-logo-ee}

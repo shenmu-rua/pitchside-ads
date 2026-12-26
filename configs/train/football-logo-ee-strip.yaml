@@ -5,6 +5,7 @@ trainer:
   params:
     model: yolo11s-obb.pt
     logo_strip: true
+    optimizer_trace: true
 framework:
   epochs: 80
   imgsz: 960

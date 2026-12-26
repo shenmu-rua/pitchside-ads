@@ -34,3 +34,28 @@ def test_obb_pilot_and_match_groups(workspace):
     for split, expected in {"train": (19, 69), "val": (13, 33), "test": (7, 35)}.items():
         rows = [row for row in plan["crops"] if row["stem"].split("_")[0] in groups[split]]
         assert (len(rows), sum(row["count"] for row in rows)) == expected
+
+
+def test_update_schedule_preserves_each_geometry_pair(workspace):
+    copytree(
+        Path(__file__).resolve().parents[2] / "configs", workspace / "configs", dirs_exist_ok=True
+    )
+    changes = dict(
+        optimizer="AdamW",
+        nbs=8,
+        lr0=0.00025,
+        lrf=0.01,
+        momentum=0.9,
+        weight_decay=0.0005,
+        warmup_epochs=3.0,
+        warmup_bias_lr=0.0,
+        cos_lr=False,
+    )
+    for base in ("football-logo-ee", "football-logo-ee-strip"):
+        original = load_recipe(base)
+        variant = load_recipe(base + "-n8")
+        assert original.trainer_params["optimizer_trace"] is True
+        assert bool(original.trainer_params.get("logo_strip")) == base.endswith("-strip")
+        updated = original.to_dict()
+        updated["framework"].update(changes)
+        assert updated == variant.to_dict()
