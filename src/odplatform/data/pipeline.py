@@ -273,7 +273,9 @@ def reconcile_config(cfg: DatasetConfig) -> tuple[list[str], list[str]]:
         problems.append(f"{exc.message}（{exc.hint}）")
     mentioned = set(cfg.checks or {})
     notes = [
-        f"检查项 {n} 没有写在配置里，按默认参数启用" for n in CHECKS.names() if n not in mentioned
+        f"检查项 {n} 没有写在配置里，按默认参数启用"
+        for n in CHECKS.names()
+        if n not in mentioned and not CHECKS.entry(n).meta.get("opt_in")
     ]
     return problems, notes
 

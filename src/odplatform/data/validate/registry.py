@@ -18,13 +18,13 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, TypeVar
 
 from odplatform.common.fingerprint import HashCache
-from odplatform.common.registry import Registry, import_all
+from odplatform.common.registry import Registry, Selection, import_all
 from odplatform.data.core.model import Split
 from odplatform.data.validate.snapshot import Snapshot
 
@@ -32,7 +32,21 @@ COSTS = ("light", "heavy")  # 轻：只看样本清单；重：要读图片文�
 GATES = ("pre", "post", "both")  # 前置：划分之前查样本；后置：导出之后查划分与产物
 T = TypeVar("T")
 
-CHECKS = Registry("检查项", mode="collect")
+
+class CheckRegistry(Registry):
+    """保留平台检查默认启用的约定。只有声明 opt_in 的扩展必须显式配置。"""
+
+    def select(self, config: Mapping[str, Any] | None, *, where: str) -> Selection:
+        selection = super().select(config, where=where)
+        chosen = [
+            (name, params)
+            for name, params in selection.chosen
+            if name in (config or {}) or not self.entry(name).meta.get("opt_in")
+        ]
+        return Selection(chosen, selection.skipped)
+
+
+CHECKS = CheckRegistry("检查项", mode="collect")
 
 
 @dataclass(frozen=True)
@@ -107,10 +121,13 @@ def check(
     gate: str,
     codes: Iterable[str],
     cacheable: bool = False,
+    opt_in: bool = False,
 ) -> Callable[[T], T]:
     """登记一个检查项的装饰器：在 CHECKS.register 的基础上，检查声明的代价、关口和问题代码。
 
     cacheable 为 True 表示结论只取决于这一个文件的内容和参数，可以按内容哈希缓存（D4 第 6 步）。
+
+    opt_in 为 True 时，配置未提到该项就不参与执行、默认提示或旧数据集的版本设置。
 
     Raises:
         ValueError: 代价、关口不在规定的范围内，或者没有声明问题代码（检查项的缺陷）。
@@ -121,7 +138,13 @@ def check(
             f"检查项“{name}”的声明不对：cost 取 {COSTS}，gate 取 {GATES}，codes 不能为空"
         )
     return CHECKS.register(
-        name, description=description, cost=cost, gate=gate, codes=codes, cacheable=cacheable
+        name,
+        description=description,
+        cost=cost,
+        gate=gate,
+        codes=codes,
+        cacheable=cacheable,
+        **({"opt_in": True} if opt_in else {}),
     )
 
 

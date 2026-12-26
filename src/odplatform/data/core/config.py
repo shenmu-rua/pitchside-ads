@@ -17,7 +17,7 @@
       min_per_class: 5        # 某一份里某类目标少于这个数时告警
       freeze_from: 3f9a1c2b7e4d   # 可选：沿用这个版本的测试集（冻结测试集）
       max_background: 0.2     # 可选：train 里无目标的图片最多占两成；不写不限制
-    checks:                   # 可以不写：启用全部检查项；名字、参数在质检子包里按注册表检查
+    checks:                   # 可省略，执行默认检查；标明需显式启用的扩展单独写入
       boxes: {params: {min_size: 2}}
       duplicates: {enabled: false, reason: 相邻帧本来就很像}
     clean:                    # 各建议动作对哪些问题代码执行；不写时一律不清洗
