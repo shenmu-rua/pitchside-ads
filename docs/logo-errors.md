@@ -17,3 +17,19 @@ uv run --no-sync python scripts/diagnose_logo.py $val42 $val137 $val2026
 ## 误差归因
 
 漏检依次检查是否有合格预测被其他目标占用、是否存在低于置信度门槛的正确框、是否有 IoU 达到 0.10 但不足 0.50 的有效框。其余记录为无邻近有效框。误报按与任意真值的最大 IoU 划分为重复、定位偏差和背景，界限为 0.50 与 0.10。预测仅含已归档的抑制后候选，不能推断具体被抑制了哪些框。同一处定位偏差可以引起一次漏检和一次误报。
+
+## 已计次测试的分场复核
+
+正式测试完成后，在仓库根目录把 `$testRef` 设为该次完整的 `football-logo-ee/obb-eval/运行编号`，执行下列命令。
+
+```powershell
+uv run --no-sync python scripts/diagnose_logo_holdout.py $testRef
+```
+
+该命令只接受当前预注册的标志发布版本。先核对成功状态、选模提交、冻结来源与一次性测试凭据，再复核数据、权重、验证归档、测试预测和逐场指标。没有正式凭据则在读取预测前退出。它不启动推理、不新建运行、不占用测试次数。三种子验证接口仍拒绝测试引用。
+
+JSON 根层的 `ref`、`choice_commit`、`choice_fp`、`thresholds_from`、`threshold` 和归档摘要用于回查。仅复核验证集选出的阈值，测试沿用该值，不能传入其他阈值。只输出汇总，不能用测试结果重新选模或调参。
+
+- `diagnosis.all` 和 `diagnosis.games[比赛号]` 按原生四角点、多边形 IoU ≥ 0.50 一对一匹配。置信度等于阈值的框计入。预测按分数稳定降序，同一预测匹配可用真值中 IoU 最高的一项，平手取靠后的真值。`precision50 = tp50 / (tp50 + fp50)`，`recall50 = tp50 / (tp50 + fn50)`。分母为零时输出 `null`，全体按总数计算。
+- `fp_types` 按误报与任意真值的最大 IoU 归因。至少 0.50 为重复检出 `duplicate`，[0.10, 0.50) 为定位偏差 `poor_localization`，低于 0.10 或无真值为背景 `background`。`misses` 沿用上节优先级，依次为 `competition`、`below_threshold`、`poor_localization`、`no_nearby_active`。
+- `diagnosis.by_gt` 和每场的 `by_gt` 沿用验证分组。其中 `short_px.lt32` 指缩放后最小面积矩形短边不足 32 像素的真值。可据此检查小目标的召回及漏检原因，不把误报算进真值分组。角度、长边、短边三种统计不能相加。

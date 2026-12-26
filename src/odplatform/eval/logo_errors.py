@@ -1,4 +1,4 @@
-"""验证集单类标志诊断。只消费已验证的原生四角点记录，不训练、不校准、不读取测试。"""
+"""单类标志错误诊断。只消费已核验的原生四角点记录；测试只返回分场汇总。"""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def diagnose(rows, sizes, threshold, imgsz):
         game = _game_id(sid)
         images[game] += 1
         if any(o["ignored"] for o in row["ground_truth"]):
-            raise ConfigError("仅支持无忽略项的单类 YOLO 验证标签")
+            raise ConfigError("仅支持无忽略项的单类 YOLO 标签")
         gts = [_quad(g["quad"]) for g in row["ground_truth"]]
         ds = row["detections"]
         scores = [d["score"] for d in ds]
@@ -144,17 +144,44 @@ def diagnose(rows, sizes, threshold, imgsz):
             "precision50": counts["tp50"] / p if p else None,
         }
 
-    by_gt = {
-        key: {b: _counts([r for r in truth if r[key] == b]) for b in bins}
-        for key, bins in BINS.items()
-    }
     return {
         "threshold": threshold,
         "all": scene(None),
         "games": {k: scene(k) for k in sorted(images)},
-        "by_gt": by_gt,
+        "by_gt": _by_gt(truth),
         "objects": truth,
         "false_positives": fp,
+    }
+
+
+def _by_gt(truth):
+    return {
+        key: {b: _counts([r for r in truth if r[key] == b]) for b in bins}
+        for key, bins in BINS.items()
+    }
+
+
+def holdout_summary(rows, sizes, report):
+    """仅由核验器在复核完整冻结归档后调用。按比赛汇总，不返回逐图和逐框明细。"""
+    result = diagnose(rows, sizes, report["threshold"], report["imgsz"])
+    games = result["games"]
+    if games.keys() != report["by_game"].keys():
+        raise ConfigError("诊断与测试归档的比赛集合不符")
+    for game, counts in games.items():
+        archived = report["by_game"][game]
+        if (counts["images"], counts["tp50"], counts["fp50"], counts["fn50"]) != (
+            archived["images"],
+            archived["tp"],
+            archived["fp"],
+            archived["fn"],
+        ):
+            raise ConfigError(f"比赛 {game} 诊断与测试归档计数不符")
+        counts["by_gt"] = _by_gt([r for r in result["objects"] if r["game"] == game])
+    return {
+        "schema": "logo-holdout-errors-v1",
+        "all": result["all"],
+        "games": games,
+        "by_gt": result["by_gt"],
     }
 
 

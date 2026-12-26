@@ -306,7 +306,13 @@ def _configuration(target: EvalTarget, info: dict, config: dict, report: dict):
 
 
 def _verify(
-    ref: str, *, calibration_for: str | None = None, mask_part=None, on_mask=None, on_logo_val=None
+    ref: str,
+    *,
+    calibration_for: str | None = None,
+    mask_part=None,
+    on_mask=None,
+    on_logo_val=None,
+    logo_holdout: bool = False,
 ) -> dict:
     folder, info = _run(ref, (board_masks.STAGE, logo_obb.STAGE))
     inputs, summary = info["inputs"], info["summary"]
@@ -345,6 +351,17 @@ def _verify(
         lineage["calibration"] = report["thresholds_from"]
         lineage.update(football_holdout.audit(report, info))
     _same(inputs, lineage, "运行输入")
+    if logo_holdout:
+        _check(
+            part == "test"
+            and info["stage"] == logo_obb.STAGE
+            and inputs["dataset"] == football_holdout.LOGO
+            and report["selection"] == "frozen"
+            and type(report["threshold"]) in (int, float)
+            and "choice_fp" in lineage
+            and "choice_commit" in lineage,
+            "仅可诊断预注册标志版本已计次的冻结测试运行",
+        )
     target = _target(model, part, info["dataset"], inputs["dataset"])
     labels, expected = _configuration(target, info, config, report)
     # 旧分割记录没有文件摘要。缺少任一新字段时不能冒充完整的新记录。
@@ -367,9 +384,14 @@ def _verify(
         result, extra = _quads(target, rows, report)
     _same(report, {**expected, **result, **extra}, METRICS)
     _same(summary, {**result, "part": part, "metrics_sha256": metrics_sha}, "运行摘要")
-    if on_logo_val is not None:
+    if on_logo_val is not None or logo_holdout:
         sizes = {s.id: (s.width, s.height) for s in target.samples}
-        on_logo_val(rows, sizes, report)
+        if logo_holdout:
+            from odplatform.eval.logo_errors import holdout_summary
+
+            summary = {**summary, "diagnosis": holdout_summary(rows, sizes, report)}
+        else:
+            on_logo_val(rows, sizes, report)
     return {
         "ok": True,
         "ref": ref,

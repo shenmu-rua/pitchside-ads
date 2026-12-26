@@ -1,0 +1,33 @@
+"""只读复核已计次的正式标志测试，按场汇总误差。"""
+
+import click
+from verify_football_eval import _verify
+
+from odplatform.common.diagnostics import diagnostics_to_stderr
+from odplatform.common.errors import OdpError
+from odplatform.common.fingerprint import canonical_json
+
+
+@click.command()
+@click.argument("ref")
+def main(ref):
+    """提供已冻结的 football-logo-ee/obb-eval/运行编号，只输出汇总。"""
+    try:
+        with diagnostics_to_stderr():
+            result = _verify(ref, logo_holdout=True)
+    except (
+        OdpError,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        IndexError,
+        ImportError,
+        AttributeError,
+    ) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(canonical_json(result))
+
+
+if __name__ == "__main__":
+    main()
