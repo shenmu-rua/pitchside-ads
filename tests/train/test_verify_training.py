@@ -54,3 +54,27 @@ def test_epochs_compare_raw_platform_and_tracking(tmp_path, history, error):
             audit["_check_epochs"](*args)
     else:
         assert audit["_check_epochs"](*args) == 2
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("batch", 2), ("seed", 137), ("amp", True), ("mask_ratio", 2), ("overlap_mask", 1)],
+)
+def test_refuse_changed_runtime_settings(key, value):
+    expected = {
+        "epochs": 80,
+        "batch": 4,
+        "amp": "bf16",
+        "seed": 42,
+        "imgsz": 960,
+        "workers": 0,
+        "cache": False,
+        "deterministic": True,
+        "overlap_mask": True,
+        "mask_ratio": 4,
+    }
+    check = audit["_check_runtime"]
+    assert check(expected, expected, "segment") == expected
+    assert "mask_ratio" not in check(expected, expected, "obb")
+    with pytest.raises(ValueError, match=key):
+        check(expected, {**expected, key: value}, "segment")

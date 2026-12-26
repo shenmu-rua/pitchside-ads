@@ -54,3 +54,5 @@ uv run --no-sync python scripts/evaluate_logo_obb.py $model --part val --device 
 # 仅对选定模型执行，使用已归档的验证结果
 uv run --no-sync python scripts/evaluate_logo_obb.py $model --part test --calibration 'football-logo-ee/obb-eval/<验证编号>'
 ```
+
+核验默认不加载权重。对本机训练且来源可信的模型，追加 `--trusted-checkpoint` 可检查权重中记录的类别、种子、批大小、精度、尺寸和任务参数，同时输出框架自动选择的优化器与学习率。不要对来源不明的 PT 文件启用此选项。

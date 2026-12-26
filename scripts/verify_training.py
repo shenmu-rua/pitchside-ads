@@ -1,7 +1,7 @@
 """只读回查足球 YOLO 训练、发布版本和本地 MLflow，向标准输出写一行 JSON。
 
 用法：uv run --no-sync python scripts/verify_training.py 数据集/train/运行编号
-核对训练证据，不加载模型，不对测试集推理，不修改别名和阈值。
+核对训练证据，默认不加载模型，不对测试集推理，不修改别名和阈值。
 """
 
 import json
@@ -100,7 +100,43 @@ def _check_epochs(folder, client, card, framework):
     return len(rows)
 
 
-def verify(ref: str) -> dict:
+def _check_runtime(framework, args, task):
+    """核对比较实验的固定因素，尤其防止首轮显存不足时框架自动减小批次。"""
+    keys = ["epochs", "imgsz", "batch", "workers", "seed", "deterministic", "amp", "cache"]
+    if task == "segment":
+        keys.extend(["mask_ratio", "overlap_mask"])
+    for key in keys:
+        _check(
+            key in framework
+            and key in args
+            and type(framework[key]) is type(args[key])
+            and framework[key] == args[key],
+            f"框架 {key} 与生效配方不一致",
+        )
+    return {key: args[key] for key in keys}
+
+
+def _checkpoint(entry, framework):
+    """仅对由本地训练产生且来源可信的权重显式启用。默认核验不反序列化权重。"""
+    from ultralytics import YOLO
+
+    model = YOLO(str(entry.weights))
+    _check(
+        model.task == entry.card.task and model.names == dict(enumerate(entry.card.classes)),
+        "权重中的任务或类别顺序与模型卡不符",
+    )
+    args = model.ckpt["train_args"]
+    fixed = _check_runtime(framework, args, entry.card.task)
+    return {
+        **fixed,
+        "optimizer": args["optimizer"],
+        "lr0": args["lr0"],
+        "warmup_bias_lr": args["warmup_bias_lr"],
+        "ultralytics": model.ckpt["version"],
+    }
+
+
+def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     """仅接受完整训练引用。所有核对通过才返回成功结果。"""
     _check(RUN_REF.fullmatch(ref), "请提供完整训练引用")
     dataset, stage, run_id = ref.split("/")
@@ -156,6 +192,7 @@ def verify(ref: str) -> dict:
         and (card.task, card.classes) in (("segment", ["board"]), ("obb", ["logo"])),
         "训练任务或类别不符",
     )
+    booked = _check_runtime(config["framework"], args, card.task)
     split = version.split()
     counts = {part: len(split.ids(part)) for part in PARTS}
     _check(all(counts.values()), "训练、验证、测试必须都有样本")
@@ -199,15 +236,22 @@ def verify(ref: str) -> dict:
         "artifacts": artifacts,
         "epochs": epochs,
         "validation": card.metrics,
+        "framework": booked,
+        "checkpoint": _checkpoint(entry, config["framework"]) if trusted_checkpoint else None,
     }
 
 
 @click.command()
 @click.argument("ref")
-def main(ref: str):
+@click.option(
+    "--trusted-checkpoint", is_flag=True, help="仅限本机自产可信权重，回读 PT 内的实际训练参数。"
+)
+def main(ref: str, trusted_checkpoint: bool):
     """只读验收完整训练引用 REF，输出 JSON，核对失败时返回非零退出码。"""
     try:
-        result = json.dumps(verify(ref), ensure_ascii=False, allow_nan=False)
+        result = json.dumps(
+            verify(ref, trusted_checkpoint=trusted_checkpoint), ensure_ascii=False, allow_nan=False
+        )
     except Exception as exc:
         click.echo(json.dumps({"ok": False, "ref": ref, "error": str(exc)}, ensure_ascii=False))
         raise click.exceptions.Exit(1) from exc
