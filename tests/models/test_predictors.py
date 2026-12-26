@@ -129,3 +129,44 @@ def test_predictors_accept_images_in_memory(make_model, monkeypatch, tmp_path):
     demo = load_predictor(entry, "demo", conf=0.001)
     first, second = demo.predict([frame]), demo.predict([frame.copy()])
     assert first == second and all(d.score < 0.75 for d in first[0])
+
+
+@pytest.mark.parametrize("index", [-1, 2, 0.5, None, True, "0", float("nan"), float("inf")])
+@pytest.mark.parametrize("kind", ["detect", "obb", "segment"])
+def test_ultralytics_does_not_coerce_invalid_output_class(index, kind, tmp_path):
+    from odplatform.models.predictors.yolo import UltralyticsPredictor
+
+    stub = types.SimpleNamespace
+    entry = stub(weights=tmp_path / "stub.pt", card=stub(classes=["a", "b"], imgsz=64))
+    predictor = UltralyticsPredictor(entry)
+
+    class Boxes:
+        def __len__(self):
+            return 1
+
+    boxes = Boxes()
+    boxes.xyxy = stub(tolist=lambda: [[0, 0, 2, 2]])
+    boxes.xyxyxyxy = stub(reshape=lambda *_: stub(tolist=lambda: [[0, 0, 2, 0, 2, 2, 0, 2]]))
+    boxes.conf = stub(tolist=lambda: [0.9], device="cpu")
+    boxes.cls = stub(tolist=lambda: [index])
+    masks = stub(shape=(1, 2, 2), cpu=lambda: stub(numpy=lambda: stub(data=[object()])))
+    result = stub(boxes=boxes, obb=boxes if kind == "obb" else None, masks=masks, orig_shape=(2, 2))
+    predictor._yolo = stub(task=kind, predict=lambda *args, **kwargs: [result])
+    path = tmp_path / "fake.jpg"
+    with pytest.raises(ClassMismatchError, match="类别编号"):
+        if kind == "detect":
+            predictor.predict([path])
+        elif kind == "obb":
+            predictor.predict_quads(path)
+        else:
+            predictor.predict_masks(path)
+    assert predictor._class_name(0.0) == "a" and predictor._class_name(1) == "b"
+
+
+def test_class_mismatch_is_not_cached_on_repeat(make_model, monkeypatch, tmp_path):
+    fake_ultralytics(monkeypatch, {1: "helmet", 2: "head"})
+    entry = find_model(make_model("20261214-100000-aaaa").ref)
+    runner = load_predictor(entry, "ultralytics")
+    for _ in range(2):
+        with pytest.raises(ClassMismatchError):
+            runner.predict([tmp_path / "bad.jpg"])

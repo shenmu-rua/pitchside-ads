@@ -86,7 +86,7 @@ class UltralyticsPredictor:
                     boxes.xyxy.tolist(), boxes.conf.tolist(), boxes.cls.tolist(), strict=True
                 )
                 found.append(
-                    [Detection(self.classes[int(k)], float(s), *xyxy) for xyxy, s, k in rows]
+                    [Detection(self._class_name(k), float(s), *xyxy) for xyxy, s, k in rows]
                 )
         return found
 
@@ -115,7 +115,7 @@ class UltralyticsPredictor:
         # 先转到 CPU，再展开框内存储的稀疏掩膜，避免分配 N × H × W 的显存。
         pixels = result.masks.cpu().numpy().data
         return [
-            (self.classes[int(k)], float(score), mask)
+            (self._class_name(k), float(score), mask)
             for k, score, mask in zip(boxes.cls.tolist(), boxes.conf.tolist(), pixels, strict=True)
         ]
 
@@ -131,22 +131,37 @@ class UltralyticsPredictor:
         self.obb_device = str(boxes.conf.device)
         corners = boxes.xyxyxyxy.reshape(-1, 8).tolist()
         return [
-            (self.classes[int(k)], float(score), tuple(points))
+            (self._class_name(k), float(score), tuple(points))
             for k, score, points in zip(
                 boxes.cls.tolist(), boxes.conf.tolist(), corners, strict=True
             )
         ]
+
+    def _class_name(self, index: Any) -> str:
+        """先检查编号。负下标和截断小数都会把错误的输出静默改成合法类别。"""
+        if (
+            type(index) not in (int, float)
+            or not 0 <= index < len(self.classes)
+            or int(index) != index
+        ):
+            raise ClassMismatchError("预测类别编号无效，须为类别表中非负的整数索引")
+        return self.classes[int(index)]
 
     def _load(self) -> Any:
         """第一次用到时才加载权重，并核对权重里的类别表。"""
         if self._yolo is None:
             from ultralytics import YOLO
 
-            self._yolo = YOLO(str(self.weights))
-            names = [self._yolo.names[i] for i in sorted(self._yolo.names)]
-            if names != self.classes:
+            loaded = YOLO(str(self.weights))
+            names = loaded.names
+            if (
+                not isinstance(names, dict)
+                or not all(type(k) is int for k in names)
+                or names != dict(enumerate(self.classes))
+            ):
                 raise ClassMismatchError(
                     f"权重里的类别表是 {names}，模型说明里是 {self.classes}",
                     hint="权重可能被替换过，用 odp model show 核对",
                 )
+            self._yolo = loaded
         return self._yolo
