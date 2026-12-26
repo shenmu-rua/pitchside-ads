@@ -3,6 +3,7 @@
 use odp_desktop::{
     agreement::{Form, Intent, Party, Terms},
     client::{Client, Result},
+    reconciliation::{Totals, cues, history},
     revision::{Draft, Edit, Preview, Rate},
     wire::{Acceptance, Role, Selection},
 };
@@ -157,6 +158,14 @@ fn run() -> Result<()> {
     assert_eq!(disputed.state, "disputed");
     assert!(!read.check_publication(id, 1)?.current);
     let base = read.report(id, 1)?;
+    let basis = Totals::read(&base)?;
+    let options = cues(&base)?;
+    let samples = read.timeline(id, false, || true)?;
+    assert_eq!(options.len(), 5);
+    for cue in &options {
+        let (_, _, logo) = cue.source(&samples).ok_or("合成候选与原帧不符")?;
+        assert!(logo.brand_id.is_none());
+    }
     let mut draft = Draft::load(&disputed, &base)?;
     draft.operator = "fixture".into();
     draft.reason = "synthetic correction".into();
@@ -197,11 +206,18 @@ fn run() -> Result<()> {
         preview.report["reviews"][1]["after"]["reasons"],
         json!(["excluded"])
     );
-    assert_eq!(read.revisions(id)?.len(), 1);
+    let proposed = Totals::compare(&preview.report, &basis.basis)?;
+    assert_eq!(proposed.brands["fixture"].duration, 375);
+    assert_eq!(history(&read, id, 1)?.len(), 1);
     let written = preview.commit(&c, req.clone())?;
     assert_eq!(written.job.revision, 2);
     assert_eq!(read.report(id, 1)?, base);
-    assert_eq!(read.revisions(id)?.len(), 2);
+    let chain = history(&read, id, 2)?;
+    assert_eq!(chain[1].operator.as_deref(), Some("fixture"));
+    assert_eq!(
+        Totals::compare(&read.report(id, 2)?, &basis.basis)?,
+        proposed
+    );
     assert!(c.revise(id, &req.body).unwrap_err().starts_with("HTTP 409"));
     let updated = read.acceptance(id)?;
     let next = Draft::load(&updated, written.report.as_ref().unwrap())?;
