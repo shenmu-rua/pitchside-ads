@@ -72,5 +72,6 @@ groups:
   fusion_tilt:
     - football-board-sn/mask-eval/20261227-013047-9261
     - football-board-sn/mask-eval/20261227-020001-d874
+    - football-board-sn/mask-eval/20261227-023037-8ad0
   light: []
   fullhd: []
