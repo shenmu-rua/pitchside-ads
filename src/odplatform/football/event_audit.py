@@ -163,9 +163,7 @@ def inspect_truth(path):
         "diagnostic_only": True,
         "truth_sha256": pin,
         "sheet_sha256": [
-            sheet["sha256"]
-            for sheet in checked["references"]
-            if sheet["role"] == "annotation"
+            sheet["sha256"] for sheet in checked["references"] if sheet["role"] == "annotation"
         ],
         "source": checked["source"],
         "limitations": checked["limitations"],
@@ -224,8 +222,7 @@ def _load_sample(item):
         elif frame["skipped_tiles"] or frame["ignored_components"]:
             unavailable = "incomplete_search"
         elif stages.get("brand") in ("no_gallery", "no_logo_model") or (
-            stages.get("brand") == "unknown"
-            and not (models.get("brand") or {}).get("enabled")
+            stages.get("brand") == "unknown" and not (models.get("brand") or {}).get("enabled")
         ):
             unavailable = "not_searched"
         else:
@@ -279,9 +276,7 @@ def _semantic_check(data):
         expected_status = "no_board"
         for index, logo in enumerate(frame["logos"]):
             cid = f"frame:{frame['frame_index']}:logo:{index}"
-            _require(
-                logo.get("id") == cid and cid not in frame_ids, "帧内候选编号不一致"
-            )
+            _require(logo.get("id") == cid and cid not in frame_ids, "帧内候选编号不一致")
             frame_ids.append(cid)
             reasons = logo.get("reasons")
             _require(type(reasons) is list, "候选拒绝原因无效")
@@ -295,9 +290,7 @@ def _semantic_check(data):
                 continue
             match = logo.get("match")
             quality = logo.get("quality")
-            _require(
-                type(match) is dict and type(quality) is dict, "候选检索或质量记录缺失"
-            )
+            _require(type(match) is dict and type(quality) is dict, "候选检索或质量记录缺失")
             brand = logo.get("brand_id")
             reason = match.get("reason")
             confirmed = reason == "matched"
@@ -344,15 +337,11 @@ def _semantic_check(data):
         ]
         _require(
             all(
-                threshold is None
-                or match.get("score") is None
-                or match["score"] >= threshold
+                threshold is None or match.get("score") is None or match["score"] >= threshold
                 for match in matches
             )
             and all(
-                margin is None
-                or match.get("margin") is None
-                or match["margin"] >= margin
+                margin is None or match.get("margin") is None or match["margin"] >= margin
                 for match in matches
             ),
             "品牌模型阈值与逐帧检索结果不一致",
@@ -363,15 +352,11 @@ def audit_events(*, bundles, truth, plan, plan_sha256, target, verify_sha256=Non
     try:
         ppath = _local(plan)
         target = _local(target)
-        _require(
-            not target.exists() or verify_sha256 is not None, "事件结果目录必须全新"
-        )
+        _require(not target.exists() or verify_sha256 is not None, "事件结果目录必须全新")
         plan_data, plan_pin = _plan(ppath, plan_sha256)
         truth_data, truth_pin = _read(truth, plan_data["truth_sha256"])
         checked = validate_truth(truth_data)
-        source_hash, match_id, time_base, bounds = _source_info(
-            bundles, plan_data["samples"]
-        )
+        source_hash, match_id, time_base, bounds = _source_info(bundles, plan_data["samples"])
         _require(
             checked["source"]["source_sha256"] == source_hash
             and checked["source"]["match_id"] == match_id
@@ -423,9 +408,7 @@ def audit_events(*, bundles, truth, plan, plan_sha256, target, verify_sha256=Non
             "sampling_comparisons": [],
             "limitations": checked["limitations"],
         }
-        for index, (_item, obs) in enumerate(
-            zip(plan_data["samples"], rows, strict=True)
-        ):
+        for index, (_item, obs) in enumerate(zip(plan_data["samples"], rows, strict=True)):
             study = evaluate_timeline(
                 truth_data,
                 obs,
@@ -438,15 +421,12 @@ def audit_events(*, bundles, truth, plan, plan_sha256, target, verify_sha256=Non
             samples[index]["study"] = study
         result["sampling_comparisons"] = _compare(samples, plan_data)
         for root in roots:
-            _require(
-                not target.is_relative_to(root), "事件结果必须存放在所有输入包之外"
-            )
+            _require(not target.is_relative_to(root), "事件结果必须存放在所有输入包之外")
         _safe(result)
         output = target / "events.json"
         if verify_sha256 is not None:
             _require(
-                target.is_dir()
-                and {p.name for p in target.iterdir()} == {"events.json"},
+                target.is_dir() and {p.name for p in target.iterdir()} == {"events.json"},
                 "复核目录必须只含事件结果",
             )
             old, _ = _read(output, verify_sha256)
@@ -467,9 +447,7 @@ def audit_events(*, bundles, truth, plan, plan_sha256, target, verify_sha256=Non
         ArithmeticError,
         RecursionError,
     ):
-        raise ConfigError(
-            "事件核验失败，请检查来源、人工表、计划、核验包和结果目录"
-        ) from None
+        raise ConfigError("事件核验失败，请检查来源、人工表、计划、核验包和结果目录") from None
 
 
 def _source_info(bundles, samples):
@@ -489,10 +467,7 @@ def _source_info(bundles, samples):
             )
         )
     require(
-        hashes
-        and len(set(hashes)) == 1
-        and len(set(matches)) == 1
-        and len(set(clocks)) == 1,
+        hashes and len(set(hashes)) == 1 and len(set(matches)) == 1 and len(set(clocks)) == 1,
         "各采样包没有绑定同一源文件、比赛或时间基准",
     )
     return hashes[0], matches[0], clocks[0], bounds[0]
@@ -524,10 +499,7 @@ def _compare(samples, plan):
     for group in by_source.values():
         for base in group:
             for sample in group:
-                if (
-                    sample is base
-                    or sample["source"]["sample_fps"] <= base["source"]["sample_fps"]
-                ):
+                if sample is base or sample["source"]["sample_fps"] <= base["source"]["sample_fps"]:
                     continue
                 same = sample["source"]["time_base"] == base["source"]["time_base"]
                 diagnostic = None
@@ -545,32 +517,22 @@ def _compare(samples, plan):
                         limitations.append("quality_changed")
                     if base_meta.get("gaps") or sample_meta.get("gaps"):
                         limitations.append("gaps_present")
-                    if not base_meta.get("models_present") or not sample_meta.get(
-                        "models_present"
-                    ):
+                    if not base_meta.get("models_present") or not sample_meta.get("models_present"):
                         limitations.append("missing_model_record")
                     base_metrics = _baseline_metrics(base)
                     sample_metrics = _baseline_metrics(sample)
                     comparable = (
-                        not limitations
-                        and base_metrics is not None
-                        and sample_metrics is not None
+                        not limitations and base_metrics is not None and sample_metrics is not None
                     )
                     diagnostic = {
                         "baseline_video_id": base["video_id"],
                         "video_id": sample["video_id"],
                         "vs_baseline": (
-                            _brand_deltas(base_metrics, sample_metrics)
-                            if comparable
-                            else None
+                            _brand_deltas(base_metrics, sample_metrics) if comparable else None
                         ),
                         "limitations": limitations
                         if limitations
-                        else (
-                            []
-                            if comparable
-                            else ["sampling_baselines_not_same_timing_model"]
-                        ),
+                        else ([] if comparable else ["sampling_baselines_not_same_timing_model"]),
                     }
                 pairs.append(
                     {
@@ -584,9 +546,7 @@ def _compare(samples, plan):
 
 def _baseline_metrics(sample):
     try:
-        return sample["study"]["references"][0]["categories"][0]["scenarios"][0][
-            "metrics"
-        ]
+        return sample["study"]["references"][0]["categories"][0]["scenarios"][0]["metrics"]
     except (KeyError, IndexError, TypeError):
         return None
 
@@ -605,9 +565,7 @@ def _comparison_signature(facts):
         "schedule": [[f["start_ms"], f["end_ms"], f["cut_id"]] for f in frames],
         "gaps": bool(facts["summary"].get("gaps") or facts["summary"].get("gap_ms")),
         "models": digest(config),
-        "models_present": bool(
-            config.get("board") and config.get("logo") and config.get("brand")
-        ),
+        "models_present": bool(config.get("board") and config.get("logo") and config.get("brand")),
         "sampling": digest(
             {
                 "time_base": media.get("time_base"),
