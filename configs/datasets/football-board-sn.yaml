@@ -1,0 +1,7 @@
+name: football-board-sn
+task: segment
+source: {format: soccernet_board, dir: football-board-sn, missing_label: unlabeled}
+classes: [board]
+display_names: {board: 可见场边广告栏}
+# 官方已按比赛分组，三包中的 000.png 等文件名会重复，保留包名。
+split: {method: preset, min_per_class: 1}
