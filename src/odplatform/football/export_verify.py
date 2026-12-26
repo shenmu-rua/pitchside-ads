@@ -66,6 +66,21 @@ def validate_acceptance(facts: dict) -> None:
         "签认对象无效、已过期或与当前修订不匹配",
     )
     snapshot = record["snapshot"]
+    if "evidence" in snapshot:
+        bound = snapshot["evidence"]
+        for name in ("source_sha256", "frames_sha256"):
+            check(bound[name] == record[name], "签认证据未绑定当前来源")
+        if bound.get("observations_sha256") is not None:
+            check(
+                facts.get("observations") is not None
+                and bound["observations_sha256"] == digest(facts["observations"]),
+                "原始观察摘要不匹配",
+            )
+        check(
+            bound["candidates_sha256"] == digest(facts["report"]["evidence"])
+            and bound["reviews_sha256"] == digest(facts["report"]["reviews"]),
+            "候选或复核摘要不匹配",
+        )
     check(
         record["sha256"] == digest(snapshot)
         and record["bundle_sha256"]
@@ -114,7 +129,9 @@ def validate_acceptance(facts: dict) -> None:
     both = len(record["decisions"]) == 2 and all(
         d["decision"] == "confirm" for d in record["decisions"]
     )
-    check(record["status"] != "accepted" or both, "已签认报告须双方共同确认")
+    returned = any(d["decision"] == "return" for d in record["decisions"])
+    state = "accepted" if both else "returned" if returned else "pending"
+    check(record["status"] in (state, "disputed"), "验收状态和双方意见不一致")
 
 
 def evidence_files(facts: dict) -> dict[str, str]:

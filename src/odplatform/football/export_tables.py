@@ -304,6 +304,13 @@ def _markdown(facts) -> str:
         "有公式风险的字符串前置单引号。原始值及全部帧级事实见 [事实记录](facts.json)。",
         "",
     ]
+    if facts["pdf"]:
+        lines += [
+            "[带图 PDF 摘要](report.pdf)为便携阅读版。完整事实与可检索文字以本报告和附件为准。",
+            "",
+        ]
+    else:
+        lines += [f"未生成 PDF。{_esc(facts['pdf_reason'])}。其余核验材料仍完整保留。", ""]
     return "\n".join(lines)
 
 

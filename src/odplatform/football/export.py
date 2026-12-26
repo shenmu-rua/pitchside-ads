@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
+from dataclasses import asdict
 from io import BytesIO
 from math import isclose
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
+from time import sleep
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from PIL import Image
@@ -18,6 +20,7 @@ from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import atomic_write_bytes, atomic_write_text, write_json
 from odplatform.common.fingerprint import hash_file
 from odplatform.football import export_verify
+from odplatform.football.export_pdf import write_pdf
 from odplatform.football.export_tables import write_report
 from odplatform.football.export_verify import (
     DIGEST,
@@ -135,6 +138,17 @@ def _replay(facts: dict) -> None:
             observations.append(
                 Observation(a, b, str(row["cut_id"]), count > 0, tuple(grouped[f"frame:{index}"]))
             )
+    if facts["observations"] is not None:
+        raw = facts["observations"]
+        check(len(raw) == len(observations), "原始观察与当前帧数量不符")
+        for original, computed in zip(raw, observations, strict=True):
+            expected = asdict(computed)
+            expected["candidates"] = sorted(expected["candidates"], key=lambda c: c["id"])
+            actual = {
+                **original,
+                "candidates": sorted(original["candidates"], key=lambda c: c["id"]),
+            }
+            check(digest(actual) == digest(expected), "原始观察与当前报告证据不一致")
     rules = Rules(**report["rules"])
     rates = [Rate(**item) for item in report["rates"]]
     reviews = [
@@ -173,11 +187,24 @@ def _snapshot(job, frames, acceptance, assist) -> dict:
     if media.get("sampled_frames") is not None:
         check(media["sampled_frames"] == len(frames), "采样帧数与清单不符")
     image = media["kind"] == "image"
+    prior = job.get("original_report")
+    if prior is not None:
+        check(
+            prior["video_id"] == job["video_id"]
+            and digest(prior["evidence"]) == digest(job["report"]["evidence"]),
+            "原始候选证据发生变化",
+        )
+    if acceptance is not None:
+        snapshot = acceptance["snapshot"]
+        for field in ("summary", "config"):
+            if field in snapshot:
+                check(digest(snapshot[field]) == digest(job[field]), "签认快照与当前配置不一致")
     facts = {
         "schema": "football-report-package-v1",
         "job": {k: job.get(k) for k in _JOB},
         "summary": summary,
         "frames": frames,
+        "observations": job.get("observations"),
         "report": job["report"],
         "report_sha256": digest(job["report"]),
         "audit": job.get("audit", []),
@@ -277,6 +304,8 @@ def _publish(job, frames, media_root, target, acceptance, assist) -> dict:
         folder, packed = Path(staging) / "bundle", Path(staging) / "bundle.zip"
         folder.mkdir()
         _copy_evidence(facts, root, folder)
+        facts["pdf_reason"] = write_pdf(folder, facts)
+        facts["pdf"] = facts["pdf_reason"] is None
         write_report(folder, facts)
         write_json(folder / "facts.json", facts)
         result = _pack(folder, packed)
@@ -284,12 +313,31 @@ def _publish(job, frames, media_root, target, acceptance, assist) -> dict:
         archive.hardlink_to(packed)
         try:
             check(not target.exists() and not linked(target), "目标目录已被占用")
-            folder.rename(target)
+            for attempt in range(4):
+                try:
+                    folder.rename(target)
+                    break
+                except PermissionError as exc:
+                    # Windows 上新写入的文件可能被短暂扫描锁定。不能替换他人文件。
+                    if (
+                        attempt == 3
+                        or getattr(exc, "winerror", None) not in (5, 32)
+                        or target.exists()
+                        or linked(target)
+                    ):
+                        raise
+                    sleep(0.05 * (attempt + 1))
         except BaseException:
             if archive.samefile(packed):
                 archive.unlink()
             raise
-    return {**result, "directory": target.name, "archive": archive.name, "pdf": facts["pdf"]}
+    return {
+        **result,
+        "directory": target.name,
+        "archive": archive.name,
+        "pdf": facts["pdf"],
+        "pdf_reason": facts["pdf_reason"],
+    }
 
 
 def export_report(

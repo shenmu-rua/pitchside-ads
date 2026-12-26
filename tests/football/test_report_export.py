@@ -7,6 +7,7 @@ import json
 import runpy
 import sys
 from copy import deepcopy
+from dataclasses import asdict
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -109,6 +110,8 @@ def _data(root: Path, *, image=False, priced=False):
         "report": report,
         "audit": [{"operator": "  ＠SUM(B2:B3)", "reason": '=HYPERLINK("hidden")', "revision": 2}],
     }
+    job["observations"] = json.loads(json.dumps([asdict(obs) for obs in observations]))
+    job["original_report"] = STAGES.get("exposure")()("broadcast", observations, rules)
     return job, frames
 
 
@@ -120,6 +123,13 @@ def _signed(job: dict):
         "version": 1,
         "terms": {"party_a": {"id": "A1"}, "party_b": {"id": "B2"}},
         "summary": job["summary"],
+    }
+    snapshot["evidence"] = {
+        "observations_sha256": digest(job["observations"]),
+        "source_sha256": job["summary"]["source_sha256"],
+        "frames_sha256": job["summary"]["frames_sha256"],
+        "candidates_sha256": digest(job["report"]["evidence"]),
+        "reviews_sha256": digest(job["report"]["reviews"]),
     }
     record = {
         "schema_version": 1,
@@ -373,3 +383,45 @@ def test_bad_evidence_or_payload_never_published(tmp_path, kind):
     else:
         assert not (tmp_path / "bundle").exists()
     assert not list(tmp_path.glob(".report-*"))
+
+
+def test_pdf_available_or_explicit_fallback(tmp_path, monkeypatch):
+    from odplatform.football import export_pdf
+
+    for missing in (False, True):
+        base = tmp_path / str(missing)
+        job, frames = _data(base / "media")
+        if missing:
+
+            def unavailable():
+                raise OSError
+
+            monkeypatch.setattr(export_pdf, "_fonts", unavailable)
+        info = _run(base, job, frames)
+        folder = base / "bundle"
+        path = folder / "report.pdf"
+        if not missing and info["pdf"]:
+            assert path.read_bytes().startswith(b"%PDF-")
+            assert info["pdf_reason"] is None
+            assert "report.pdf" in (folder / MANIFEST).read_text(encoding="utf-8")
+        else:
+            assert info["pdf"] is False and not path.exists()
+            assert info["pdf_reason"] in (folder / "report.md").read_text(encoding="utf-8")
+        assert verify_bundle(folder)["image_count"] == 6
+
+
+@pytest.mark.parametrize("where", ["observation", "original", "snapshot"])
+def test_source_candidates_remain_immutable(tmp_path, where):
+    job, frames = _data(tmp_path / "media")
+    record = deepcopy(_signed(job))
+    if where == "observation":
+        job["observations"][0]["candidates"][0]["score"] = 0.01
+        record = None
+    elif where == "original":
+        job["original_report"]["evidence"]["c1"]["id"] = "removed"
+        record = None
+    else:
+        job["summary"]["limitations"] = ["changed"]
+    with pytest.raises(ConfigError):
+        _run(tmp_path, job, frames, acceptance=record)
+    assert not (tmp_path / "bundle").exists()
