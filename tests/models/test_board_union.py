@@ -110,3 +110,27 @@ def test_display_components_are_exclusive_boxes(tmp_path, monkeypatch):
     (rows,) = predictor.predict([Image.new("RGB", (4, 2))])
     assert sorted((r.score, r.box) for r in rows) == [(0.6, (3, 1, 4, 2)), (0.9, (0, 0, 2, 2))]
     assert predictor.predict([]) == []
+
+
+@pytest.mark.parametrize("case", ["posinf", "neginf", "padding", "width", "batch", "dtype", "none"])
+def test_reject_corrupt_logits_before_unpadding_or_sigmoid(case):
+    torch = pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+
+    def invalid(x):
+        logits = x[:, 0].clone()
+        if case == "width":
+            return logits[:, :, :-1]
+        if case == "batch":
+            return logits.repeat(2, 1, 1)
+        if case == "dtype":
+            return logits.to(torch.int32)
+        if case == "none":
+            return None
+        row = 0 if case == "padding" else 32
+        logits[0, row, 0] = float("-inf" if case == "neginf" else "inf")
+        return logits
+
+    with pytest.raises(ConfigError, match="输出尺寸错误或含非有限值"):
+        probability_map(invalid, np.zeros((35, 64, 3), dtype=np.uint8), 64, "cpu")

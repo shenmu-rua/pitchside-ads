@@ -114,8 +114,14 @@ def probability_map(model, image, imgsz: int, device):
     padded[y : y + h, x : x + w] = cv2.resize(image, (w, h), interpolation=cv2.INTER_LINEAR)
     with torch.inference_mode():
         batch = torch.from_numpy(padded).permute(2, 0, 1).unsqueeze(0).to(device).float().div_(255)
-        logits = model(batch)[0, y : y + h, x : x + w]
-        pixels = logits.sigmoid().cpu().numpy()
-    if pixels.shape != (h, w) or not np.isfinite(pixels).all():
-        raise ConfigError("稠密分割输出尺寸错误或含非有限值")
+        logits = model(batch)
+        # sigmoid 会将正负无穷映射到 1 和 0。先检查包括补边在内的完整输出。
+        if (
+            not isinstance(logits, torch.Tensor)
+            or logits.shape != (1, h + dh, w + dw)
+            or not logits.is_floating_point()
+            or not torch.isfinite(logits).all()
+        ):
+            raise ConfigError("稠密分割输出尺寸错误或含非有限值")
+        pixels = logits[0, y : y + h, x : x + w].float().sigmoid().cpu().numpy()
     return cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR)
