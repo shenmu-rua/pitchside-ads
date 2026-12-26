@@ -46,3 +46,19 @@
 ## 方法来源
 
 像素重排的等值初始化参考 [Aitken 等，2017](https://arxiv.org/abs/1707.02937)，此处直接沿用父权重。像素重排采用 [Shi 等，CVPR 2016](https://openaccess.thecvf.com/content_cvpr_2016/html/Shi_Real-Time_Single_Image_CVPR_2016_paper.html) 的空间重排思想。难例调制参考 [Lin 等，ICCV 2017](https://openaccess.thecvf.com/content_ICCV_2017/html/Lin_Focal_Loss_for_ICCV_2017_paper.html)。这里的背景项停止梯度并做全批归一化，不能称为原版 Focal Loss。项目贡献是面向可见广告栏的模型迁移、几何片段选择、背景调制与配对验证。
+
+## 执行方式
+
+配方 `configs/train/football-board-sn-refine.yaml` 不自动挑选最近训练，也不解析可变别名。先从验证清单取同种子 `union` 行的完整训练引用与已核对权重的 SHA-256，将下列变量替换为对应值。在本机训练环境执行。以下是种子 42、`detail` 组的调用方式。
+
+```powershell
+$flags = @("football-board-sn-refine", "--set", "trainer.params.parent=$parent",
+    "--set", "trainer.params.parent_sha256=$digest", "--set", "framework.seed=42",
+    "--set", "framework.phase=true", "--set", "framework.imgsz=1536")
+uv run --no-sync odp train check @flags
+if ($LASTEXITCODE -eq 0) { uv run --no-sync odp train run @flags }
+```
+
+- `tune` 使用默认配置。只加 `phase=true` 为 `phase`，只加 `imgsz=1536` 为 `large`。各选项均为 `framework` 字段。
+- 相对 `detail` 分别另加 `fragment_gain=2.0` 或 `background_gain=4.0`，同时加两项为 `joint`。旋转对照仅另加 `degrees=6.0`。
+- 在临时训练副本上缓存 RGB 和标签。训练权重只保存最佳 EMA 的状态字典和复原所需信息，父模型校验失败则停止。每次训练的 `framework/union.json` 记录实际更新、调整过的像素与步骤计数、输入形状和训练过程中由 PyTorch 张量分配的峰值字节数。该峰值不含显卡驱动和其他程序。
