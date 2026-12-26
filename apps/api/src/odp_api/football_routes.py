@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from typing import Annotated, Literal
 
@@ -54,6 +55,8 @@ class PrivateRoute(APIRoute):
             required = "read" if request.method == "GET" else "operate"
             if self.name in {"release", "source_file"}:
                 required = "admin"
+            if self.name == "playback":
+                required = "operate"
             if self.name == "verify_contract":
                 required = "read"
             authorize(request, required)
@@ -191,6 +194,43 @@ def evidence(
 ) -> FileResponse:
     selected = jobs.evidence(job_id, frame_index, kind)
     return FileResponse(selected, media_type="image/png" if kind == "mask" else "image/jpeg")
+
+
+@router.get(
+    "/jobs/{job_id}/playback",
+    summary="限量读取同源临时预览，不修改归档或计时",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}}},
+            "headers": {
+                "X-Playback-Meta": {
+                    "description": "JSON 格式的定位结果、精度、摘要和用途限制，archival 始终为 false",
+                    "schema": {"type": "string"},
+                }
+            },
+        }
+    },
+)
+def playback(
+    request: Request,
+    job_id: JobId,
+    frame_index: Annotated[int, Query(ge=0, le=2**31 - 1)] | None = None,
+    time_ms: Annotated[int, Query(ge=0, le=2**31 - 1)] | None = None,
+    max_width: Annotated[int, Query(ge=64, le=1920)] = 1280,
+) -> Response:
+    params = request.query_params
+    if len(params) != len(params.multi_items()) or set(params) - {
+        "frame_index",
+        "time_ms",
+        "max_width",
+    }:
+        raise ApiError(400, "请只提交一组回放定位参数")
+    frame = request.app.state.playback.frame(
+        job_id, frame_index=frame_index, time_ms=time_ms, max_width=max_width
+    )
+    meta = json.dumps(frame.metadata(), ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    return Response(frame.jpeg, media_type="image/jpeg", headers={"X-Playback-Meta": meta})
 
 
 @router.get(

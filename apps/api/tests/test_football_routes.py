@@ -25,6 +25,8 @@ def test_openapi_has_video_contract(tmp_path, monkeypatch):
     paths = schema["paths"]
     assert "multipart/form-data" in paths[ROOT + "/jobs"]["post"]["requestBody"]["content"]
     assert ROOT + "/jobs/{job_id}/frames/{frame_index}/{kind}" in paths
+    replay = paths[ROOT + "/jobs/{job_id}/playback"]["get"]["responses"]["200"]
+    assert "X-Playback-Meta" in replay["headers"] and "image/jpeg" in replay["content"]
     assert ROOT + "/streams" in paths and ROOT + "/jobs/{job_id}/decisions" in paths
     assert not (tmp_path / "missing").exists()
 
@@ -81,6 +83,10 @@ def test_roles_before_upload_and_independent_identities(client, monkeypatch):
             ROOT + "/jobs", content=b"a", headers={"X-Football-Credential": key}
         ).status_code
         == 401
+    )
+    assert (
+        client.get(ROOT + "/jobs/" + "0" * 32 + "/playback?time_ms=0", headers=headers).status_code
+        == 403
     )
     assert client.get(ROOT + "/jobs/" + "0" * 32 + "/source", headers=headers).status_code == 403
     assert (
@@ -165,6 +171,7 @@ def test_image_evidence_and_export(client, image_bytes):
     client.app.state.football.models = _Models()
     bits = image_bytes(fmt="PNG")
     path, item = _wait(client, _post(client, bits))
+    assert client.get(path + "/playback?frame_index=0").status_code == 409
     assert client.get(path + "/source").content == bits
     page = client.get(path + "/frames?limit=1").json()
     assert page["total"] == 1 and page["items"][0]["start_ms"] == 0
@@ -230,6 +237,25 @@ def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):
         path, item = _wait(client, _post(client, _video(tmp_path), "clip.avi"))
         assert item["report"]["observed_ms"] > 0 and item["report"]["brands"] == []
         assert client.get(path + "/frames?limit=1&offset=1").json()["items"][0]["frame_index"] > 0
+        for query in (
+            "",
+            "?time_ms=0&frame_index=0",
+            "?frame_index=0&frame_index=1",
+            "?time_ms=0&path=x",
+        ):
+            assert client.get(path + "/playback" + query).status_code == 400
+        for query in ("?frame_index=1", "?time_ms=100&max_width=96"):
+            preview = client.get(path + "/playback" + query)
+            assert preview.status_code == 200, preview.content[:150]
+            assert preview.headers["content-type"] == "image/jpeg"
+            assert "no-store" in preview.headers["cache-control"]
+            meta = json.loads(preview.headers["x-playback-meta"])
+            assert meta["archival"] is False and meta["frame_index"] == 1
+            assert meta["exact"] and meta["source_ms"] == 100 and meta["limitations"]
+            assert hashlib.sha256(preview.content).hexdigest() == meta["jpeg_sha256"]
+            assert meta["source_sha256"] == item["summary"]["source_sha256"]
+        assert client.get(path + "/playback?max_width=2000&time_ms=0").status_code == 422
+        assert client.get(path + "/detail").json() == item
         assert client.get(path + "/report").json() == item["report"]
         view = client.get(path + "/acceptance").json()
 

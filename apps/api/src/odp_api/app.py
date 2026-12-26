@@ -31,6 +31,7 @@ from odp_api.config import DEFAULT_HOST, DEFAULT_PORT, MAX_IMAGE_BYTES, MB, ApiC
 from odp_api.db import api_dir
 from odp_api.errors import install_error_handlers
 from odp_api.football_jobs import FootballJobs
+from odp_api.football_playback import FootballPlayback
 from odp_api.football_routes import router as football_router
 from odp_api.limits import BodyLimit
 from odp_api.routes import router
@@ -58,11 +59,13 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             )
             app.state.football = football
             try:
+                app.state.playback = FootballPlayback(football)
                 runner.start()
                 app.state.odp, app.state.batches = state, runner
                 try:
                     yield
                 finally:
+                    app.state.playback.close()
                     runner.stop()
             finally:
                 football.close()

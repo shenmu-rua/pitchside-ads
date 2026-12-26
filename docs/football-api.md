@@ -11,6 +11,7 @@
 | GET /jobs/{id} 或 /detail | read | 阶段进度或当前修订、限制、配置、导出记录与审计。导出可能晚于完成状态 |
 | GET /jobs/{id}/frames | read | 每页最多 200 个样本，以 frame_index 定位原始帧。毫秒区间左闭右开 |
 | GET /jobs/{id}/frames/{frame_index}/{kind} | read | original、overlay、mask。缺图或摘要变化时拒绝返回 |
+| GET /jobs/{id}/playback | operate | [同源辅助回放](football-playback.md)。frame_index 与 time_ms 二选一，可加 max_width。JPEG 须连同 X-Playback-Meta 中的 JSON 精度、摘要和限制一起使用。临时图不能补计曝光或替换归档 |
 | GET /jobs/{id}/source | admin | 已校验的本机原片或单图。直播没有源文件 |
 | POST /jobs/{id}/stop 或 /cancel | operate | 前者结束有有效帧的直播并出报告，后者取消未完成任务 |
 | GET /jobs/{id}/report 或 /revisions | read | 以 revision 查询单一报告或列出修订 |
