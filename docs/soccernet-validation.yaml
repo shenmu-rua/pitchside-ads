@@ -25,7 +25,8 @@ groups:
     - football-board-sn/mask-eval/20261226-182738-ac8e
     - football-board-sn/mask-eval/20261226-183323-2fc6
     - football-board-sn/mask-eval/20261226-183708-3dd1
-  phase: []
+  phase:
+    - football-board-sn/mask-eval/20261226-184313-138b
   large: []
   detail: []
   fragments: []
