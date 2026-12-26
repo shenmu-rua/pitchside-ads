@@ -24,6 +24,7 @@ from odplatform.common.run import CONFIG_FILE, RUN_FILE
 from odplatform.data.core.fingerprints import processed_fingerprint
 from odplatform.football.brand_gallery import local_path
 from odplatform.models.card import ModelCard
+from odplatform.models.dino_features import FILENAME as DINO_WEIGHTS
 from odplatform.train.metrics import COLUMNS, METRICS_CSV
 from odplatform.train.recipe import parse_recipe
 
@@ -44,6 +45,7 @@ RECIPES = {
     f"{BOARD}-boundary": (BOARD, "ultralytics"),
     f"{BOARD}-union": (BOARD, "board-union"),
     f"{BOARD}-context": (BOARD, "board-context"),
+    f"{BOARD}-probe": (BOARD, "board-probe"),
     f"{BOARD}-refine": (BOARD, "board-refine"),
     "football-logo": ("football-logo", "ultralytics"),
     LOGO: (LOGO, "ultralytics"),
@@ -57,9 +59,11 @@ PREDICTORS = {
     "ultralytics": "ultralytics",
     "board-union": "board-union",
     "board-context": "board-context",
+    "board-probe": "board-probe",
     "board-refine": "board-union",
     "demo": "demo",
 }
+_FIXED_WEIGHTS = {"board-probe": DINO_WEIGHTS}
 STAGES = {BOARD: "mask-eval", LOGO: "obb-eval"}
 VERSION = re.compile(r"[a-f0-9]{12}")
 FP = re.compile(r"fp1:sha256:[a-f0-9]{64}")
@@ -403,7 +407,8 @@ def _settings(dataset, recipe):
     else:
         seed = f["seed"]
         suffix = "seg" if TASKS[dataset] == "segment" else "obb"
-        require(recipe.trainer_params["model"] == f"yolo11s-{suffix}.pt")
+        expected = _FIXED_WEIGHTS.get(trainer, f"yolo11s-{suffix}.pt")
+        require(recipe.trainer_params["model"] == expected)
     require(integer(seed, 0, 2**32 - 1))
     require(
         integer(f["epochs"], 1, 10000)

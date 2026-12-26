@@ -711,3 +711,30 @@ def test_fake_runs_cannot_be_fetched_as_real_with_a_direct_reference(root):
     assert _safe(svc.curve(ref, simulated=True))["run"]["simulated"]
     with pytest.raises(RunNotFoundError):
         svc.compare([ref], [ref])
+
+
+def test_offline_probe_is_independent_from_yolo_and_checks_its_own_model_card(root):
+    _install()
+    name = BOARD + "-probe"
+    cfg = _config()
+    cfg["trainer"] = {"name": "board-probe", "params": {"model": "dinov2-small.bin"}}
+    write_yaml(paths.recipe_path(name), cfg)
+    desk = FootballExperiments()
+    assert not desk.check(name)["ok"]
+    (paths.pretrained_dir() / "dinov2-small.bin").write_bytes(b"probe-file-state-only")
+    assert desk.check(name)["ok"]
+    rec = _train(85)
+    folder = _folder(rec)
+    write_yaml(folder / "config.yaml", cfg)
+    run = read_json(folder / "run.json")
+    run["summary"]["trainer"] = "board-probe"
+    recipe = parse_recipe(cfg, name=name, where="test")
+    run["inputs"]["recipe_fp"] = fingerprint_of(recipe.to_dict())
+    write_json(folder / "run.json", run)
+    assert not desk.catalog()["runs"]
+    _rewrite(folder / "model.json", predictor="board-probe")
+    assert desk.catalog()["runs"][0]["recipe"] == name
+    assert desk.curve(rec)["run"]["trainer"] == "board-probe"
+    cfg["trainer"]["params"]["model"] = "yolo11s-seg.pt"
+    write_yaml(paths.recipe_path(name), cfg)
+    assert not desk.check(name)["ok"]
