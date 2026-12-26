@@ -62,13 +62,14 @@ def _run(ref: str, stages: tuple[str, ...]) -> tuple[Path, dict]:
     return folder, info
 
 
-def _target(model: str, part: str, dataset: str) -> EvalTarget:
+def _target(model: str, part: str, dataset: str, release: str) -> EvalTarget:
     folder, train = _run(model, ("train",))
     card = read_card(folder)
     summary = train["summary"]
     _check(
         train["dataset"] == dataset
         and card.ref == model
+        and card.dataset == release
         and summary.get("arch", card.arch) == card.arch
         and summary.get("weights", card.weights["best"]) == card.weights["best"]
         and (folder / card.weights["best"]).resolve().is_relative_to(folder.resolve()),
@@ -327,9 +328,25 @@ def _verify(
     _check(metrics_sha == summary["metrics_sha256"], "metrics.json 摘要不符")
     report = read_json(folder / METRICS)
     config = read_yaml(folder / CONFIG_FILE)
-    target = _target(model, part, info["dataset"])
-    labels, expected = _configuration(target, info, config, report)
+    _check(
+        report["ref"] == ref
+        and report["part"] == config["part"] == part
+        and report["model"] == config["model"] == model
+        and report["dataset"] == config["dataset"] == inputs["dataset"],
+        "归档的运行、划分、模型或版本不一致",
+    )
+    # 先核对执行凭据和全部输入，避免未获授权的归档触发测试样本读取或真值回调。
     is_mask = info["stage"] == board_masks.STAGE
+    keys = ["model", "dataset", "dataset_fp", "split_fp", "weights_sha256", "comparable"]
+    if is_mask:
+        keys.append("raw_fp")
+    lineage = {k: report[k] for k in keys}
+    if part == "test":
+        lineage["calibration"] = report["thresholds_from"]
+        lineage.update(football_holdout.audit(report, info))
+    _same(inputs, lineage, "运行输入")
+    target = _target(model, part, info["dataset"], inputs["dataset"])
+    labels, expected = _configuration(target, info, config, report)
     # 旧分割记录没有文件摘要。缺少任一新字段时不能冒充完整的新记录。
     path = folder / PREDICTIONS
     hashes = {"predictions_sha256": hash_file(path)}
@@ -350,14 +367,6 @@ def _verify(
         result, extra = _quads(target, rows, report)
     _same(report, {**expected, **result, **extra}, METRICS)
     _same(summary, {**result, "part": part, "metrics_sha256": metrics_sha}, "运行摘要")
-    keys = ["model", "dataset", "dataset_fp", "split_fp", "weights_sha256", "comparable"]
-    if is_mask:
-        keys.append("raw_fp")
-    lineage = {k: report[k] for k in keys}
-    if part == "test":
-        lineage["calibration"] = report["thresholds_from"]
-        lineage.update(football_holdout.audit(report, info))
-    _same(inputs, lineage, "运行输入")
     if on_logo_val is not None:
         sizes = {s.id: (s.width, s.height) for s in target.samples}
         on_logo_val(rows, sizes, report)

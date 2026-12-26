@@ -50,6 +50,46 @@ def masks(boards):
     return runs_dir() / val["ref"], val
 
 
+@pytest.mark.parametrize("case", ["denied", "choice", "part", "release"])
+def test_mask_audit_rejects_before_test_samples_or_callbacks(boards, masks, monkeypatch, case):
+    _, val = masks
+    test = board_masks.evaluate_board_masks(boards.card.ref, part="test", calibration=val["ref"])
+    folder = runs_dir() / test["ref"]
+    info = read_json(folder / "run.json")
+    if case == "denied":
+
+        def reject(*args):
+            raise ConfigError("凭据缺失")
+
+        monkeypatch.setattr(board_masks.football_holdout, "audit", reject)
+    elif case == "choice":
+        info["inputs"]["choice_fp"] = "drift"
+    elif case == "part":
+        info["summary"]["part"] = "val"
+    else:
+        config = read_yaml(folder / "config.yaml")
+        test["dataset"] = config["dataset"] = info["inputs"]["dataset"] = "board-fixture@changed"
+        write_yaml(folder / "config.yaml", config)
+        write_json(folder / "metrics.json", test)
+        info["summary"]["metrics_sha256"] = hash_file(folder / "metrics.json")
+    write_json(folder / "run.json", info)
+    requested, callbacks = [], []
+    gate = verify.__globals__["check_gate"]
+
+    def trace(*args, **kwargs):
+        requested.append(kwargs["part"])
+        return gate(*args, **kwargs)
+
+    monkeypatch.setitem(verify.__globals__, "check_gate", trace)
+    with pytest.raises(ConfigError):
+        verify(
+            test["ref"],
+            mask_part=info["summary"]["part"],
+            on_mask=lambda *args: callbacks.append(args[0]["image"]),
+        )
+    assert (requested, callbacks) == ([], [])
+
+
 def test_mask_archive_and_calibration_are_read_only(boards, masks):
     folder, val = masks
     test = board_masks.evaluate_board_masks(boards.card.ref, part="test", calibration=val["ref"])
