@@ -28,6 +28,7 @@ pub struct Source {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Key {
     Evidence(usize, Layer),
+    Thumbnail(usize),
     Replay(Target),
 }
 #[derive(Clone)]
@@ -194,7 +195,7 @@ impl Monitor {
         }
         let src = self.source.as_ref()?.clone();
         let frame = match key {
-            Key::Evidence(i, _) => {
+            Key::Evidence(i, _) | Key::Thumbnail(i) => {
                 let Some(sample) = self.timeline.as_ref()?.frames().get(i) else {
                     return Some(Err("采样序号已失效".into()));
                 };
@@ -212,8 +213,33 @@ impl Monitor {
         None
     }
 }
+fn thumbnail(full: ColorImage) -> ColorImage {
+    let [w, h] = full.size;
+    let scale = (w as f32 / 220.).max(h as f32 / 126.).max(1.);
+    if scale == 1. {
+        return full;
+    }
+    let tw = ((w as f32 / scale).round() as usize).max(1);
+    let th = ((h as f32 / scale).round() as usize).max(1);
+    let mut preview = ColorImage::new([tw, th], eframe::egui::Color32::BLACK);
+    for y in 0..th {
+        for x in 0..tw {
+            let sx = (2 * x + 1) * w / (2 * tw);
+            let sy = (2 * y + 1) * h / (2 * th);
+            preview[(x, y)] = full[(sx, sy)];
+        }
+    }
+    preview
+}
+
 fn fetch(client: Client, src: Source, key: Key, frame: Option<Sample>) -> Result<Decoded> {
     match key {
+        Key::Thumbnail(_) => {
+            let row = frame.ok_or("未找到缩略图采样")?;
+            client
+                .evidence(&src.job, &row, Layer::Original)
+                .map(|image| (thumbnail(image), None))
+        }
         Key::Evidence(_, layer) => {
             let row = frame.ok_or("未找到此采样")?;
             client
@@ -293,6 +319,21 @@ mod tests {
         assert!(monitor.error.is_none());
         monitor.reset();
         assert!(monitor.cache.read(id(4)).is_none());
+    }
+    #[test]
+    fn thumbnails_are_bounded_preserve_aspect_and_sample_pixel_centers() {
+        use eframe::egui::Color32;
+        let mut original = ColorImage::new([440, 200], Color32::BLACK);
+        original[(1, 1)] = Color32::WHITE;
+        original[(439, 199)] = Color32::GOLD;
+        let t = thumbnail(original);
+        assert_eq!(t.size, [220, 100]);
+        assert_eq!(t[(0, 0)], Color32::WHITE);
+        assert_eq!(t[(219, 99)], Color32::GOLD);
+        assert_eq!(
+            thumbnail(ColorImage::new([1, 1024], Color32::WHITE)).size,
+            [1, 126]
+        );
     }
     #[test]
     fn a_layer_frame_and_source_timestamp_can_never_alias() {
