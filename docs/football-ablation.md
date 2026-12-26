@@ -70,4 +70,6 @@
 
 ## 后续受控微调
 
-保留以上对照及其选择结果，再按[二阶段微调约定](football-refinement.md)单独检验输出网格、分辨率、困难片段、背景调制及旋转角度。最终分割测试等待两个阶段全部完成并冻结。
+保留以上对照及其选择结果，再按[二阶段微调约定](football-refinement.md)单独检验输出网格、分辨率、困难片段、背景调制及旋转角度。前两阶段的选择与交互项见[配对复算报告](soccernet-factorial.md)。
+
+分割还依次检验[独立训练与语义特征](football-context.md)、[局部光照](football-light.md)和[原图尺寸](football-fullhd.md)。五阶段合计 20 组、60 次真实训练。按顺序保留每阶段的选择，完成训练组复核后，再按[水平翻转协议](board-flip.md)检验稠密赢家的推理方式。完整选择与阈值写入 Git 后执行[专项测速与只读复核](football-bench.md)，再运行 `scripts/preflight_football.py` 检查正式测试条件。测试和补充无栏检查各限一次。
