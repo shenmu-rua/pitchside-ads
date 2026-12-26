@@ -263,6 +263,77 @@ def _check_logo(folder, config, inputs, args, *, train_images):
     return {**data, "source_sha256": inputs["logo_strip_sha256"]}
 
 
+def _check_window(folder, config, inputs, args, strip):
+    """子窗只允许裁补充图，分别核对主图、完整保留框和主动排除框。"""
+    key = "logo_window_sha256"
+    path = folder / "framework" / "logo_window.json"
+    enabled = config["trainer"]["params"].get("logo_window", False)
+    if enabled is False:
+        _check(not path.exists() and key not in inputs, "未启用的附图子窗")
+        return None
+    _check(
+        enabled is True
+        and strip is not None
+        and strip["stages"] == 2
+        and _sha256(inputs.get(key))
+        and args["mosaic"] == 1.0
+        and 0 < args["close_mosaic"] < args["epochs"]
+        and not any(args.get(k) for k in ("compile", "resume", "time")),
+        "附图子窗缺少长条拼接、固定轮次或源码摘要",
+    )
+    data = read_json(path)
+    counts = (
+        "seed",
+        "guard_px",
+        "seen",
+        "eligible",
+        "applied",
+        "left",
+        "right",
+        "input_boxes",
+        "kept_boxes",
+        "excluded_boxes",
+        "train_boxes",
+        "single_donors",
+    )
+    values = (
+        "probability",
+        "min_guard_px",
+        "min_zoom",
+        "max_zoom",
+        "applied_per_eligible",
+        "applied_per_donor",
+    )
+    _check(
+        isinstance(data, dict)
+        and set(data) == set(counts + values)
+        and all(type(data[k]) is int and data[k] >= 0 for k in counts)
+        and all(type(data[k]) is float and math.isfinite(data[k]) for k in values),
+        "附图子窗字段或类型不符",
+    )
+    early, last = strip["phases"]
+    close = args["close_mosaic"]
+    _check(
+        data["seed"] == args["seed"]
+        and data["guard_px"] == 2 <= data["min_guard_px"]
+        and 1.5 <= data["min_zoom"] <= data["max_zoom"] <= 3.0
+        and data["probability"] == 0.5
+        and 0 < data["applied"] <= data["eligible"] <= data["seen"] == 3 * early["stacked"]
+        and data["left"] + data["right"] == data["applied"]
+        and data["applied_per_eligible"] == data["applied"] / data["eligible"]
+        and data["applied_per_donor"] == data["applied"] / data["seen"]
+        and data["input_boxes"] == data["kept_boxes"] + data["excluded_boxes"]
+        and min(data["kept_boxes"], data["excluded_boxes"]) >= data["applied"]
+        and data["input_boxes"] >= data["eligible"] * 2
+        and data["train_boxes"] > 0
+        and data["train_boxes"] * (args["epochs"] - close) + data["kept_boxes"] == early["boxes"]
+        and data["train_boxes"] * close == last["boxes"]
+        and data["single_donors"] == last["stacked"] == 0,
+        "附图子窗计数、边距、概率或两阶段标志数不符",
+    )
+    return {**data, "source_sha256": inputs[key]}
+
+
 def _checkpoint(entry, framework):
     """仅对由本地训练产生且来源可信的权重显式启用。默认核验不反序列化权重。"""
     from ultralytics import YOLO
@@ -286,10 +357,12 @@ def _checkpoint(entry, framework):
 def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
     framework = config["framework"]
     card, folder = entry.card, entry.dir
+    strip = _check_logo(folder, config, inputs, args, train_images=counts["train"])
     return {
         "framework": _check_runtime(framework, args, card.task),
         "boundary": _check_boundary(folder, config, inputs, args),
-        "logo_strip": _check_logo(folder, config, inputs, args, train_images=counts["train"]),
+        "logo_strip": strip,
+        "logo_window": _check_window(folder, config, inputs, args, strip),
         "optimizer_trace": _check_optimizer(
             folder, config, inputs, args, train_images=counts["train"]
         ),

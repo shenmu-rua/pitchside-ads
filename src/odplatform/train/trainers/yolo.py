@@ -59,6 +59,7 @@ class UltralyticsTrainer:
         radius_px: 边缘带半径，单位为网络输入像素。
         span_px: 水平缺口向左右各自搜索的距离，单位为网络输入像素。
         logo_strip: 为单类栏内标志 OBB 训练启用四角约束长条拼接。
+        logo_window: 只对长条拼接的附图随机取完整标志子窗。
         optimizer_trace: 记录固定批次 logo OBB 训练的 AdamW 更新和实际学习率。
     """
 
@@ -71,12 +72,14 @@ class UltralyticsTrainer:
         radius_px: int = 4,
         span_px: int = 32,
         logo_strip: bool = False,
+        logo_window: bool = False,
         optimizer_trace: bool = False,
     ) -> None:
         if Path(model).name != model or "/" in model or "\\" in model or not model.endswith(".pt"):
             raise ConfigError("预训练权重须为 models/pretrained 下的 .pt 文件名")
         self.model = model
         self.logo_strip = logo_strip
+        self.logo_window = logo_window
         self.optimizer_trace = optimizer_trace
         self.boundary = BoundarySpec(edge_gain, gap_gain, radius_px, span_px)
 
@@ -86,6 +89,8 @@ class UltralyticsTrainer:
             files["board_boundary"] = Path(__file__).resolve().parents[1] / "board_boundary.py"
         if self.logo_strip:
             files["logo_strip"] = Path(__file__).resolve().parents[1] / "logo_strip.py"
+        if self.logo_window:
+            files["logo_window"] = Path(__file__).resolve().parents[1] / "logo_window.py"
         if self.optimizer_trace:
             files["optimizer_trace"] = Path(__file__).resolve().parents[1] / "optimizer_trace.py"
         return files
@@ -140,6 +145,17 @@ class UltralyticsTrainer:
                     problems.append(f"长条拼接需关闭 framework.{key}，使用主进程记录几何变换")
             if not job.framework.get("mosaic"):
                 problems.append("长条拼接需要正数 framework.mosaic")
+        if self.logo_window:
+            f = job.framework
+            if (
+                not self.logo_strip
+                or f.get("mosaic") != 1.0
+                or type(f.get("close_mosaic")) is not int
+                or type(f.get("epochs")) is not int
+                or not 0 < f["close_mosaic"] < f["epochs"]
+                or any(f.get(k) for k in ("compile", "resume", "time"))
+            ):
+                problems.append("附图子窗需要启用 logo_strip、全量拼接和固定轮次的单图收尾")
         if self.optimizer_trace:
             f = job.framework
             if job.task != "obb" or job.classes != ("logo",):
@@ -216,7 +232,11 @@ class UltralyticsTrainer:
             "name": out.name,
             "exist_ok": True,
         }
-        if self.logo_strip:
+        if self.logo_window:
+            from odplatform.train.logo_window import LogoWindowTrainer
+
+            args["trainer"] = LogoWindowTrainer
+        elif self.logo_strip:
             from odplatform.train.logo_strip import LogoStripTrainer
 
             args["trainer"] = LogoStripTrainer
@@ -237,6 +257,8 @@ class UltralyticsTrainer:
             write_json(out / "boundary.json", hook.evidence(model.trainer))
         if self.logo_strip:
             write_json(out / "logo_strip.json", model.trainer.strip_evidence())
+        if self.logo_window:
+            write_json(out / "logo_window.json", model.trainer.window_evidence())
         final = getattr(results, "results_dict", {}) or {}
         return TrainResult(
             weights=Path(model.trainer.best),

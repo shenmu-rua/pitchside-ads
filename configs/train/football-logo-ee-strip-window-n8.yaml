@@ -1,0 +1,43 @@
+# 完整标志子窗只用于拼接阶段的三张附图，协议见 docs/exposure-window.md。
+dataset: football-logo-ee@2f4c5d36ca44
+trainer:
+  name: ultralytics
+  params:
+    model: yolo11s-obb.pt
+    logo_strip: true
+    logo_window: true
+    optimizer_trace: true
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  amp: bf16
+  cache: false
+  optimizer: AdamW
+  nbs: 8
+  lr0: 0.00025
+  lrf: 0.01
+  momentum: 0.9
+  weight_decay: 0.0005
+  warmup_epochs: 3.0
+  warmup_bias_lr: 0.0
+  cos_lr: false
+  rect: false
+  mosaic: 1.0
+  close_mosaic: 10
+  degrees: 20.0
+  translate: 0.1
+  scale: 0.5
+  shear: 0.0
+  perspective: 0.0
+  flipud: 0.0
+  fliplr: 0.5
+  mixup: 0.0
+  cutmix: 0.0
+  copy_paste: 0.0
+tracking:
+  mlflow: true
+  experiment: football-logo-ee
