@@ -30,3 +30,19 @@
 - 先按[局部光照](football-light.md)和更早规则复算前 57 次训练的选择。新增三次仅与该赢家作替换判断。全局 IoU 均值至少提高 0.005、至少两个对应种子提高、正帧平均 IoU 的均值和最佳种子的全局 IoU 都不降低才可替换。组内取全局 IoU 最高者，平手取最小种子。
 - 对 `fragments` 另报三种子差值、相同阈值与独立校准、分场景误差、斜条召回、边界误差、资源和同步推理时延。原输入到训练网格的尺度与算力一起改变，差异无法单独归因给插值算法。累计在同一批验证图上探索，不能把最优验证分数解释为独立泛化能力。
 - 栏面训练在 20 组 60 次后结束。仅最后的训练赢家进入[水平镜像对照](board-flip.md)。镜像对照不用作继续训练或修改方案的依据。只对最终冻结权重与配置执行一次正式测试和一次补充无栏检查。
+
+## 合成检查与训练入口
+
+从已验证的 `union` 行取得同种子的完整 `$parent` 和 `$digest`。合成检查用种子 42，四次更新后回读 1920×1080 概率，核对初始输出、四个投影的梯度、面积与半径。默认长边 1536 对应早期联合损失的检查，下面显式指定原尺寸。真实训练每个种子都重新设置三项变量。
+
+```powershell
+uv run --no-sync python scripts/smoke_board_refinement.py $parent $digest --seed 42 --imgsz 1920
+$flags = @("football-board-sn-refine", "--set", "trainer.params.parent=$parent",
+    "--set", "trainer.params.parent_sha256=$digest", "--set", "framework.seed=$seed",
+    "--set", "framework.phase=true", "--set", "framework.imgsz=1920",
+    "--set", "framework.fragment_gain=2.0")
+uv run --no-sync odp train check @flags
+if ($LASTEXITCODE -eq 0) { uv run --no-sync odp train run @flags }
+```
+
+实际验证先移除上下各 4 像素的补边，再对原图概率进行阈值比较。训练时最大纵向平移从 1536 组相当于原图的 86.4 像素变为 87.04 像素。

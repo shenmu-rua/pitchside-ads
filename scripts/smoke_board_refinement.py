@@ -1,4 +1,4 @@
-"""用同种子父权重及合成图检查高分辨率四相位迁移、联合损失和严格回读。"""
+"""用同种子父权重及合成图检查高分辨率四相位迁移、片段加权和严格回读。"""
 
 from __future__ import annotations
 
@@ -37,19 +37,27 @@ def _synthetic(seed: int, shape: tuple[int, int], count: int):
     return result
 
 
-def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
+def _settings(imgsz: int) -> tuple[tuple[int, int], float]:
+    """1536 联合损失保持原验收，1920 只启用预先登记的困难片段项。"""
+    if type(imgsz) is not int or imgsz not in (1536, 1920):
+        raise ConfigError("合成验收仅接受长边 1536 或 1920")
+    return ((1088, 1920), 0.0) if imgsz == 1920 else ((864, 1536), 4.0)
+
+
+def probe(parent: str, digest: str, seed: int, out: Path, *, imgsz: int = 1536) -> dict:
     import numpy as np
     import torch
 
+    shape, background_gain = _settings(imgsz)
     trainer = TRAINERS.get("board-refine")(parent=parent, parent_sha256=digest)
     args = {
         **trainer.defaults(),
         "seed": seed,
-        "imgsz": 1536,
+        "imgsz": imgsz,
         "phase": True,
         "epochs": 2,
         "fragment_gain": 2.0,
-        "background_gain": 4.0,
+        "background_gain": background_gain,
         "warmup_epochs": 1,
     }
     device = board_union._device(args)
@@ -64,16 +72,16 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
     visits = []
 
     def samples(source, part, imgsz):
-        if source is not job or part not in ("train", "val") or imgsz != 1536:
+        if source is not job or part not in ("train", "val") or imgsz != shape[1]:
             raise ConfigError("意外的合成输入请求")
         visits.append(part)
-        return _synthetic(seed + int(part == "val"), (864, 1536), 8 if part == "train" else 4)
+        return _synthetic(seed + int(part == "val"), shape, 8 if part == "train" else 4)
 
     with board_union._seeded(seed, device), torch.inference_mode():
         original, _ = load_network(path, device, expected_arch=ARCH)
         upgraded, _, _ = trainer.initialize(trainer.arguments(job))
         upgraded.to(device).eval()
-        x = torch.rand(1, 3, 864, 1536, device=device)
+        x = torch.rand(1, 3, *shape, device=device)
         deltas = {}
         for mode in ("fp32", "bf16"):
             with torch.autocast("cuda", dtype=torch.bfloat16, enabled=mode == "bf16"):
@@ -112,7 +120,7 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
         raise ConfigError("四相位梯度非有限、未触发或始终相同")
     doc = read_json(out / "union.json")
     restored, saved = load_network(result.weights, device, expected_arch=PHASE_ARCH)
-    pixels = probability_map(restored, np.zeros((1080, 1920, 3), np.uint8), 1536, device)
+    pixels = probability_map(restored, np.zeros((1080, 1920, 3), np.uint8), imgsz, device)
     weight = restored.detail[-1].weight.detach()
     difference = float((weight[0] - weight[1:]).abs().max())
     if (
@@ -122,18 +130,22 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
         or saved != trainer.arguments(job)
         or hash_file(path) != digest
         or doc["updates"] != 4
-        or doc["shape"] != [864, 1536]
+        or doc["shape"] != list(shape)
         or doc["parameters"] != 6086940
         or doc["refinement"]["fragment_steps"] != 4
-        or doc["refinement"]["background_steps"] != 4
+        or doc["refinement"]["background_steps"] != (4 if background_gain else 0)
+        or doc["refinement"]["min_area"] != (2048 if imgsz == 1920 else 1311)
+        or doc["refinement"]["band_radius"] != (10 if imgsz == 1920 else 8)
         or doc["peak_allocated_bytes"] <= 0
         or not difference > 0
         or pixels.shape != (1080, 1920)
         or not np.isfinite(pixels).all()
     ):
-        raise ConfigError("联合微调的更新、权重、几何或损失计数异常")
+        raise ConfigError("微调的更新、权重、几何或损失计数异常")
     return {
         "synthetic": True,
+        "imgsz": imgsz,
+        "background_gain": background_gain,
         "device": torch.cuda.get_device_name(device),
         "torch": str(torch.__version__),
         "parent": parent,
@@ -155,11 +167,12 @@ def probe(parent: str, digest: str, seed: int, out: Path) -> dict:
 @click.argument("parent")
 @click.argument("sha256")
 @click.option("--seed", default=42, type=click.IntRange(min=0, max=2**32 - 1), show_default=True)
-def main(parent, sha256, seed):
+@click.option("--imgsz", type=click.Choice(["1536", "1920"]), default="1536", show_default=True)
+def main(parent, sha256, seed, imgsz):
     """仅在 GPU 空闲时使用本地可信的并集父训练 PARENT 和 SHA256。输入均为合成像素。"""
     try:
         with diagnostics_to_stderr(), TemporaryDirectory(dir=area_dir("cache")) as temp:
-            result = probe(parent, sha256, seed, Path(temp))
+            result = probe(parent, sha256, seed, Path(temp), imgsz=int(imgsz))
     except (OdpError, OSError, RuntimeError, ImportError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(canonical_json(result))
