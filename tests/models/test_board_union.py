@@ -1,0 +1,112 @@
+"""稠密栏面网络、权重封装与概率几何。用安装包中的空架构，测试不下载权重。"""
+
+from types import SimpleNamespace
+
+import pytest
+from PIL import Image
+
+from odplatform.common.errors import ConfigError
+from odplatform.models.board_union import ARCH, build_network, load_network, probability_map
+from odplatform.models.predictor import PREDICTORS, load_predictor
+
+
+def _entry(tmp_path, **kwargs):
+    card = dict(task="segment", classes=["board"], arch=ARCH, imgsz=64, predictor="board-union")
+    return SimpleNamespace(card=SimpleNamespace(**(card | kwargs)), weights=tmp_path / "best.pt")
+
+
+def test_registered_contract(tmp_path):
+    assert PREDICTORS.entry("board-union").meta["mask_kind"] == "probability"
+    cls = PREDICTORS.get("board-union")
+    assert cls(_entry(tmp_path)).network is None
+    for entry in (
+        _entry(tmp_path, classes=["logo"]),
+        _entry(tmp_path, task="detect"),
+        _entry(tmp_path, arch="other"),
+    ):
+        with pytest.raises(ConfigError, match="模型卡"):
+            cls(entry)
+    for args in (dict(conf=1.1), dict(imgsz=96)):
+        with pytest.raises(ConfigError, match="阈值"):
+            cls(_entry(tmp_path), **args)
+
+
+def test_network_backward_and_weights_only(tmp_path):
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("ultralytics")
+    np = pytest.importorskip("numpy")
+    entry = _entry(tmp_path)
+    model = build_network()
+    x = torch.rand(2, 3, 64, 96)
+    logits = model(x)
+    assert logits.shape == (2, 64, 96)
+    loss = torch.nn.functional.binary_cross_entropy_with_logits(logits, torch.rand_like(logits))
+    loss.backward()
+    for layer in (model.encoder[0], model.encoder[16], model.p2, model.p1, model.detail):
+        grad = next(layer.parameters()).grad
+        assert grad is not None and torch.isfinite(grad).all() and grad.abs().sum() > 0
+    state = {
+        "arch": ARCH,
+        "task": "segment",
+        "classes": ["board"],
+        "args": {"imgsz": 64},
+        "model": model.state_dict(),
+    }
+    torch.save(state, entry.weights)
+    predictor = load_predictor(entry, device="cpu")
+    image = Image.new("RGB", (97, 51), "green")
+    expected = probability_map(model.eval(), np.asarray(image), 64, "cpu")
+    np.testing.assert_array_equal(predictor.predict_probabilities(image), expected)
+    assert predictor.mask_device == "cpu"
+    assert expected.shape == (51, 97)
+    image.save(tmp_path / "sample.png")
+    np.testing.assert_array_equal(
+        predictor.predict_probabilities(tmp_path / "sample.png"), expected
+    )
+
+
+def test_reject_incompatible_weights(tmp_path):
+    torch = pytest.importorskip("torch")
+    path = tmp_path / "invalid.pt"
+    for obj in (
+        [1],
+        dict(arch=ARCH, task="obb", classes=["board"], args={"imgsz": 64}, model={}),
+        {"task": "segment"},
+    ):
+        torch.save(obj, path)
+        with pytest.raises(ConfigError, match="结构版本"):
+            load_network(path, "cpu")
+    pytest.importorskip("ultralytics")
+    with pytest.raises(ConfigError, match="缺少"):
+        build_network(tmp_path / "absent.pt")
+
+
+@pytest.mark.parametrize("shape", [(35, 64), (64, 35), (1, 17), (29, 17)])
+def test_probability_unpadding_no_border_leakage(shape):
+    pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+
+    def red_channel(x):
+        assert x.shape[2] % 32 == x.shape[3] % 32 == 0
+        return x[:, 0] * 20 - 10
+
+    image = np.zeros((*shape, 3), dtype=np.uint8)
+    image[..., 0] = 255
+    prob = probability_map(red_channel, image, 64, "cpu")
+    assert prob.shape == shape and prob.min() > 0.999
+    with pytest.raises(ConfigError, match="RGB"):
+        probability_map(red_channel, image[:, :, 0], 64, "cpu")
+    with pytest.raises(ConfigError, match="非有限"):
+        probability_map(lambda x: red_channel(x) * float("nan"), image, 64, "cpu")
+
+
+def test_display_components_are_exclusive_boxes(tmp_path, monkeypatch):
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    predictor = PREDICTORS.get("board-union")(_entry(tmp_path))
+    field = np.array([[0.5, 0, 0, 0], [0, 0.9, 0, 0.6]], np.float32)
+    monkeypatch.setattr(predictor, "predict_probabilities", lambda image: field)
+    (rows,) = predictor.predict([Image.new("RGB", (4, 2))])
+    assert sorted((r.score, r.box) for r in rows) == [(0.6, (3, 1, 4, 2)), (0.9, (0, 0, 2, 2))]
+    assert predictor.predict([]) == []

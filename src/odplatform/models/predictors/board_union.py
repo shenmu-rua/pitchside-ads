@@ -1,0 +1,84 @@
+"""单类栏面并集预测器。掩膜评估直接使用连续概率图。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PIL import Image, ImageOps
+
+from odplatform.common.errors import ConfigError
+from odplatform.models.board_union import ARCH, TASK, load_network, probability_map
+from odplatform.models.catalog import ModelEntry
+from odplatform.models.prediction import Detection
+from odplatform.models.predictor import PREDICTORS
+
+
+@PREDICTORS.register(
+    "board-union",
+    description="输出可见栏面原图概率，通用检测接口仅显示连通域外接框",
+    requires=("ultralytics", "torch", "cv2"),
+    extra="train",
+    mask_kind="probability",
+)
+class BoardPredictor:
+    """输入为 RGB 图或本地文件。每帧独立等比缩放，输出对齐原图像素。"""
+
+    def __init__(
+        self,
+        model: ModelEntry,
+        *,
+        conf: float = 0.5,
+        imgsz: int = 0,
+        device: str = "",
+    ):
+        if model.card.task != TASK or model.card.classes != ["board"] or model.card.arch != ARCH:
+            raise ConfigError("需要单类 board 稠密分割模型卡")
+        if not 0 < conf < 1 or imgsz not in (0, model.card.imgsz):
+            raise ConfigError("需要 (0, 1) 内的像素概率阈值，输入长边须与训练一致")
+        self.weights = model.weights
+        self.conf = conf
+        self.imgsz = model.card.imgsz
+        self.device = device
+        self.network = None
+
+    def predict_probabilities(self, image: Path | Image.Image):
+        """原图上每个像素属于可见栏面的概率。预测时保持 FP32。"""
+        import numpy as np
+        import torch
+
+        if self.network is None:
+            device = self.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+            if device.isdecimal():
+                device = f"cuda:{device}"
+            model, args = load_network(self.weights, torch.device(device))
+            if args["imgsz"] != self.imgsz:
+                raise ConfigError("权重与模型卡的输入尺寸冲突")
+            self.mask_device = str(next(model.parameters()).device)
+            self.network = model
+        if isinstance(image, Image.Image):
+            pixels = np.asarray(image.convert("RGB"))
+        else:
+            with Image.open(image) as im:
+                pixels = np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
+        return probability_map(self.network, pixels, self.imgsz, self.mask_device)
+
+    def predict(self, images: list[Path | Image.Image]) -> list[list[Detection]]:
+        """供通用界面画框。分数为连通域最大像素概率，不能按实例分数解读。"""
+        import cv2
+        import numpy as np
+
+        results = []
+        for image in images:
+            prob = self.predict_probabilities(image)
+            n, labels, stats, _ = cv2.connectedComponentsWithStats(
+                (prob >= self.conf).astype(np.uint8), connectivity=8
+            )
+            scores = np.zeros(n, dtype=prob.dtype)
+            np.maximum.at(scores, labels, prob)
+            results.append(
+                [
+                    Detection("board", scores[i], x, y, x + w, y + h)
+                    for i, (x, y, w, h, _) in enumerate(stats[1:], 1)
+                ]
+            )
+        return results

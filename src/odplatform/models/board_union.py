@@ -1,0 +1,116 @@
+"""面向可见广告栏的稠密分割头。依赖只在构建或推理时导入，不持久化 Python 模型对象。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from odplatform.common.errors import ConfigError
+
+ARCH = "yolo11s-board-union-v1"
+TASK = "segment"
+
+
+def build_network(pretrained: Path | None = None):
+    """从本地 YOLO11s-seg 取到 P3 融合层。载入训练结果时只需要已安装的离线架构。"""
+    import torch
+    from torch import nn
+    from torch.nn import functional as F
+    from ultralytics import YOLO
+
+    if pretrained is not None and not pretrained.is_file():
+        raise ConfigError("缺少本地 YOLO11s-seg 初始化权重")
+    base = YOLO(str(pretrained) if pretrained else "yolo11s-seg.yaml", task="segment")
+    blocks = base.model.model[:17]
+    if (
+        base.task != TASK
+        or base.model.yaml.get("scale") != "s"
+        or [b.f for b in blocks] != [-1] * 12 + [[-1, 6], -1, -1, [-1, 4], -1]
+    ):
+        raise ConfigError("需要 YOLO11s-seg 的多尺度特征结构")
+
+    def conv(nin, nout, size=3):
+        return nn.Sequential(
+            nn.Conv2d(nin, nout, size, padding=size // 2, bias=False),
+            nn.BatchNorm2d(nout),
+            nn.SiLU(inplace=True),
+        )
+
+    class VisibleBoard(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.encoder = blocks.requires_grad_(True)
+            self.context = conv(128, 64, 1)
+            self.p2 = conv(128, 24, 1)
+            self.p1 = conv(32, 12, 1)
+            self.middle = nn.Sequential(conv(88, 48), conv(48, 32))
+            self.detail = nn.Sequential(conv(44, 24), nn.Conv2d(24, 1, 1))
+            nn.init.constant_(self.detail[-1].bias, -2.0)
+
+        def forward(self, x):
+            # 保留主干中后续跨层连接和精细解码要用的四处输出。
+            saved = {}
+            size = x.shape[-2:]
+            for index, block in enumerate(self.encoder):
+                if block.f != -1:
+                    x = [x if i == -1 else saved[i] for i in block.f]
+                x = block(x)
+                if index in (0, 2, 4, 6):
+                    saved[index] = x
+            context = F.interpolate(self.context(x), size=saved[2].shape[-2:], mode="nearest")
+            mid = self.middle(torch.cat([context, self.p2(saved[2])], 1))
+            mid = F.interpolate(mid, size=saved[0].shape[-2:], mode="nearest")
+            logits = self.detail(torch.cat([mid, self.p1(saved[0])], 1))
+            # 确定性训练时避免双线性反向中的原子加。只在推理时细化到原图。
+            return F.interpolate(logits.float(), size=size, mode="nearest")[:, 0]
+
+    return VisibleBoard()
+
+
+def load_network(path: Path, device):
+    """只反序列化张量和基本元数据，按版本严格重建并验证层名。"""
+    import torch
+
+    state = torch.load(path, weights_only=True, map_location="cpu")
+    if (
+        not isinstance(state, dict)
+        or not isinstance(state.get("args"), dict)
+        or type(state["args"].get("imgsz")) is not int
+        or state["args"]["imgsz"] <= 0
+        or not isinstance(state.get("model"), dict)
+        or state.get("arch") != ARCH
+        or state.get("task") != TASK
+        or state.get("classes") != ["board"]
+    ):
+        raise ConfigError("权重的稠密分割结构版本、任务或类别不符")
+    model = build_network()
+    try:
+        model.load_state_dict(state["model"], strict=True)
+    except RuntimeError as exc:
+        raise ConfigError("权重参数与稠密分割网络不匹配") from exc
+    return model.eval().to(device), state["args"]
+
+
+def probability_map(model, image, imgsz: int, device):
+    """RGB 输入，等比缩放并居中补边。移除补边后还原原图连续概率。"""
+    import cv2
+    import numpy as np
+    import torch
+
+    if type(imgsz) is not int or imgsz <= 0:
+        raise ConfigError("图像长边须为正整数")
+    if image.ndim != 3 or image.size == 0 or image.shape[2] != 3 or image.dtype != np.uint8:
+        raise ConfigError("需要 uint8 格式 RGB 图像")
+    height, width = image.shape[:2]
+    scale = imgsz / max(width, height)
+    w, h = max(1, round(width * scale)), max(1, round(height * scale))
+    dw, dh = (-w) % 32, (-h) % 32
+    x, y = dw // 2, dh // 2
+    padded = np.full((h + dh, w + dw, 3), 114, dtype=np.uint8)
+    padded[y : y + h, x : x + w] = cv2.resize(image, (w, h), interpolation=cv2.INTER_LINEAR)
+    with torch.inference_mode():
+        batch = torch.from_numpy(padded).permute(2, 0, 1).unsqueeze(0).to(device).float().div_(255)
+        logits = model(batch)[0, y : y + h, x : x + w]
+        pixels = logits.sigmoid().cpu().numpy()
+    if pixels.shape != (h, w) or not np.isfinite(pixels).all():
+        raise ConfigError("稠密分割输出尺寸错误或含非有限值")
+    return cv2.resize(pixels, (width, height), interpolation=cv2.INTER_LINEAR)
