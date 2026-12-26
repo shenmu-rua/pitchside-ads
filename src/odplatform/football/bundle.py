@@ -14,6 +14,7 @@ from odplatform.common.fileio import read_json, write_json
 from odplatform.common.fingerprint import hash_file
 from odplatform.common.paths import runs_dir
 from odplatform.common.runs import RUN_REF
+from odplatform.eval import football_holdout
 from odplatform.football.inference import _settings, validation_source
 from odplatform.models.card import MODEL_JSON, read_card, write_card
 from odplatform.models.catalog import ModelEntry
@@ -78,7 +79,11 @@ def _validate_bundle(path: Path, *, selected: dict | None = None) -> tuple[Model
             "weights_sha256": manifest["sha256"][WEIGHTS],
             "metrics_sha256": manifest["sha256"][CALIBRATION],
         }
-        if any(selected.get(k) != v for k, v in expected.items()):
+        if (
+            any(selected.get(k) != v for k, v in expected.items())
+            or ("hflip" in selected) != ("hflip" in frozen["params"])
+            or selected.get("hflip", True) is not True
+        ):
             raise ConfigError("模型包与独立选模记录不一致")
     return entry, frozen
 
@@ -96,7 +101,13 @@ def open_bundle(path: Path, *, choice: Path | None = None) -> tuple[ModelEntry, 
             ):
                 raise ConfigError("缺少完整选模记录")
             selected = doc["selected"]
-        return _validate_bundle(path, selected=selected)
+        entry, frozen = _validate_bundle(path, selected=selected)
+        if choice is not None and entry.card.dataset in (
+            football_holdout.BOARD,
+            football_holdout.LOGO,
+        ):
+            football_holdout.verify_choice(frozen, doc)
+        return entry, frozen
     except (OSError, KeyError, TypeError, ValueError, AttributeError) as exc:
         raise ConfigError("无法读回校准模型包") from exc
 

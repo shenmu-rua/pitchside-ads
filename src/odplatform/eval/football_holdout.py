@@ -58,15 +58,12 @@ def _ticket(dataset: str, stage: str) -> Path:
     return runs_dir() / name / stage / f".holdout-{version}.json"
 
 
-def _decision(report: dict, commit: str) -> dict:
-    """输入为验证记录或引用该校准的测试记录。不依赖当前工作树的可写副本。"""
+def verify_choice(report: dict, doc: dict) -> tuple[dict, str]:
+    """只用传入的选模表和评估身份复算，既不读取工作区，也不分配测试凭据。"""
     dataset = report["dataset"]
-    task, prefix, stage, select = _RELEASES[dataset]
+    task, _, stage, select = _RELEASES[dataset]
     name = dataset.partition("@")[0]
-    if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", commit):
-        raise ConfigError("选模提交须为完整 Git 提交号")
     try:
-        doc = json.loads(_git("show", f"{commit}:docs/{prefix}-choice.json"))
         rows = doc["rows"]
         stats = select(rows)
         if task == "board":
@@ -95,7 +92,7 @@ def _decision(report: dict, commit: str) -> dict:
             )
             or any(any(row[k] != report[k] for k in ("dataset_fp", "split_fp")) for row in rows)
         ):
-            raise ConfigError("已提交的三种子选模结果不一致")
+            raise ConfigError("三种子选模结果不一致")
         ref = best["calibration"]
         if (
             not RUN_REF.fullmatch(ref)
@@ -104,7 +101,22 @@ def _decision(report: dict, commit: str) -> dict:
             or any(best[k] != report[k] for k in ("model", "threshold", "weights_sha256"))
         ):
             raise ConfigError("模型、权重、验证引用或阈值与获选记录不符")
-        path = run_dir(stage, ref.split("/")[-1], name) / "metrics.json"
+        return best, fingerprint
+    except (AttributeError, KeyError, TypeError, ValueError, StopIteration) as exc:
+        raise ConfigError("选模记录不完整或校准证据缺失") from exc
+
+
+def _decision(report: dict, commit: str) -> dict:
+    """正式测试仅从已提交的决策和本地验证归档读取证据。"""
+    dataset = report["dataset"]
+    _, prefix, stage, _ = _RELEASES[dataset]
+    name = dataset.partition("@")[0]
+    if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", commit):
+        raise ConfigError("选模提交须为完整 Git 提交号")
+    try:
+        doc = json.loads(_git("show", f"{commit}:docs/{prefix}-choice.json"))
+        best, fingerprint = verify_choice(report, doc)
+        path = run_dir(stage, best["calibration"].split("/")[-1], name) / "metrics.json"
         if hash_file(path) != best["metrics_sha256"]:
             raise ConfigError("验证指标与已提交的选模摘要不符")
         return {"choice_commit": commit, "choice_fp": fingerprint}
