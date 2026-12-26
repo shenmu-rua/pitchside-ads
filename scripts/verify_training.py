@@ -127,6 +127,10 @@ def _check_runtime(framework, args, task):
     return {key: args[key] for key in keys}
 
 
+def _sha256(value):
+    return isinstance(value, str) and len(value) == 64 and set(value) <= set("0123456789abcdef")
+
+
 def _check_boundary(folder, config, inputs, args):
     """训练损失只在内存中替换，另查回调计数、源码摘要和监督网格尺寸。"""
     from odplatform.train.board_boundary import BoundarySpec
@@ -148,13 +152,13 @@ def _check_boundary(folder, config, inputs, args):
         and count > 0
         and isinstance(data["ultralytics"], str)
         and data["ultralytics"]
-        and len(inputs.get("board_boundary_sha256", "")) == 64,
+        and _sha256(inputs.get("board_boundary_sha256")),
         "边界加权参数、源码或生效批数不符",
     )
     return {**data, "source_sha256": inputs["board_boundary_sha256"]}
 
 
-def _check_logo(folder, config, inputs, args):
+def _check_logo(folder, config, inputs, args, *, train_images):
     """核对普通旋转与长条拼接的几何参数，避免把原始增强误记成对照组。"""
     enabled = config["trainer"]["params"].get("logo_strip", False)
     evidence = folder / "framework" / "logo_strip.json"
@@ -179,17 +183,44 @@ def _check_logo(folder, config, inputs, args):
         _check(not evidence.exists() and "logo_strip_sha256" not in inputs, "未启用的长条拼接实验")
         return None
     data = read_json(evidence)
+    phases = data.get("phases")
+    keys = ("outputs", "stacked", "boxes", "filtered")
+    _check(
+        isinstance(phases, list)
+        and phases
+        and type(data.get("stages")) is int
+        and data["stages"] == len(phases)
+        and all(
+            isinstance(p, dict)
+            and all(type(p.get(k)) is int and p[k] >= 0 for k in keys)
+            and p["stacked"] <= p["outputs"]
+            for p in phases
+        )
+        and all(type(data.get(k)) is int and data[k] == sum(p[k] for p in phases) for k in keys),
+        "长条拼接阶段明细与累计数不符",
+    )
+    # 单设备、无丢弃尾批的固定配方。每个训练样本每轮只作为主图出现一次。
+    epochs, close = args["epochs"], args["close_mosaic"]
+    if args["mosaic"] == 1 and 0 < close < epochs and not args.get("compile"):
+        early = train_images * (epochs - close)
+        _check(
+            [(p["outputs"], p["stacked"]) for p in phases]
+            == [(early, early), (train_images * close, 0)],
+            "长条拼接阶段的样本数或实际拼接数不符合配方",
+        )
     _check(
         args["task"] == "obb"
         and args["workers"] == 0
         and data["outputs"] >= data["stacked"] > 0
         and data["boxes"] > 0
         and data["filtered"] == 0
-        and data["min_margin"] >= 0
+        and math.isfinite(data["min_margin"])
+        and math.isfinite(data["min_side"])
+        and data["min_margin"] >= 8
         and data["min_side"] >= 2
         and data["margin_px"] == 8
         and data["gap_px"] == 16
-        and len(inputs.get("logo_strip_sha256", "")) == 64,
+        and _sha256(inputs.get("logo_strip_sha256")),
         "长条拼接未生效或存在出界、过滤及参数错误",
     )
     return {**data, "source_sha256": inputs["logo_strip_sha256"]}
@@ -221,7 +252,7 @@ def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
     return {
         "framework": _check_runtime(framework, args, card.task),
         "boundary": _check_boundary(folder, config, inputs, args),
-        "logo_strip": _check_logo(folder, config, inputs, args),
+        "logo_strip": _check_logo(folder, config, inputs, args, train_images=counts["train"]),
         "epochs": _check_epochs(folder, client, card, framework),
         "checkpoint": _checkpoint(entry, framework) if trusted else None,
     }
@@ -253,7 +284,7 @@ def _union_evidence(entry, config, args, inputs, counts, client, trusted):
     source_keys = ("union_data", "union_train", "union_optim", "decoder")
     sources = {k: inputs[k + "_sha256"] for k in source_keys}
     _check(
-        all(len(v) == 64 and set(v) <= set("0123456789abcdef") for v in sources.values()),
+        all(_sha256(v) for v in sources.values()),
         "并集训练代码摘要无效",
     )
     columns = {k: k for k in VAL_METRICS + TRAIN_METRICS}

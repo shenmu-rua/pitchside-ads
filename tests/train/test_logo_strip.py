@@ -203,6 +203,12 @@ def test_transform_evidence_is_not_just_a_flag():
     data = trainer.strip_evidence()
     assert data["boxes"] == 4 and data["stacked"] == data["outputs"] == 1
     assert data["min_margin"] >= 8 and data["min_side"] > 2
+    assert data["phases"] == [{"outputs": 1, "stacked": 1, "boxes": 4, "filtered": 0}]
+    margin = stage.min_margin
+    stage.min_margin = 7.5
+    with pytest.raises(ValueError, match="边距"):
+        trainer.strip_evidence()
+    stage.min_margin = margin
     stage.filtered += 1
     with pytest.raises(ValueError, match="过滤"):
         trainer.strip_evidence()

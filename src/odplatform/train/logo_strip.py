@@ -132,6 +132,13 @@ class LogoStripTrainer(OBBTrainer):
             raise ValueError("长条拼接没有生效或出现几何过滤，请核对裁剪范围")
         counts["min_margin"] = min(t.min_margin for t in stages)
         counts["min_side"] = min(t.min_side for t in stages)
-        if counts["min_margin"] < 0 or counts["min_side"] < 2:
-            raise ValueError("增强后存在出界角点或短边不足 2 像素")
+        if (
+            not np.isfinite([counts["min_margin"], counts["min_side"]]).all()
+            or counts["min_margin"] < 8
+            or counts["min_side"] < 2
+        ):
+            raise ValueError("增强后存在边距不足 8 像素或短边不足 2 像素")
+        counts["phases"] = [
+            {k: getattr(t, k) for k in ("outputs", "stacked", "boxes", "filtered")} for t in stages
+        ]
         return {**counts, "margin_px": 8, "gap_px": 16, "stages": len(stages)}

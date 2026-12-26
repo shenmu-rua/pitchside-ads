@@ -101,6 +101,8 @@ def test_boundary_hook_evidence_must_match_recipe(tmp_path):
     path = tmp_path / "framework" / "boundary.json"
     write_json(path, report)
     assert check(tmp_path, config, info, args)["active_batches"] == 117
+    with pytest.raises(ValueError, match="边界加权"):
+        check(tmp_path, config, {"board_boundary_sha256": "x" * 64}, args)
     for changed in ({"active_batches": 0}, {"grid": [1, 8]}, {"spec": {}}):
         write_json(path, {**report, **changed})
         with pytest.raises(ValueError, match="边界加权"):
@@ -202,6 +204,7 @@ def test_logo_guard_checks_actual_augmented_samples(tmp_path):
 
     args = dict(
         task="obb",
+        epochs=80,
         workers=0,
         degrees=20.0,
         mosaic=1.0,
@@ -221,6 +224,11 @@ def test_logo_guard_checks_actual_augmented_samples(tmp_path):
     inputs = {"logo_strip_sha256": "b" * 64}
     path = tmp_path / "framework/logo_strip.json"
     evidence = {
+        "stages": 2,
+        "phases": [
+            {"outputs": 1330, "stacked": 1330, "boxes": 17110, "filtered": 0},
+            {"outputs": 190, "stacked": 0, "boxes": 690, "filtered": 0},
+        ],
         "outputs": 1520,
         "stacked": 1330,
         "boxes": 17800,
@@ -230,12 +238,38 @@ def test_logo_guard_checks_actual_augmented_samples(tmp_path):
         "margin_px": 8,
         "gap_px": 16,
     }
-    check = audit["_check_logo"]
+
+    def check(folder, config, inputs, args):
+        return audit["_check_logo"](folder, config, inputs, args, train_images=19)
+
     write_json(path, evidence)
     assert check(tmp_path, config, inputs, args)["stacked"] == 1330
     with pytest.raises(ValueError, match="degrees"):
         check(tmp_path, config, inputs, {**args, "degrees": 0.0})
-    for bad in ({"stacked": 0}, {"filtered": 1}, {"min_side": 1.9}, {"min_margin": -0.1}):
+    with pytest.raises(ValueError, match="长条拼接"):
+        check(tmp_path, config, {"logo_strip_sha256": "z" * 64}, args)
+    for bad in (
+        {"stacked": 0},
+        {"filtered": 1},
+        {"min_side": 1.9},
+        {"min_margin": -0.1},
+        {"min_margin": 7.99},
+        {"stages": 1},
+        {"phases": []},
+        {
+            "stages": 1,
+            "outputs": 1,
+            "stacked": 1,
+            "boxes": 1,
+            "phases": [{"outputs": 1, "stacked": 1, "boxes": 1, "filtered": 0}],
+        },
+        {
+            "phases": [
+                dict(evidence["phases"][0], stacked=1329),
+                dict(evidence["phases"][1], stacked=1),
+            ]
+        },
+    ):
         write_json(path, {**evidence, **bad})
         with pytest.raises(ValueError, match="长条拼接"):
             check(tmp_path, config, inputs, args)
