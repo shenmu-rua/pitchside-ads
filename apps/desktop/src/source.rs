@@ -16,7 +16,8 @@ impl Source {
             return;
         };
         if !accepted(value) {
-            self.warning = Some("请选择 MP4、MOV、WebM、MKV、AVI 录像或 JPEG、PNG 图片。".into());
+            self.warning =
+                Some("请选择 MP4、M4V、MOV、WebM、MKV、AVI 录像或 JPEG、PNG 图片。".into());
             return;
         }
         self.input = value.to_string();
@@ -29,23 +30,7 @@ impl Source {
 }
 
 pub fn accepted(name: &str) -> bool {
-    let name = name.trim();
-    if name.starts_with(r"\\")
-        || name.starts_with("//")
-        || name.contains("://")
-        || name.contains(['\r', '\n', '\0'])
-    {
-        return false;
-    }
-    std::path::Path::new(name)
-        .extension()
-        .and_then(|v| v.to_str())
-        .is_some_and(|e| {
-            matches!(
-                e.to_ascii_lowercase().as_str(),
-                "webm" | "mov" | "avi" | "mkv" | "mp4" | "jpg" | "jpeg" | "png"
-            )
-        })
+    odp_desktop::client::extension(std::path::Path::new(name.trim())).is_ok()
 }
 
 #[cfg(windows)]
@@ -56,7 +41,7 @@ pub fn browse() -> Result<Option<PathBuf>, String> {
         OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
     let mut buf = vec![0u16; 32768];
-    let filter:Vec<u16>="比赛录像与图片\0*.mp4;*.mov;*.avi;*.webm;*.mkv;*.png;*.jpg;*.jpeg\0比赛录像\0*.mp4;*.mov;*.avi;*.webm;*.mkv\0单帧诊断\0*.png;*.jpg;*.jpeg\0\0".encode_utf16().collect();
+    let filter:Vec<u16>="比赛录像与图片\0*.mp4;*.m4v;*.mov;*.avi;*.webm;*.mkv;*.png;*.jpg;*.jpeg\0比赛录像\0*.mp4;*.m4v;*.mov;*.avi;*.webm;*.mkv\0单帧诊断\0*.png;*.jpg;*.jpeg\0\0".encode_utf16().collect();
     let mut options = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         lpstrFile: buf.as_mut_ptr(),

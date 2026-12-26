@@ -1661,6 +1661,7 @@ name = "odp-desktop"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "getrandom",
  "serde",
  "serde_json",
  "ureq",

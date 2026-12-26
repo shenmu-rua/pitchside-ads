@@ -9,6 +9,7 @@ description = "Rust desktop client for the football perimeter-board workspace"
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+getrandom = "0.4"
 ureq = { version = "2.12", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
