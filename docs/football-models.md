@@ -14,8 +14,13 @@ models = sources.snapshot(board=board_id, logo=logo_id, brand=gallery_id, device
 # 队列只保存服务端生成的 models。恢复任务时从 job.config 读取。
 loaded = sources.load(models)
 analysis = run_analysis(
-    media_root=media_root, video_id=video_id, source=source, rules=rules,
-    board=loaded.board, logo=loaded.logo, gallery=loaded.brand,
+    media_root=media_root,
+    video_id=video_id,
+    source=source,
+    rules=rules,
+    board=loaded.board,
+    logo=loaded.logo,
+    gallery=loaded.brand,
 )
 loaded.verify()
 # 仅在上述复核通过后发布分析结果。

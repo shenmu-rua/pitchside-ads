@@ -16,9 +16,15 @@ from odplatform.football.analysis import AnalysisConfig, run_analysis
 from odplatform.football.exposure import Rules
 
 result = run_analysis(
-    source=video_path, media_root=job_directory, video_id=broadcast_id,
-    board=board_model, logo=logo_model, gallery=brand_matcher,
-    rules=Rules(), rates=(), source_sha256=verified_source_sha256,
+    source=video_path,
+    media_root=job_directory,
+    video_id=broadcast_id,
+    board=board_model,
+    logo=logo_model,
+    gallery=brand_matcher,
+    rules=Rules(),
+    rates=(),
+    source_sha256=verified_source_sha256,
     config=AnalysisConfig(media={"sample_fps": 5.0}),
 )
 ```

@@ -22,8 +22,8 @@ from odplatform.football.exposure import Candidate, Observation, Rate, Rules
 from odplatform.football.registry import STAGES
 
 observations = [
-    Observation(0, 20000, "cut1", True, (Candidate("a", "A", .95, .01, 1, .4, "frame:0"),)),
-    Observation(20000, 30000, "cut1", True, (Candidate("b", "A", .95, .01, 1, .8, "frame:1"),)),
+    Observation(0, 20000, "cut1", True, (Candidate("a", "A", 0.95, 0.01, 1, 0.4, "frame:0"),)),
+    Observation(20000, 30000, "cut1", True, (Candidate("b", "A", 0.95, 0.01, 1, 0.8, "frame:1"),)),
 ]
 compute = STAGES.get("exposure")()
 report = compute("broadcast-1", observations, Rules(), rates=[Rate(0, 30000, "3000")])

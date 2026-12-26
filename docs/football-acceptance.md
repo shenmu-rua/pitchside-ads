@@ -48,13 +48,19 @@ terms = {
     "condition": "gte",
 }
 
+
 # 用当事人实际看过的页面内容提交，冲突后重新核对。
 def confirm_reviewed(service, viewed, actor, credential):
     published = viewed["current"]
     return service.decide(
-        viewed["job_id"], expected_revision=viewed["revision"], expected_seq=viewed["seq"],
-        actor=actor, credential=credential, version=published["version"],
-        sha256=published["sha256"], decision="confirm",
+        viewed["job_id"],
+        expected_revision=viewed["revision"],
+        expected_seq=viewed["seq"],
+        actor=actor,
+        credential=credential,
+        version=published["version"],
+        sha256=published["sha256"],
+        decision="confirm",
     )
 ```
 
