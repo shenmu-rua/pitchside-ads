@@ -1,0 +1,7 @@
+name: football-logo-ee
+task: obb
+source: {format: yolo, dir: football-logo-ee, missing_label: unlabeled}
+classes: [logo]
+display_names: {logo: 栏内标志}
+# 入选帧按原始比赛编号整组冻结，来源与裁剪范围见 configs/sources/football-logo-ee.yaml。
+split: {method: preset, min_per_class: 1}
