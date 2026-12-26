@@ -138,7 +138,23 @@ def load_network(path: Path, device, *, expected_arch: str | None = None):
     return model.eval().to(device), state["args"]
 
 
-def probability_map(model, image, imgsz: int, device):
+def probability_map(model, image, imgsz: int, device, *, hflip: bool = False):
+    """可选水平翻转。两次均完整还原原图概率，反向对齐后等权平均。"""
+    if type(hflip) is not bool:
+        raise ConfigError("hflip 必须是布尔值")
+    pixels = _single_probability_map(model, image, imgsz, device)
+    if hflip:
+        import numpy as np
+
+        # 奇数补边会左右不对称，必须先翻转原始 RGB，不能直接翻转补边后的张量。
+        flipped = np.ascontiguousarray(image[:, ::-1])
+        other = _single_probability_map(model, flipped, imgsz, device)
+        pixels += other[:, ::-1]
+        pixels *= 0.5
+    return pixels
+
+
+def _single_probability_map(model, image, imgsz: int, device):
     """RGB 输入，等比缩放并居中补边。移除补边后还原原图连续概率。"""
     import cv2
     import numpy as np

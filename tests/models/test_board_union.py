@@ -234,3 +234,100 @@ def test_probability_map_uses_fp32_inside_outer_autocast():
         reduced = probability_map(infer, x, 96, torch.device("cpu"))
         assert torch.is_autocast_enabled("cpu")
     assert np.array_equal(normal, reduced)
+
+
+@pytest.mark.parametrize("value", [1, 0, "false", None])
+def test_hflip_requires_a_boolean(tmp_path, value):
+    with pytest.raises(ConfigError, match="hflip"):
+        probability_map(None, None, 64, "cpu", hflip=value)
+    with pytest.raises(ConfigError, match="hflip"):
+        PREDICTORS.get("board-union")(_entry(tmp_path), hflip=value)
+    with pytest.raises(ConfigError, match="hflip"):
+        PREDICTORS.check_params("board-union", {"hflip": value}, where="参数")
+
+
+@pytest.mark.parametrize("shape", [(71, 41), (41, 71), (1, 17), (17, 1), (64, 64)])
+def test_hflip_matches_two_independent_rgb_passes(shape):
+    torch = pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    rgb = np.random.default_rng(987).integers(0, 256, (*shape, 3), dtype=np.uint8)
+    rgb.flags.writeable = False
+    calls = []
+
+    def asymmetric(x):
+        assert x.dtype == torch.float32 and not torch.is_autocast_enabled("cpu")
+        assert x.shape[0] == 1 and not torch.is_grad_enabled()
+        calls.append(x.shape)
+        return x[:, 0] * 7 - 3 + torch.linspace(-2, 1, x.shape[-1])
+
+    orig = probability_map(asymmetric, rgb, 64, "cpu")
+    assert len(calls) == 1
+    mirror = np.ascontiguousarray(rgb[:, ::-1])
+    other = probability_map(asymmetric, mirror, 64, "cpu")
+    expected = (orig + other[:, ::-1]) / 2
+    calls.clear()
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        actual = probability_map(asymmetric, rgb, 64, "cpu", hflip=True)
+        assert torch.is_autocast_enabled("cpu")
+    assert len(calls) == 2 and calls[0] == calls[1]
+    assert actual.shape == shape and actual.dtype == np.float32
+    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(
+        actual, probability_map(asymmetric, mirror, 64, "cpu", hflip=True)[:, ::-1]
+    )
+
+
+def test_hflip_rejects_invalid_second_view():
+    pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    calls = 0
+
+    def invalid(x):
+        nonlocal calls
+        calls += 1
+        out = x[:, 0].clone()
+        if calls == 2:
+            out[0, 0, 0] = float("inf")  # 补边也必须通过检查。
+        return out
+
+    with pytest.raises(ConfigError, match="非有限"):
+        probability_map(invalid, np.zeros((35, 64, 3), np.uint8), 64, "cpu", hflip=True)
+    assert calls == 2
+
+
+@pytest.mark.parametrize(("name", "arch"), [("board-union", ARCH), ("board-context", PHASE_ARCH)])
+def test_hflip_predictor_reuses_one_network_and_thresholds_once(tmp_path, monkeypatch, name, arch):
+    torch = pytest.importorskip("torch")
+    np = pytest.importorskip("numpy")
+    pytest.importorskip("cv2")
+    pytest.importorskip("ultralytics")
+    loads, forwards = [], []
+
+    class Network(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.bias = torch.nn.Parameter(torch.zeros(1))
+
+        def forward(self, x):
+            forwards.append(x.shape)
+            return torch.full_like(x[:, 0], 100 if len(forwards) % 2 else -100)
+
+    def loader(path, device, *, expected_arch):
+        loads.append((path, device, expected_arch))
+        return Network().eval(), {"imgsz": 64}
+
+    entry = _entry(tmp_path, predictor=name, arch=arch)
+    monkeypatch.setattr(PREDICTORS.get(name), "loader", staticmethod(loader))
+    predictor = load_predictor(entry, device="cpu", hflip=True, conf=0.5)
+    assert not loads
+    image = Image.new("RGB", (41, 71))
+    path = tmp_path / "view.png"
+    image.save(path)
+    np.testing.assert_array_equal(
+        predictor.predict_probabilities(path), np.full((71, 41), 0.5, np.float32)
+    )
+    ((det,),) = predictor.predict([image])
+    assert det.score == 0.5 and det.box == (0, 0, 41, 71)
+    assert loads == [(entry.weights, torch.device("cpu"), arch)] and len(forwards) == 4

@@ -34,6 +34,7 @@ class BoardPredictor:
         conf: float = 0.5,
         imgsz: int = 0,
         device: str = "",
+        hflip: bool = False,
     ):
         if (
             model.card.task != TASK
@@ -43,11 +44,14 @@ class BoardPredictor:
             raise ConfigError("需要单类 board 稠密分割模型卡")
         if not 0 < conf < 1 or imgsz not in (0, model.card.imgsz):
             raise ConfigError("需要 (0, 1) 内的像素概率阈值，输入长边须与训练一致")
+        if type(hflip) is not bool:
+            raise ConfigError("hflip 必须是布尔值")
         self.arch = model.card.arch
         self.weights = model.weights
         self.conf = conf
         self.imgsz = model.card.imgsz
         self.device = device
+        self.hflip = hflip
         self.network = None
 
     def predict_probabilities(self, image: Path | Image.Image):
@@ -69,7 +73,7 @@ class BoardPredictor:
         else:
             with Image.open(image) as im:
                 pixels = np.asarray(ImageOps.exif_transpose(im).convert("RGB"))
-        return probability_map(self.network, pixels, self.imgsz, self.mask_device)
+        return probability_map(self.network, pixels, self.imgsz, self.mask_device, hflip=self.hflip)
 
     def predict(self, images: list[Path | Image.Image]) -> list[list[Detection]]:
         """供通用界面画框。分数为连通域最大像素概率，不能按实例分数解读。"""
