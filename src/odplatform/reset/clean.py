@@ -13,6 +13,7 @@
 
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 from odplatform.common.paths import get_workspace, protected_reason
@@ -25,12 +26,15 @@ logger = logging.getLogger(__name__)
 
 
 @exclusive()
-def move_to_trash(plan: Plan, *, command: str) -> trash.TrashBatch:
+def move_to_trash(
+    plan: Plan, *, command: str, validate: Callable[[], None] | None = None
+) -> trash.TrashBatch:
     """执行清理计划：先写清单，再把每一项移入回收区，最后写操作历史。
 
     Args:
         plan: build_plan 得到的计划，不能为空。
         command: 触发这次清理的命令，记进清单和操作历史，例如 "odp reset --dataset helmet --yes"。
+        validate: 可选的调用方预检。持有维护锁后、移动前再检查一次操作条件。
 
     Returns:
         新建的回收区批次，状态为 "done"。
@@ -52,6 +56,8 @@ def move_to_trash(plan: Plan, *, command: str) -> trash.TrashBatch:
                 f"{item.rel} 受保护：{reason}", hint="清理已停止，没有移动任何内容"
             )
 
+    if validate is not None:
+        validate()
     batch = trash.create_batch(plan, command=command)  # 清单先行：一个文件都还没动
     current = ""
     try:
