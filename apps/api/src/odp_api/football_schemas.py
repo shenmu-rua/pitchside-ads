@@ -1,0 +1,173 @@
+"""Versioned transport types for the local Rust client. Domain decisions stay in football."""
+
+from __future__ import annotations
+
+from typing import Annotated, Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+Object = dict[str, Any]
+Name = Annotated[str, Field(min_length=1, max_length=200)]
+Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
+State = Literal["queued", "running", "cancelled", "failed", "finished"]
+
+
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+
+class Price(Input):
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    price: str | int | float
+    reference_ms: int = Field(30000, gt=0)
+    currency: str = "CNY"
+    source: str = ""
+    scenario: bool = True
+
+
+class Policy(Input):
+    version: str | None = None
+    min_score: float | None = None
+    min_area_ratio: float | None = None
+    min_clarity: float | None = None
+    min_duration_ms: int | None = None
+    full_area_ratio: float | None = None
+    position_floor: float | None = None
+    clutter_penalty: float | None = None
+
+
+class Selection(Input):
+    board: Name
+    logo: Name | None = None
+    brand: Name | None = None
+    device: str = Field("cpu", pattern=r"^(cpu|0|[1-9][0-9]{0,3})$")
+    title: Name | None = None
+    match_id: Name | None = None
+    match_name: Name | None = None
+    sample_fps: float = Field(2.0, gt=0, le=30)
+    max_duration_ms: int | None = Field(None, gt=0, le=10800000)
+    rules: Policy | None = None
+    rates: list[Price] | None = Field(None, max_length=256)
+
+
+class Stream(Selection):
+    stream_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
+class Change(Input):
+    candidate_id: Name
+    start_ms: int = Field(ge=0)
+    end_ms: int = Field(gt=0)
+    brand_id: Name | None
+    exclude: bool = False
+    asset_id: Name | None = None
+    operator: Name | None = None
+    reason: str | None = Field(None, max_length=512)
+
+
+class Revision(Input):
+    expected_revision: int = Field(ge=1)
+    operator: Name
+    reason: str = Field(min_length=1, max_length=512)
+    reviews: list[Change] | None = Field(None, max_length=2000)
+    rules: Policy | None = None
+    rates: list[Price] | None = Field(None, max_length=256)
+
+
+class Party(Input):
+    id: Name
+    name: Name
+
+
+class Terms(Input):
+    contract_id: Name
+    video_id: Name
+    brand_id: Name
+    party_a: Party
+    party_b: Party
+    metric: Literal["effective_seconds", "equivalent_seconds"]
+    condition: Literal["gte", "gt"]
+    minimum_seconds: str = Field(pattern=r"^[0-9]+(?:\.[0-9]+)?$", max_length=64)
+
+
+class Stamp(Input):
+    expected_revision: int = Field(ge=0)
+    expected_seq: int = Field(ge=0)
+    actor: str = Field("", max_length=256)
+
+
+class Agreement(Stamp):
+    terms: Terms
+
+
+class Dispute(Stamp):
+    reason: str = Field(min_length=1, max_length=512)
+    candidate_id: Name | None = None
+
+
+class Resolution(Stamp):
+    dispute_id: int = Field(ge=1)
+    resolution: Literal["corrected", "dismissed"]
+    reason: str = Field(min_length=1, max_length=512)
+
+
+class Decision(Stamp):
+    version: int = Field(ge=1)
+    sha256: Digest
+    decision: Literal["confirm", "return"]
+    reason: str = Field("", max_length=512)
+
+
+class Release(Input):
+    expected_revision: int = Field(ge=1)
+    expected_seq: int = Field(ge=0)
+    approve_assist: bool = False
+
+
+class Task(BaseModel):
+    id: str
+    video_id: str
+    title: str
+    source_kind: str
+    match_id: str
+    match_name: str
+    status: State
+    revision: int
+    processed_frames: int
+    processed_ms: int
+    progress_ratio: float | None
+    error: str | None
+    summary: Object
+    created_at: str
+    updated_at: str
+
+
+class Tasks(BaseModel):
+    total: int
+    items: list[Task]
+
+
+class Item(Task):
+    config: Object
+    exports: list[Object]
+    export_status: Literal["preparing", "ready", "failed", "none"]
+    audit: list[Object]
+    report: Object | None
+
+
+class Samples(BaseModel):
+    total: int
+    items: list[Object]
+
+
+class Catalog(BaseModel):
+    board: list[Object]
+    logo: list[Object]
+    brand: list[Object]
+    streams: list[str]
+    limits: Object
+    role: Literal["read", "operate", "admin"]
+    services: dict[str, bool]
+    acceptance_ready: bool
+    recovered: int

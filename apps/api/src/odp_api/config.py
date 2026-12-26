@@ -36,3 +36,4 @@ class ApiConfig:
     alarm_class: str | None = None
     web_dir: Path | None = None
     max_batch_bytes: int = 1024 * MB
+    max_football_bytes: int = 8 * 1024 * MB

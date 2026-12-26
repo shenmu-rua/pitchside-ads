@@ -1,0 +1,304 @@
+"""Use isolated workspaces, generated media and throw-away credentials only."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+from io import BytesIO
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from odp_api import football_routes
+from odp_api.app import create_app, openapi_document
+from odp_api.config import ApiConfig
+
+ROOT = "/api/v1/football"
+
+
+def test_openapi_has_video_contract(tmp_path, monkeypatch):
+    monkeypatch.setenv("ODP_HOME", str(tmp_path / "missing"))
+    schema = openapi_document()
+    paths = schema["paths"]
+    assert "multipart/form-data" in paths[ROOT + "/jobs"]["post"]["requestBody"]["content"]
+    assert ROOT + "/jobs/{job_id}/frames/{frame_index}/{kind}" in paths
+    assert ROOT + "/streams" in paths and ROOT + "/jobs/{job_id}/decisions" in paths
+    assert not (tmp_path / "missing").exists()
+
+
+def test_no_models_no_disclosure(client):
+    r = client.get(ROOT + "/catalog")
+    assert r.status_code == 200, r.text
+    result = r.json()
+    assert result["role"] == "admin" and result["board"] == []
+    assert result["streams"] == [] and result["limits"]["max_frames"] == 18000
+    assert "no-store" in r.headers["cache-control"]
+    assert not result["services"]["auth_enabled"]
+    assert client.get(ROOT + "/jobs").json() == {"items": [], "total": 0}
+    assert client.get(ROOT + "/jobs/" + "0" * 32).status_code == 404
+    assert client.get(ROOT + "/jobs/abc").status_code == 422
+    assert client.get(ROOT + "/jobs?limit=101").status_code == 422
+    assert client.get(ROOT + "/jobs?credential=ignored").status_code == 400
+    assert (
+        client.post(ROOT + "/streams", json={"board": "a", "stream_id": "pitch"}).status_code == 400
+    )
+    assert (
+        client.post(
+            ROOT + "/streams", json={"board": "a", "stream_id": "https://local.invalid"}
+        ).status_code
+        == 422
+    )
+    assert client.post(ROOT + "/verify", json={}).status_code == 400
+
+
+def test_roles_before_upload_and_independent_identities(client, monkeypatch):
+    key = secrets.token_urlsafe(28)
+    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("ODP_FOOTBALL_READ_KEY", key)
+    headers = {"X-API-Key": key}
+    assert client.get(ROOT + "/catalog").status_code == 401
+    r = client.get(ROOT + "/catalog", headers=headers)
+    assert r.json()["role"] == "read" and key not in r.text
+    assert (
+        client.get(
+            ROOT + "/jobs", headers={**headers, "Origin": "https://outside.invalid"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            ROOT + "/jobs",
+            content=b"broken",
+            headers={**headers, "content-type": "multipart/form-data"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            ROOT + "/jobs", content=b"a", headers={"X-Football-Credential": key}
+        ).status_code
+        == 401
+    )
+    assert client.get(ROOT + "/jobs/" + "0" * 32 + "/source", headers=headers).status_code == 403
+    assert (
+        client.post(ROOT + "/jobs/" + "0" * 32 + "/decisions", headers=headers, json={}).status_code
+        == 403
+    )
+    assert client.get(ROOT + "/jobs", headers={"X-Forwarded-For": "127.0.0.1"}).status_code == 403
+
+
+def _post(client, bits, name="clip.png", **fields):
+    return client.post(
+        ROOT + "/jobs",
+        files={"file": (name, bits, "application/octet-stream")},
+        data={"options": json.dumps({"board": "a", **fields})},
+    )
+
+
+def test_bounded_untrusted_inputs(workspace, image_bytes):
+    with TestClient(create_app(ApiConfig(max_football_bytes=64))) as client:
+        assert _post(client, image_bytes(fmt="PNG")).status_code == 413
+        assert client.post(ROOT + "/jobs", content=b"z" * (1024**2 + 128)).status_code == 413
+        assert _post(client, b"no", name="../test.webm").status_code == 400
+        assert _post(client, b"no", name="list.m3u8").status_code == 415
+        for invalid in (
+            {"device": "gpu"},
+            {"sample_fps": True},
+            {"max_duration_ms": 0},
+            {"unknown": 1},
+        ):
+            assert _post(client, b"no", **invalid).status_code == 422
+        assert (
+            client.post(
+                ROOT + "/jobs",
+                files=[("file", ("clip.png", b"1")), ("file", ("clip2.png", b"2"))],
+                data={"options": "{}"},
+            ).status_code
+            == 400
+        )
+        assert client.get(ROOT + "/jobs").json()["total"] == 0
+
+
+class _Models:
+    def catalog(self):
+        return {"board": [{"id": "a"}], "logo": [], "brand": []}
+
+    def snapshot(self, **kwargs):
+        return {"board": {"id": "a"}, "logo": None, "brand": {"enabled": False}, "device": "cpu"}
+
+    def load(self, snapshot):
+        import numpy as np
+
+        def mask(image, size):
+            return np.ones((size[1], size[0]), dtype=bool)
+
+        return SimpleNamespace(
+            board=SimpleNamespace(task="segment", device="cpu", predict=mask),
+            logo=None,
+            brand=None,
+            verify=lambda: None,
+        )
+
+
+def _wait(client, reply):
+    assert reply.status_code == 202, reply.text
+    job = reply.json()["id"]
+    service = client.app.state.football
+    with service._changed:
+        assert service._changed.wait_for(
+            lambda: not service._queue and service._active is None, timeout=40
+        )
+    path = ROOT + "/jobs/" + job
+    item = client.get(path + "/detail").json()
+    assert item["status"] == "finished", item.get("error")
+    assert item["export_status"] == "ready", item["audit"]
+    assert item["summary"]["runtime_devices"]["board"] == "cpu"
+    assert "observations" not in item and "original_report" not in item
+    return path, item
+
+
+def test_image_evidence_and_export(client, image_bytes):
+    pytest.importorskip("numpy")
+    client.app.state.football.models = _Models()
+    bits = image_bytes(fmt="PNG")
+    path, item = _wait(client, _post(client, bits))
+    assert client.get(path + "/source").content == bits
+    page = client.get(path + "/frames?limit=1").json()
+    assert page["total"] == 1 and page["items"][0]["start_ms"] == 0
+    for kind in ("mask", "original", "overlay"):
+        data = client.get(path + "/frames/0/" + kind)
+        assert data.status_code == 200
+        assert hashlib.sha256(data.content).hexdigest() == page["items"][0][kind + "_sha256"]
+        assert data.headers["x-content-type-options"] == "nosniff"
+    assert client.get(path + "/frames/0/other").status_code == 422
+    assert client.get(path + "/frames/2/mask").status_code == 404
+    archive = item["exports"][0]
+    download = client.get(path + "/exports/" + archive["archive"])
+    assert hashlib.sha256(download.content).hexdigest() == archive["archive_sha256"]
+    with ZipFile(BytesIO(download.content)) as out:
+        assert out.testzip() is None and "report.md" in out.namelist()
+    assert (
+        client.post(
+            path + "/revisions",
+            json={"expected_revision": 1, "operator": "一", "reason": "二", "reviews": []},
+        ).status_code
+        == 409
+    )
+    assert client.post(path + "/stop").status_code == 409
+    assert client.post(path + "/cancel").status_code == 409
+    assert (
+        client.post(
+            path + "/exports",
+            json={"expected_revision": 1, "expected_seq": 0, "approve_assist": True},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(path + "/exports", json={"expected_revision": 1, "expected_seq": 0}).status_code
+        == 200
+    )
+    assert client.get(path + "/report?revision=3").status_code == 404
+
+
+def _video(tmp_path):
+    np = pytest.importorskip("numpy")
+    cv2 = pytest.importorskip("cv2")
+    src = tmp_path / "clip.avi"
+    sink = cv2.VideoWriter(str(src), cv2.VideoWriter_fourcc(*"MJPG"), 10, (96, 48))
+    if not sink.isOpened():
+        pytest.skip("本机不支持 MJPEG")
+    try:
+        for i in range(21):
+            sink.write(np.full((48, 96, 3), 42 + i, dtype=np.uint8))
+    finally:
+        sink.release()
+    return src.read_bytes()
+
+
+def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):
+    roles = {"ISSUER": "investigator", "A": "buyer", "B": "seller"}
+    keys = {role: secrets.token_urlsafe(32) for role in roles}
+    for role, name in roles.items():
+        prefix = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+        monkeypatch.setenv(prefix + "ID", name)
+        monkeypatch.setenv(prefix + "TOKEN_SHA256", hashlib.sha256(keys[role].encode()).hexdigest())
+    with TestClient(create_app()) as client:
+        client.app.state.football.models = _Models()
+        path, item = _wait(client, _post(client, _video(tmp_path), "clip.avi"))
+        assert item["report"]["observed_ms"] > 0 and item["report"]["brands"] == []
+        assert client.get(path + "/frames?limit=1&offset=1").json()["items"][0]["frame_index"] > 0
+        assert client.get(path + "/report").json() == item["report"]
+        view = client.get(path + "/acceptance").json()
+
+        def act(action, role, **kwargs):
+            return client.post(
+                path + "/" + action,
+                headers={"X-Football-Credential": keys[role]},
+                json={
+                    "actor": roles[role],
+                    "expected_revision": view["revision"],
+                    "expected_seq": view["seq"],
+                    **kwargs,
+                },
+            )
+
+        terms = {
+            "contract_id": "demo",
+            "video_id": item["video_id"],
+            "brand_id": "brand",
+            "party_a": {"id": "buyer", "name": "甲方"},
+            "party_b": {"id": "seller", "name": "乙方"},
+            "metric": "equivalent_seconds",
+            "condition": "gte",
+            "minimum_seconds": "2.0",
+        }
+        assert act("terms", "A", terms=terms).status_code == 403
+        reply = act("terms", "ISSUER", terms=terms)
+        assert reply.status_code == 200, reply.text
+        assert act("publish", "ISSUER").status_code == 409
+        view = reply.json()
+        assert view["result"]["met"] is None
+        view = act("publish", "ISSUER").json()
+        frozen = view["current"]
+        for role in ("A", "B"):
+            result = act(
+                "decisions",
+                role,
+                version=frozen["version"],
+                sha256=frozen["sha256"],
+                decision="confirm",
+            )
+            assert result.status_code == 200, result.text
+            view = result.json()
+        assert view["state"] == "accepted" and view["result"]["met"] is None
+        pub = client.get(path + "/publication").json()
+        assert client.post(ROOT + "/verify", json=pub).json()["current"]
+        assert not any(k in json.dumps(pub) for k in keys.values())
+        monkeypatch.setattr(
+            football_routes, "assist_report", lambda *a, **kw: pytest.fail("no approval")
+        )
+        assert (
+            client.post(
+                path + "/exports",
+                json={"expected_revision": 1, "expected_seq": 0, "approve_assist": True},
+            ).status_code
+            == 409
+        )
+        release = client.post(
+            path + "/exports", json={"expected_revision": 1, "expected_seq": view["seq"]}
+        )
+        assert release.json()["acceptance_status"] == "accepted"
+        change = {
+            "expected_revision": 1,
+            "operator": "复核",
+            "reason": "据约调整",
+            "rules": {"version": "updated", "min_duration_ms": 250},
+        }
+        assert client.post(path + "/revisions", json=change).json()["revision"] == 2
+        assert client.post(path + "/revisions", json=change).status_code == 409
+        assert len(client.get(path + "/revisions").json()) == 2
+        assert not client.post(ROOT + "/verify", json=pub).json()["current"]
+        assert client.get(path + "/acceptance").json()["state"] == "stale"

@@ -30,13 +30,15 @@ from odp_api.batches import BatchRunner
 from odp_api.config import DEFAULT_HOST, DEFAULT_PORT, MAX_IMAGE_BYTES, MB, ApiConfig
 from odp_api.db import api_dir
 from odp_api.errors import install_error_handlers
+from odp_api.football_jobs import FootballJobs
+from odp_api.football_routes import router as football_router
 from odp_api.limits import BodyLimit
 from odp_api.routes import router
 from odp_api.state import AppState
 from odplatform.common.errors import OdpError
 from odplatform.common.fileio import atomic_write_text
 from odplatform.common.logs import add_file_handler, setup_logging
-from odplatform.common.paths import ENV_HOME, clear_cache, get_workspace
+from odplatform.common.paths import ENV_HOME, area_dir, clear_cache, get_workspace
 
 logger = logging.getLogger(__name__)
 API_PREFIX = "/api/v1"  # IF-APP-01：所有接口以 /api/v1/ 开头
@@ -50,18 +52,27 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         state = AppState.open(config)
         runner = BatchRunner(state)
-        runner.start()
-        app.state.odp, app.state.batches = state, runner
         try:
-            yield
+            football = FootballJobs(
+                area_dir("var") / "football", max_upload_bytes=config.max_football_bytes
+            )
+            app.state.football = football
+            try:
+                runner.start()
+                app.state.odp, app.state.batches = state, runner
+                try:
+                    yield
+                finally:
+                    runner.stop()
+            finally:
+                football.close()
         finally:
-            runner.stop()
             state.close()
 
     app = FastAPI(
-        title="ODPlatform Web 后端",
+        title="场边视界 · 本机分析服务",
         version=__version__,
-        description="上传检测、批量检测、历史与统计。检测逻辑全部在核心库 odplatform 里，这里只是接口。",
+        description="本机足球录像、直播任务、证据复核和合同发布。保留平台检测、历史与统计接口。",
         openapi_url=f"{API_PREFIX}/openapi.json",
         docs_url=f"{API_PREFIX}/docs",
         redoc_url=None,
@@ -69,11 +80,14 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
     )
     install_error_handlers(app)
     app.include_router(router, prefix=API_PREFIX)
+    app.include_router(football_router, prefix=API_PREFIX)
     app.add_middleware(
         BodyLimit,
         limits={
             ("POST", f"{API_PREFIX}/detections"): MAX_IMAGE_BYTES + MB,  # 多给 1 MB：表单本身的开销
             ("POST", f"{API_PREFIX}/batches"): config.max_batch_bytes,
+            ("POST", f"{API_PREFIX}/football/jobs"): config.max_football_bytes + MB,
+            ("POST", f"{API_PREFIX}/football/verify"): 128 * MB,
         },
     )
     if config.web_dir is not None:

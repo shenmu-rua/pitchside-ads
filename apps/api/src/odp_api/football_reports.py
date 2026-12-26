@@ -360,7 +360,39 @@ class FootballReports:
     def export(self, job_id: str, *, assist: dict | None = None) -> dict:
         return self._export(job_id, assist=assist, expected=None)
 
-    def _export(self, job_id, *, assist, expected):
+    def release(
+        self,
+        job_id: str,
+        *,
+        expected_revision: int,
+        expected_seq: int,
+        approve_assist: bool,
+        assist_fn,
+    ) -> dict:
+        """Only transmit an explicitly approved aggregate for the exact reviewed revision."""
+        with self._export_lock:
+            visible = self.acceptance.get(job_id)
+            if visible["revision"] != expected_revision or visible["seq"] != expected_seq:
+                raise StoreConflict("报告或签认已改变，请刷新后再导出")
+            current = _published(self.store.get(job_id))
+            if current["revision"] != expected_revision:
+                raise StoreConflict("当前修订已改变，请重新核对")
+            assisted = None
+            if approve_assist:
+                # No video, credentials or identifying text ever cross this boundary.
+                if current["source_kind"] == "image":
+                    raise ApiError(400, "单帧诊断没有需要外部排序的曝光指标")
+                assisted = assist_fn(self.report(job_id, expected_revision), approved=True)
+            result = self._export(
+                job_id, assist=assisted, expected=expected_revision, expected_seq=expected_seq
+            )
+            return {
+                **result,
+                "assist_mode": assisted["mode"] if assisted else "local",
+                "assist_reason": assisted["reason"] if assisted else "not_approved",
+            }
+
+    def _export(self, job_id, *, assist, expected, expected_seq=None):
         with self._export_lock:
             row = _published(self.store.get(job_id, detail=True))
             revision = row["revision"]
@@ -368,7 +400,9 @@ class FootballReports:
                 raise StoreConflict("请刷新报告后重试")
             folder = job_dir(self.root, job_id)
             acceptance = self.acceptance.get(job_id)
-            if acceptance["revision"] != revision:
+            if acceptance["revision"] != revision or (
+                expected_seq is not None and acceptance["seq"] != expected_seq
+            ):
                 raise StoreConflict("修订已改变，请刷新后重试")
             bundle = None
             if acceptance["state"] in ("pending", "accepted", "returned"):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections import deque
 from contextlib import contextmanager, suppress
 from dataclasses import asdict, dataclass, field
@@ -376,9 +377,14 @@ class FootballJobs(FootballReports):
             if not task.stream:
                 source_file(folder, config["source"])
             loaded.verify()
+            devices = {}
+            for key in ("board", "logo", "brand"):
+                observed = getattr(getattr(loaded, key, None), "device", None)
+                value = str(observed)
+                devices[key] = value if re.fullmatch(r"cpu|mps|cuda(?::[0-9]+)?", value) else None
             del loaded
             task.stage = "核对报告及证据清单"
-            summary = summarize(result.summary, result.report)
+            summary = summarize({**result.summary, "runtime_devices": devices}, result.report)
             if len(_json(result.observations).encode("utf-8")) > MAX_REPORT:
                 raise ApiError(413, "观察记录超过可复核范围")
             frames = _safe(canonical_json(result.frames)).encode("utf-8")

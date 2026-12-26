@@ -1,0 +1,308 @@
+"""本机核验工作台。对外只使用任务 ID、验证引用和原帧号。"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Annotated, Literal
+
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    Path,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
+from fastapi.responses import FileResponse
+from fastapi.routing import APIRoute
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from odp_api import football_schemas as spec
+from odp_api.errors import ERROR_RESPONSES, ApiError
+from odp_api.football_jobs import FootballJobs
+from odp_api.football_services import assist_report, authorize, require_role, service_status
+
+_BYTES = {
+    "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}
+}
+_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+_FOOTBALL_ERRORS = {
+    **ERROR_RESPONSES,
+    **{
+        status: {**ERROR_RESPONSES[400], "description": title}
+        for status, title in (
+            (401, "缺少本机访问密钥"),
+            (403, "来源、角色或签认身份不足"),
+            (429, "队列已满"),
+        )
+    },
+}
+
+
+class PrivateRoute(APIRoute):
+    """先鉴权，再读取或暂存请求体。身份和凭据不从 URL 接收。"""
+
+    def get_route_handler(self) -> Callable:
+        original = super().get_route_handler()
+
+        async def guarded(request: Request) -> Response:
+            required = "read" if request.method == "GET" else "operate"
+            if self.name in {"release", "source_file"}:
+                required = "admin"
+            if self.name == "verify_contract":
+                required = "read"
+            authorize(request, required)
+            if any(
+                k.lower() in {"credential", "token", "x-api-key", "api_key", "key", "authorization"}
+                for k in request.query_params
+            ):
+                raise ApiError(400, "请勿在地址中传入凭据")
+            response = await original(request)
+            response.headers.update(_HEADERS)
+            return response
+
+        return guarded
+
+
+router = APIRouter(
+    prefix="/football", tags=["足球播出核验"], route_class=PrivateRoute, responses=_FOOTBALL_ERRORS
+)
+JobId = Annotated[str, Path(pattern=r"^[0-9a-f]{32}$")]
+Offset = Annotated[int, Query(ge=0, le=2**63 - 1)]
+Positive = Annotated[int, Query(ge=1, le=2**31 - 1)]
+Read = Annotated[str, Depends(require_role("read"))]
+Token = Annotated[
+    str | None,
+    Header(
+        alias="X-Football-Credential",
+        max_length=512,
+        description="当前操作者独立保管的验收凭据。未配置只允许无署名草稿。",
+    ),
+]
+
+
+def _jobs(request: Request) -> FootballJobs:
+    return request.app.state.football
+
+
+Jobs = Annotated[FootballJobs, Depends(_jobs)]
+
+
+def _identity(request: Request, credential: str | None) -> str:
+    if len(request.headers.getlist("x-football-credential")) > 1:
+        raise ApiError(403, "不能同时指定多份验收凭据")
+    return credential or ""
+
+
+@router.get("/catalog", summary="查看可选模型、直播别名、功能开关和容量限制")
+def catalog(jobs: Jobs, role: Read) -> spec.Catalog:
+    return spec.Catalog(
+        **jobs.catalog(),
+        services=service_status(),
+        role=role,
+        acceptance_ready=jobs.acceptance.ready,
+        recovered=jobs.recovered,
+    )
+
+
+@router.get("/jobs", summary="浏览本机任务和进度")
+def jobs_index(
+    jobs: Jobs,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Offset = 0,
+    status: spec.State | None = None,
+) -> spec.Tasks:
+    return jobs.list_jobs(limit=limit, offset=offset, status=status)
+
+
+@router.post("/jobs", status_code=202, summary="上传一份录像或诊断图片，按固定验证来源排队")
+async def submit_file(
+    request: Request,
+    jobs: Jobs,
+    file: Annotated[UploadFile, File(description="本地录像，或仅用于单帧诊断的图片")],
+    options: Annotated[
+        str, Form(max_length=131072, description="Selection 对象的 JSON 文本，与直播接口共用选项")
+    ],
+) -> spec.Task:
+    form = await request.form()
+    if sorted(k for k, _ in form.multi_items()) != ["file", "options"]:
+        raise ApiError(400, "每次仅接收一份素材和一份分析配置")
+    try:
+        selection = spec.Selection.model_validate_json(options)
+    except ValidationError:
+        raise ApiError(422, "分析配置无效，请检查完整模型编号、采样率和规则字段") from None
+    return await run_in_threadpool(
+        jobs.submit_file,
+        file.file,
+        filename=file.filename or "",
+        **selection.model_dump(exclude_none=True),
+    )
+
+
+@router.post("/streams", status_code=202, summary="从本机允许的直播源启动任务")
+def submit_stream(jobs: Jobs, body: spec.Stream) -> spec.Task:
+    return jobs.submit_stream(**body.model_dump(exclude_none=True))
+
+
+@router.get("/jobs/{job_id}", summary="查询进度")
+def progress(jobs: Jobs, job_id: JobId) -> spec.Task:
+    return jobs.get(job_id)
+
+
+@router.get("/jobs/{job_id}/detail", summary="获取当前报告、模型配置、审计和已发布的归档")
+def job_detail(jobs: Jobs, job_id: JobId) -> spec.Item:
+    # Do not send a second copy of the original observations or the full first report.
+    return spec.Item.model_validate(jobs.get(job_id, detail=True))
+
+
+@router.post("/jobs/{job_id}/stop", summary="正常结束直播并保留已分析片段")
+def stop_stream(jobs: Jobs, job_id: JobId) -> spec.Task:
+    return jobs.stop(job_id)
+
+
+@router.post("/jobs/{job_id}/cancel", summary="取消等待或运行中的分析，不发布报告")
+def cancel_job(jobs: Jobs, job_id: JobId) -> spec.Task:
+    return jobs.cancel(job_id)
+
+
+@router.get("/jobs/{job_id}/frames", summary="按采样顺序读取源时间、面积、候选和证据索引")
+def samples(
+    jobs: Jobs, job_id: JobId, limit: Annotated[int, Query(ge=1, le=200)] = 100, offset: Offset = 0
+) -> spec.Samples:
+    return jobs.frames(job_id, limit=limit, offset=offset)
+
+
+@router.get(
+    "/jobs/{job_id}/frames/{frame_index}/{kind}",
+    summary="按原始帧号读取已核对摘要的图片",
+    responses={200: _BYTES},
+    response_class=FileResponse,
+)
+def evidence(
+    jobs: Jobs,
+    job_id: JobId,
+    frame_index: Annotated[int, Path(ge=0, le=2**63 - 1)],
+    kind: Literal["original", "overlay", "mask"],
+) -> FileResponse:
+    selected = jobs.evidence(job_id, frame_index, kind)
+    return FileResponse(selected, media_type="image/png" if kind == "mask" else "image/jpeg")
+
+
+@router.get(
+    "/jobs/{job_id}/source",
+    summary="管理员取回已登记的原始文件",
+    responses={200: _BYTES},
+    response_class=FileResponse,
+)
+def source_file(jobs: Jobs, job_id: JobId) -> FileResponse:
+    path = jobs.source(job_id)
+    return FileResponse(
+        path, media_type="application/octet-stream", filename=f"source-{job_id}{path.suffix}"
+    )
+
+
+@router.get("/jobs/{job_id}/revisions", summary="版本记录和修改理由")
+def revisions(jobs: Jobs, job_id: JobId) -> list[spec.Object]:
+    return jobs.history(job_id)
+
+
+@router.get("/jobs/{job_id}/report", summary="读取指定修订，默认当前版")
+def report(jobs: Jobs, job_id: JobId, revision: Positive | None = None) -> spec.Object:
+    return jobs.report(job_id, revision)
+
+
+@router.post("/jobs/{job_id}/revisions", summary="用完整复核集合、规则或费率重算，未传项沿用")
+def revise(jobs: Jobs, job_id: JobId, body: spec.Revision) -> spec.Item:
+    return spec.Item.model_validate(jobs.revise(job_id, **body.model_dump(exclude_none=True)))
+
+
+@router.post("/jobs/{job_id}/exports", summary="出具当前版本的离线核验包。外部汇总排序需单次批准")
+def release(jobs: Jobs, job_id: JobId, body: spec.Release) -> spec.Object:
+    return jobs.release(
+        job_id,
+        expected_revision=body.expected_revision,
+        expected_seq=body.expected_seq,
+        approve_assist=body.approve_assist,
+        assist_fn=assist_report,
+    )
+
+
+@router.get(
+    "/jobs/{job_id}/exports/{archive}",
+    summary="下载已登记且摘要一致的核验包",
+    responses={200: _BYTES},
+    response_class=FileResponse,
+)
+def archive_file(
+    jobs: Jobs,
+    job_id: JobId,
+    archive: Annotated[str, Path(pattern=r"^r[1-9][0-9]{0,18}-[a-f0-9]{16}\.zip$")],
+) -> FileResponse:
+    return FileResponse(
+        jobs.archive(job_id, archive), media_type="application/zip", filename=archive
+    )
+
+
+@router.get("/jobs/{job_id}/acceptance", summary="核对条款、争议、版本和双方意见")
+def acceptance(jobs: Jobs, job_id: JobId) -> spec.Object:
+    return jobs.acceptance.get(job_id)
+
+
+@router.post("/jobs/{job_id}/terms", summary="记录出具人约定或未署名合同草稿")
+def terms(
+    jobs: Jobs, job_id: JobId, request: Request, body: spec.Agreement, credential: Token = None
+) -> spec.Object:
+    return jobs.acceptance.save_terms(
+        job_id, credential=_identity(request, credential), **body.model_dump()
+    )
+
+
+@router.post("/jobs/{job_id}/disputes", summary="合同一方提出争议")
+def dispute(
+    jobs: Jobs, job_id: JobId, request: Request, body: spec.Dispute, credential: Token = None
+) -> spec.Object:
+    return jobs.acceptance.dispute(
+        job_id, credential=_identity(request, credential), **body.model_dump()
+    )
+
+
+@router.post("/jobs/{job_id}/resolve", summary="出具人说明处置依据")
+def resolve(
+    jobs: Jobs, job_id: JobId, request: Request, body: spec.Resolution, credential: Token = None
+) -> spec.Object:
+    return jobs.acceptance.resolve(
+        job_id, credential=_identity(request, credential), **body.model_dump()
+    )
+
+
+@router.post("/jobs/{job_id}/publish", summary="出具人发布可供双方核验的快照")
+def publish(
+    jobs: Jobs, job_id: JobId, request: Request, body: spec.Stamp, credential: Token = None
+) -> spec.Object:
+    return jobs.acceptance.publish(
+        job_id, credential=_identity(request, credential), **body.model_dump()
+    )
+
+
+@router.post("/jobs/{job_id}/decisions", summary="当前合同一方确认或退回指定摘要对应的版本")
+def decide(
+    jobs: Jobs, job_id: JobId, request: Request, body: spec.Decision, credential: Token = None
+) -> spec.Object:
+    return jobs.acceptance.decide(
+        job_id, credential=_identity(request, credential), **body.model_dump()
+    )
+
+
+@router.get("/jobs/{job_id}/publication", summary="获取可独立核对的发布快照")
+def publication(jobs: Jobs, job_id: JobId, version: Positive | None = None) -> spec.Object:
+    return jobs.acceptance.export(job_id, version=version)
+
+
+@router.post("/verify", summary="与本机原库核对已有快照和意见是否仍为当前版本")
+def verify_contract(jobs: Jobs, body: spec.Object) -> spec.Object:
+    return jobs.acceptance.verify(body)

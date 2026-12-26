@@ -16,6 +16,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from odp_api.football_acceptance import AcceptanceDenied
+from odp_api.football_store import StoreConflict, StoreNotFound
 from odp_api.schemas import ErrorBody
 from odplatform.common.errors import OdpError, RunNotFoundError
 from odplatform.models.catalog import ExportNotFoundError, ModelNotFoundError
@@ -25,6 +27,9 @@ logger = logging.getLogger(__name__)
 
 # 核心库错误 → 状态码。按顺序找第一个匹配的；都不匹配时是 400
 STATUS_BY_ERROR: tuple[tuple[type[OdpError], int], ...] = (
+    (StoreNotFound, 404),
+    (StoreConflict, 409),
+    (AcceptanceDenied, 403),
     (ModelNotFoundError, 404),
     (RunNotFoundError, 404),
     (PredictorUnavailableError, 409),
@@ -89,6 +94,8 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if request.url.path.startswith("/api/v1/football/"):
+            return _body(422, "核验请求字段或取值不符合接口要求", "核对任务、时间范围和版本后重试")
         return _body(
             422, _validation_message(list(exc.errors())), "对照接口文档 /api/v1/docs 检查参数"
         )
