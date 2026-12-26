@@ -43,6 +43,8 @@ uv run --no-sync python scripts/smoke.py
 | `scripts/verify_training.py` | 对照模型卡、发布版本、每轮 CSV 与 MLflow 归档。只对本地可信权重启用反序列化核验 |
 | `tests/eval/test_board_masks.py`、`test_board_negatives.py`、`test_logo_obb.py` | 用已知几何检查指标、模拟隔离与测试集校准限制，分割和旋转框各自保存专项结果 |
 
+使用 `uv run --no-sync python scripts/verify_football_eval.py <专项评估完整引用>`，在 CPU 上按发布清单和原始标注重算已保存预测的指标。支持 `mask-eval` 和 `obb-eval`，复核测试集时同步复核所用的验证归档。分割仅保存入选阈值的掩膜，其他候选可核对统计关系和选优规则。第一份分割归档需另传[实验文档](soccernet-training.md)中的 `--masks-fp` 与 `--predictions-sha256` 才能核对外部保留的文件摘要。复核不重新推理，不创建新评估。
+
 ## 毕设指南中的后续验收项
 
 | 交付物 | 后续证据 |
