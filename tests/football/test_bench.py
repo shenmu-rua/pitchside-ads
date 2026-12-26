@@ -92,3 +92,26 @@ def test_sync_both_sides_and_exclude_comparison(monkeypatch):
     for shift, score, agrees in ((1e-4, 0.700001, True), (0.01, 0.7, False), (0, 0.71, False)):
         out = [{"quad": [v + shift for v in points], "score": score}]
         assert bench._matches("obb", out, expected) is agrees
+
+
+@pytest.mark.parametrize("change", ["metrics", "jsonl", "mask", "image"])
+def test_replay_detects_changed_inputs_or_cached_references(boards, monkeypatch, change):
+    val = board_masks.evaluate_board_masks(boards.card.ref, thresholds=[0.8], device="cpu")
+    folder = runs_dir() / val["ref"]
+    real = bench._references
+
+    def alter_after_load(target, directory, threshold):
+        expected = real(target, directory, threshold)
+        sid = target.samples[0].id
+        path = {
+            "metrics": folder / "metrics.json",
+            "jsonl": folder / "predictions.jsonl",
+            "mask": folder / "masks" / sid,
+            "image": target.images / sid,
+        }[change]
+        path.write_bytes(path.read_bytes() + b" ")
+        return expected
+
+    monkeypatch.setattr(bench, "_references", alter_after_load)
+    with pytest.raises(ConfigError, match=r"校准|验证"):
+        bench.benchmark_football(boards.card.ref, val["ref"], warmup=1, passes=2)

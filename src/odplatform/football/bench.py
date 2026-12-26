@@ -8,13 +8,45 @@ from pathlib import Path
 from PIL import Image
 
 from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_jsonl, write_json, write_jsonl
-from odplatform.common.fingerprint import fingerprint_of, hash_file
+from odplatform.common.fileio import read_json, read_jsonl, write_json, write_jsonl
+from odplatform.common.fingerprint import (
+    canonical_json,
+    fingerprint_folder,
+    fingerprint_of,
+    hash_file,
+)
 from odplatform.common.paths import runs_dir
 from odplatform.common.perf import latency_summary
-from odplatform.common.run import start_run
+from odplatform.common.run import RUN_FILE, start_run
 from odplatform.eval.gate import EvalTarget
 from odplatform.football.inference import CalibratedPredictor, validation_source
+
+
+def _validation_files(folder, val, items, task):
+    """只复核本次验证图和校准归档，在预热前与全部计时后分别调用。"""
+    meta = read_json(folder / RUN_FILE)
+    metric = folder / "metrics.json"
+    sha = hash_file(metric)
+    if (
+        meta.get("ref") != val["ref"]
+        or meta.get("status") != "succeeded"
+        or meta.get("summary", {}).get("part") != "val"
+        or meta.get("summary", {}).get("metrics_sha256") != sha
+        or canonical_json(read_json(metric)) != canonical_json(val)
+    ):
+        raise ConfigError("校准指标与已核对的验证记录不一致")
+    files = {
+        "calibration_sha256": sha,
+        "predictions_sha256": hash_file(folder / "predictions.jsonl"),
+        "input_images_fp": fingerprint_of([[name, hash_file(path)] for name, path, _ in items]),
+    }
+    if task == "segment":
+        files["masks_fp"] = fingerprint_folder(folder / "masks")
+    # 首次分割校准的指标缺少逐帧摘要。仍记录当前快照并核对测速前后是否一致。
+    for key in ("predictions_sha256", "masks_fp"):
+        if key in val and val[key] != files.get(key):
+            raise ConfigError("逐帧验证参考与校准摘要不一致")
+    return files
 
 
 def _references(target: EvalTarget, folder: Path, threshold: float):
@@ -119,13 +151,14 @@ def benchmark_football(model: str, calibration: str, *, warmup: int = 15, passes
     items = [(s.id, target.images / s.id, (s.width, s.height)) for s in target.samples]
     ref = val["ref"]
     folder = runs_dir() / ref
+    files = _validation_files(folder, val, items, target.model.card.task)
     expected = _references(target, folder, val["threshold"])
     runner = CalibratedPredictor(target.model, val)
     config = {
         "model": val["model"],
         "calibration": ref,
         "weights_sha256": val["weights_sha256"],
-        "calibration_sha256": hash_file(folder / "metrics.json"),
+        **files,
         "dataset": val["dataset"],
         "split_fp": val["split_fp"],
         "part": "val",
@@ -148,9 +181,9 @@ def benchmark_football(model: str, calibration: str, *, warmup: int = 15, passes
         rows, hardware, peak = _measure(runner, items, expected, val["device"], warmup, passes)
         if (
             hash_file(target.model.weights) != config["weights_sha256"]
-            or hash_file(folder / "metrics.json") != config["calibration_sha256"]
+            or _validation_files(folder, val, items, runner.task) != files
         ):
-            raise ConfigError("测速过程中权重或校准记录发生变化")
+            raise ConfigError("测速过程中权重、验证图或校准记录发生变化")
         raw = run.path("latency.jsonl")
         write_jsonl(raw, rows)
         stats = latency_summary([r["latency_ns"] / 1e9 for r in rows])
