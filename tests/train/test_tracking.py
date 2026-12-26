@@ -133,3 +133,32 @@ def test_train_ui_without_mlflow_explains_how_to_install(workspace):
     """没装 mlflow：报错并提示安装方式。"""
     result = CliRunner().invoke(cli, ["train", "ui"])
     assert result.exit_code == 1 and "uv sync --extra train" in result.stderr
+
+
+@pytest.mark.parametrize("phase", [None, "create_experiment", "log_metrics", "log_artifact"])
+@pytest.mark.parametrize("initial", [None, "file:///isolated-caller"])
+def test_restore_tracking_uri_on_success_or_failure(
+    dataset_version, fake_mlflow, monkeypatch, phase, initial
+):
+    key = "MLFLOW_TRACKING_URI"
+    if initial is None:
+        monkeypatch.delenv(key, raising=False)
+    else:
+        monkeypatch.setenv(key, initial)
+    module = sys.modules["mlflow"]
+    settings = []
+
+    def change(uri):
+        settings.append(uri)
+        if uri is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = uri
+
+    monkeypatch.setattr(module, "is_tracking_uri_set", lambda: key in os.environ, raising=False)
+    monkeypatch.setattr(module, "get_tracking_uri", lambda: os.environ.get(key), raising=False)
+    monkeypatch.setattr(module, "set_tracking_uri", change)
+    fake_mlflow.broken["at"] = phase
+    train(dataset_version)
+    assert len(settings) == 2 and settings[0].startswith("sqlite:") and settings[1] == initial
+    assert os.environ.get(key) == initial

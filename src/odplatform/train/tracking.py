@@ -78,6 +78,8 @@ class Tracker:
         self.uri: str | None = None
         self._mlflow: Any = None
         self._run: Run | None = None
+        self._previous_uri: str | None = None
+        self._manages_uri = False
 
     def start(self, run: Run, config: Mapping[str, Any]) -> str | None:
         """开始记录：写入实际生效的配置和平台运行的引用，把 MLflow 编号记进 run.json。"""
@@ -98,6 +100,13 @@ class Tracker:
             if getattr(mlflow, "active_run", lambda: None)() is not None:
                 raise RuntimeError("已存在外部 MLflow 运行，拒绝覆盖")
             self.uri = tracking_uri()
+            # set_tracking_uri 同时影响本进程和子进程环境。保存调用方显式设置的地址，
+            # 未显式设置时恢复为 None，使默认地址继续跟随工作区变化。
+            if callable(getattr(mlflow, "get_tracking_uri", None)):
+                self._previous_uri = (
+                    mlflow.get_tracking_uri() if mlflow.is_tracking_uri_set() else None
+                )
+                self._manages_uri = True
             mlflow.set_tracking_uri(self.uri)
             if (
                 mlflow.get_experiment_by_name(self.experiment) is None
@@ -148,6 +157,21 @@ class Tracker:
         except Exception as exc:
             self._fail(exc)
 
+        finally:
+            self._restore_uri()
+
+    def _restore_uri(self) -> None:
+        if not self._manages_uri:
+            return
+        self._manages_uri = False
+        try:
+            if self._mlflow.get_tracking_uri() == self.uri:
+                self._mlflow.set_tracking_uri(self._previous_uri)
+        except Exception as exc:
+            self._run.summary["tracking"] = "degraded"
+            self._run.summary["tracking_error"] = type(exc).__name__
+            logger.warning("恢复 MLflow 地址失败：%s", type(exc).__name__)
+
     def _fail(self, exc: Exception) -> None:
         logger.warning("MLflow 记录出错，之后不再记录，训练照常进行：%s", exc)
         if self.run_id:
@@ -155,6 +179,7 @@ class Tracker:
                 self._mlflow.end_run(status="FAILED")
         self._run.summary["tracking"] = "degraded"
         self._run.summary["tracking_error"] = type(exc).__name__
+        self._restore_uri()
         self.uri = None
         self.run_id = None
         self.enabled = False
