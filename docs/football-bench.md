@@ -21,3 +21,11 @@ uv run --no-sync python scripts/benchmark_football.py $model --calibration $vali
 ```
 
 每次运行保存在 `runs/<数据集>/football-bench/<运行编号>/`，包含 `config.yaml`、`run.json`、`metrics.json` 和 `latency.jsonl`。注意功耗、温度和前后台任务会影响笔记本时延。
+
+## 只读复核
+
+```powershell
+uv run --no-sync python scripts/verify_football_bench.py $benchRun --formal
+```
+
+`$benchRun` 为成功的完整 `football-bench` 引用。复核时不加载预测器，不重复推理。通过验证来源重建配置、权重摘要、图像顺序与输入文件指纹，逐条核对轮次、图片、正整数纳秒和一致性标记，重新计算耗时分布与串行帧率。加 `--formal` 会要求登记发布版本、CUDA 设备、预热 15 张，以及分割 100 张 × 3 遍或标志 13 张 × 10 遍。分割和标志的所有候选共用验证分区进行速度对照。计时发生时的功耗、同步、预热、显存峰值和预测比对依赖原测量记录，无法仅从时延序列独立证明。
