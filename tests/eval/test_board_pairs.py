@@ -448,3 +448,57 @@ def test_reject_inconsistent_archives(archives, case, monkeypatch):
     write_json(folder / "run.json", metadata)
     with pytest.raises(ConfigError):
         tool.compare(refs[:3], refs[3:])
+
+
+def test_change_accounting_matches_per_seed_and_reverses_sign():
+    labels = np.array([[1, 1, 1, 2, 3, 0, 0]], dtype=np.uint8)
+    low = np.array([[1, 0, 0, 1, 0, 1, 1]], dtype=bool)
+    high = np.array([[1, 1, 1, 0, 1, 0, 0]], dtype=bool)
+    masks = [low, high, high, high, low, high]
+    pairs = BoardPairs([1, 2, 3])
+    pairs.add("one", labels, masks)
+    report = pairs.report(draws=1)
+    parts = report["iou_decomposition"]
+    want = {
+        "short_tp": 0,
+        "long_tp": 0,
+        "other_tp": 1 / 6 + 1 / 4,
+        "background_fp": 1 / 6,
+        "net_fp": 1 / 12,
+        "occlusion_fp": -1 / 12,
+    }
+    assert set(parts) == set(want)
+    for key, value in want.items():
+        assert parts[key]["by_seed"] == pytest.approx([value, -value, 0])
+    assert np.sum([r["by_seed"] for r in parts.values()], axis=0) == pytest.approx(
+        report["scenes"]["all"]["global_iou_delta"]["by_seed"]
+    )
+
+
+def test_calibration_separates_reuse_and_reselection():
+    from odplatform.eval.board_pairs import threshold_deltas
+
+    def record(a, b):
+        return {
+            "part": "val",
+            "operator": ">=",
+            "predictor": "board-union",
+            "thresholds": [0.25, 0.50],
+            "threshold": 0.25 if a > b else 0.50,
+            "sweep": [{"threshold": 0.25, "global_iou": a}, {"threshold": 0.5, "global_iou": b}],
+        }
+
+    base = [record(0.8, 0.7), record(0.6, 0.65), record(0.5, 0.5)]
+    cand = [record(0.78, 0.85), record(0.69, 0.65), record(0.6, 0.59)]
+    d = threshold_deltas(base + cand)
+    assert d["reuse_baseline"]["by_seed"] == pytest.approx([-0.02, 0, 0.09])
+    assert d["recalibration"]["by_seed"] == pytest.approx([0.07, 0.04, 0.01])
+    assert d["same_threshold"][0]["delta"]["by_seed"] == pytest.approx([-0.02, 0.09, 0.1])
+    for key, val in (("predictor", "other"), ("thresholds", [0.1, 0.5]), ("operator", ">")):
+        assert threshold_deltas([*base, *cand[:2], {**cand[-1], key: val}]) is None
+    with pytest.raises(ConfigError):
+        threshold_deltas(base + cand[:2])
+    with pytest.raises(ConfigError):
+        threshold_deltas([*base, *cand[:2], {**cand[-1], "part": "test"}])
+    with pytest.raises(ConfigError):
+        threshold_deltas([*base, *cand[:2], {**cand[-1], "threshold": 0.7}])

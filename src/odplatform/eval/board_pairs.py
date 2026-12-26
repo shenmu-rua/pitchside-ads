@@ -135,6 +135,68 @@ def _segments(regions, hits, names):
     }
 
 
+def _split_delta(table, components):
+    """将 IoU 变化精确分为三种命中增减和三种误报增减，按两种替换顺序等权。"""
+    _, np = geometry._libraries()
+    totals = table.sum(0, dtype=np.float64)
+    tp, union = totals[..., 0], totals[..., 1]
+    hit_factor = (1 / union[0] + 1 / union[1]) / 2
+    fp_factor = (tp[0] + tp[1]) / (2 * union[0] * union[1])
+    effects = {}
+    other = tp[1] - tp[0]
+    for size in ("short", "long"):
+        part = components[f"large_oblique_side_{size}"]
+        before, after = (np.asarray(part[k]["false_negative_pixels"]["by_seed"]) for k in SIDES)
+        hits = before - after
+        effects[f"{size}_tp"] = hits * hit_factor
+        other -= hits
+    effects["other_tp"] = other * hit_factor
+    for i, name in enumerate(("background_fp", "net_fp", "occlusion_fp"), start=3):
+        effects[name] = (totals[0, :, i] - totals[1, :, i]) * fp_factor
+    expected = tp[1] / union[1] - tp[0] / union[0]
+    if not np.allclose(sum(effects.values()), expected, rtol=0, atol=1e-12):
+        raise ConfigError("逐种子像素变化分解与原图 IoU 差异不符")
+    return {key: _average(values) for key, values in effects.items()}
+
+
+def threshold_deltas(reports):
+    """输入已逐份核验且按同种子排齐的两组三份报告。仅在同类得分和相同网格下比较。"""
+    _, np = geometry._libraries()
+    if len(reports) != 6 or any(r.get("part") != "val" for r in reports):
+        raise ConfigError("需要六份验证阈值曲线")
+    first = reports[0]
+    grid = first["thresholds"]
+    predictor = first.get("predictor")
+    if not predictor or any(
+        report["thresholds"] != grid
+        or report.get("predictor") != predictor
+        or report["operator"] != first["operator"]
+        for report in reports
+    ):
+        return None
+    scores, selected = [], []
+    for report in reports:
+        sweep = report["sweep"]
+        if [r["threshold"] for r in sweep] != grid or report["threshold"] not in grid:
+            raise ConfigError("候选阈值扫描与验证网格不符")
+        scores.append([r["global_iou"] for r in sweep])
+        selected.append(grid.index(report["threshold"]))
+    baseline, candidate = np.asarray(scores, dtype=np.float64).reshape(2, 3, len(grid))
+    seeds = np.arange(3)
+    original = baseline[seeds, selected[:3]]
+    reused = candidate[seeds, selected[:3]]
+    calibrated = candidate[seeds, selected[3:]]
+    return {
+        "predictor": predictor,
+        "same_threshold": [
+            {"threshold": t, "delta": _average(candidate[:, i] - baseline[:, i])}
+            for i, t in enumerate(grid)
+        ],
+        "reuse_baseline": _average(reused - original),
+        "recalibration": _average(calibrated - reused),
+    }
+
+
 class BoardPairs:
     """每帧只解析一次真值连通域。先输入三份基线，再按相同种子顺序输入三份候选。"""
 
@@ -259,6 +321,7 @@ class BoardPairs:
             }
             for i, name in enumerate(self.names)
         ]
+        segments = _segments(np.concatenate(self.regions), np.concatenate(self.hits), self.names)
         return {
             "schema": SCHEMA,
             "seeds": list(self.seeds),
@@ -275,5 +338,6 @@ class BoardPairs:
             "scenes": {
                 k: _scene(table[take], changes[take], draws, seed) for k, take in subsets.items()
             },
-            **_segments(np.concatenate(self.regions), np.concatenate(self.hits), self.names),
+            **segments,
+            "iou_decomposition": _split_delta(table, segments["components"]),
         }

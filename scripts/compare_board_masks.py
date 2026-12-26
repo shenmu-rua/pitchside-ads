@@ -117,6 +117,7 @@ def compare(baseline, candidate, *, draws=board_pairs.DEFAULT_DRAWS, seed=board_
         **identity,
         "valid_label_fp": source.LABEL_FP["valid"],
         "archives": {"baseline": records[:3], "candidate": records[3:]},
+        "threshold_deltas": board_pairs.threshold_deltas([r.metrics for r in runs]),
         **paired.report(draws=draws, seed=seed),
     }
 
