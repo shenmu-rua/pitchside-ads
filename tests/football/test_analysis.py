@@ -1,0 +1,440 @@
+"""无权重、无网络。合成帧通过真实的足球阶段注册表。"""
+
+import hashlib
+import json
+from dataclasses import asdict, replace
+from threading import Event
+
+import pytest
+from PIL import Image
+
+from odplatform.common.errors import ConfigError
+from odplatform.common.fingerprint import canonical_json, hash_file
+from odplatform.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
+from odplatform.football.exposure import Candidate, Observation, Rate, Rules
+from odplatform.football.media import (
+    DecodedFrame,
+    MediaReader,
+    MediaSample,
+    MediaStats,
+    stream_source,
+)
+from odplatform.football.plugins import media_sampler
+from odplatform.football.plugins.brand_dino import BrandMatch
+from odplatform.football.registry import STAGES
+
+np = pytest.importorskip("numpy")
+pytest.importorskip("cv2")
+SOURCE = "c" * 64
+RULES = Rules(min_clarity=0, min_duration_ms=1)
+RATES = (Rate(0, 10000, "99.95"),)
+MATCH = BrandMatch("matched", brand_id="A", score=0.94, best_id="A")
+UNKNOWN = BrandMatch("low_margin", best_id="B", score=0.99, second_id="A", margin=0.001)
+
+
+def picture():
+    pixels = np.full((40, 96, 3), 15, dtype="uint8")
+    pixels[:, 1::4] = 220
+    return Image.fromarray(pixels)
+
+
+class Board:
+    task = "segment"
+
+    def __init__(self, visible=True):
+        self.visible = visible
+
+    def predict(self, image, size):
+        assert image.size == size and image.mode == "RGB"
+        mask = np.zeros((size[1], size[0]), dtype=bool)
+        if self.visible:
+            mask[8:32, 4:92] = True
+        return mask
+
+
+class Logo:
+    task = "obb"
+
+    def __init__(self, count=1):
+        self.count = count
+        self.calls = 0
+
+    def predict(self, image, size):
+        self.calls += 1
+        assert image.size == size
+        return [
+            {"quad": [x, 4, x + 20, 4, x + 20, 19, x, 19], "score": 0.61}
+            for x in (5, 51, -5)[: self.count]
+        ]
+
+
+class Gallery:
+    def __init__(self, *matches):
+        self.matches = list(matches)
+        self.calls = 0
+
+    def match(self, crops):
+        self.calls += 1
+        assert all(c.mode == "RGB" for c in crops)
+        return self.matches
+
+    def evidence(self):
+        return {"brands": 2, "references": 3, "threshold": 0.5, "margin": 0.1}
+
+
+def _sample(i, *, start=None, cut=0, gap=0):
+    ms = 500 * i if start is None else start
+    return MediaSample(picture(), i * 5, ms, ms + 500, cut, False, gap, ms)
+
+
+def _reader(*samples, **stats):
+    values = dict(
+        kind="file",
+        time_base="opencv_pos_msec",
+        clock_estimated=False,
+        sample_fps=2.0,
+        sampled_frames=len(samples),
+        declared_frames=len(samples) * 5,
+        decoded_frames=len(samples) * 5,
+        stop_reason="eof",
+        first_ms=0,
+        width=96,
+        height=40,
+    )
+    values.update(stats)
+    return MediaReader(MediaStats(**values), iter(samples))
+
+
+def _run(root, **kwargs):
+    if "source" not in kwargs and "reader" not in kwargs:
+        kwargs["reader"] = _reader(_sample(0))
+    defaults = dict(
+        board=Board(),
+        video_id="broadcast",
+        rules=RULES,
+        media_root=root,
+        rates=RATES,
+        source_sha256=SOURCE,
+    )
+    return run_analysis(**(defaults | kwargs))
+
+
+def _roundtrip(result):
+    payload = asdict(result)
+    assert json.loads(json.dumps(payload, allow_nan=False)) == payload
+    assert (
+        hashlib.sha256(canonical_json(result.frames).encode("utf-8")).hexdigest()
+        == result.summary["frames_sha256"]
+    )
+    observations = []
+    for row, frame in zip(result.observations, result.frames, strict=True):
+        assert row["cut_id"] == str(frame["cut_id"])
+        assert row["board_visible"] is (frame["board_pixels"] > 0)
+        candidates = [Candidate(**item) for item in row["candidates"]]
+        for candidate in candidates:
+            assert candidate.evidence_ref == f"frame:{frame['frame_index']}"
+        observations.append(Observation(**(row | {"candidates": candidates})))
+    assert STAGES.get("exposure")()("broadcast", observations, RULES, rates=RATES) == result.report
+
+
+def test_area_union_two_marks_one_brand_and_atomic_evidence(tmp_path):
+    progress = []
+    result = _run(
+        tmp_path,
+        reader=_reader(_sample(0), _sample(1)),
+        logo=Logo(3),
+        gallery=Gallery(MATCH, MATCH),
+        on_progress=lambda **p: progress.append(p),
+        config=AnalysisConfig(calibrated=True),
+    )
+    _roundtrip(result)
+    assert result.summary["board_visible_ms"] == result.report["board_visible_ms"] == 1000
+    assert result.summary["board_visible_seconds"] == 1
+    assert result.report["known_ms"] == 1000
+    assert result.report["unknown_ms"] == 0
+    assert len(result.report["evidence"]) == 4
+    assert result.report["brands"][0]["duration_ms"] == 1000
+    assert result.report["brands"][0]["valuation"]["kind"] == "scenario"
+    assert result.summary["calibrated"] and result.summary["coverage_complete"]
+    assert result.summary["evidence_complete"]
+    assert [x["processed_frames"] for x in progress] == [1, 2]
+    assert [x["processed_ms"] for x in progress] == [500, 1000]
+    assert [x["progress_ratio"] for x in progress] == [0.1, 0.6]
+    assert result.frames[1]["original"] == "frames/000000005/original.jpg"
+    for row in result.frames:
+        assert row["board_pixels"] == 24 * 88
+        assert row["area_ratio"] == 24 * 88 / (40 * 96)
+        assert row["tracks"][0]["track_id"] == 1
+        assert row["logos"][2]["reasons"] and row["logos"][2]["match"] is None
+        assert row["logos"][0]["score"] == 0.61
+        assert row["logos"][0]["quad"][:2] == [9, 12]
+        assert (
+            row["logos"][0]["match"]["score"]
+            == result.observations[0]["candidates"][0]["score"]
+            == 0.94
+        )
+        for key in ("original", "overlay", "mask"):
+            path = tmp_path / row[key]
+            assert hash_file(path) == row[key + "_sha256"]
+            with Image.open(path) as im:
+                assert im.size == (96, 40)
+                if key == "mask":
+                    assert np.array_equal(np.asarray(im), Board().predict(picture(), im.size) * 255)
+    assert (
+        sum(p.stat().st_size for p in tmp_path.rglob("*") if p.is_file())
+        == result.summary["evidence_bytes"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("visible", "count", "mode", "status", "brand", "unknown_ms", "unsearched_ms"),
+    [
+        (False, 1, "known", "no_board", "no_board", 0, 0),
+        (True, None, "none", "no_model", "no_logo_model", 0, 500),
+        (True, 0, "known", "no_logo", "no_logo", 0, 0),
+        (True, 1, "none", "detected", "no_gallery", 0, 500),
+        (True, 1, "empty", "detected", "no_gallery", 0, 500),
+        (True, 1, "reject", "detected", "unknown", 500, 0),
+        (True, 1, "known", "detected", "recognized", 0, 0),
+        (True, 2, "mixed", "detected", "mixed", 500, 0),
+    ],
+)
+def test_status_and_first_choice_is_never_a_brand(
+    tmp_path, visible, count, mode, status, brand, unknown_ms, unsearched_ms
+):
+    logo = None if count is None else Logo(count)
+    galleries = {
+        "known": Gallery(MATCH),
+        "none": None,
+        "empty": STAGES.get("brand-dino")(),
+        "reject": Gallery(UNKNOWN),
+        "mixed": Gallery(UNKNOWN, MATCH),
+    }
+    result = _run(tmp_path, board=Board(visible), logo=logo, gallery=galleries[mode])
+    _roundtrip(result)
+    row = result.frames[0]
+    assert row["logo_status"] == status
+    assert row["brand_status"] == brand
+    assert result.summary["unknown_brand_ms"] == unknown_ms
+    assert result.summary["unsearched_ms"] == unsearched_ms
+    assert result.summary["board_visible_ms"] == (500 if visible else 0)
+    if not visible:
+        assert logo.calls == 0
+    if mode in {"reject", "mixed"}:
+        assert row["logos"][0]["match"]["best_id"] == "B"
+        assert row["logos"][0]["brand_id"] is None
+    assert [b["brand_id"] for b in result.report["brands"]] == (
+        ["A"] if brand in {"recognized", "mixed"} else []
+    )
+    assert not result.summary["calibrated"]
+
+
+def test_picture_has_matches_but_never_duration_or_price(tmp_path):
+    result = _run(tmp_path, source=picture().convert("L"), logo=Logo(), gallery=Gallery(MATCH))
+    assert result.observations == []
+    assert result.report == STAGES.get("exposure")()("broadcast", [], RULES)
+    assert result.summary["media"]["kind"] == "image"
+    assert result.summary["board_visible_seconds"] == 0
+    assert result.summary["board_visible_frames"] == 1
+    (row,) = result.frames
+    assert row["end_ms"] == row["start_ms"] == row["frame_index"] == 0
+    assert row["logos"][0]["brand_id"] == "A"
+    assert not row["tracks"]
+
+
+def test_cuts_and_gaps_reset_tracks_and_intervals(tmp_path):
+    samples = _reader(_sample(0), _sample(1, cut=1), _sample(2, cut=1, start=1800, gap=800))
+    result = _run(tmp_path, reader=samples, logo=Logo(), gallery=Gallery(MATCH))
+    _roundtrip(result)
+    assert [f["tracks"][0]["track_id"] for f in result.frames] == [1, 2, 3]
+    assert result.report["brands"][0]["count"] == 3
+    assert result.report["observed_ms"] == result.summary["board_visible_ms"] == 1500
+    assert result.summary["gaps"] == 1 and result.summary["gap_ms"] == 800
+    assert not result.summary["coverage_complete"]
+
+
+def test_exact_evidence_budget_and_missing_is_explicit(tmp_path):
+    size = _run(tmp_path / "known").summary["evidence_bytes"]
+    for budget, retained in ((0, 0), (size - 1, 0), (size, 1)):
+        root = tmp_path / str(budget)
+        result = _run(
+            root, reader=_reader(_sample(0), _sample(1)), config={"max_evidence_bytes": budget}
+        )
+        assert result.summary["evidence_bytes"] == size * retained
+        assert not result.summary["evidence_complete"]
+        assert result.summary["missing_evidence_frames"] == 2 - retained
+        assert len(list(root.rglob("*.jpg"))) == retained * 2
+        assert any("预算" in s for s in result.summary["limitations"])
+        assert result.summary["board_visible_ms"] == 1000
+        for key in ("original", "overlay", "mask"):
+            assert result.frames[-1][key] is result.frames[-1][key + "_sha256"] is None
+
+
+@pytest.mark.parametrize("kind", ["stream", "file"])
+def test_source_through_registered_sampler(monkeypatch, tmp_path, kind):
+    terminated = []
+
+    def decode(source, stats, stop, **options):
+        assert options["timeout_ms"] == 1000
+        stats.first_ms = 0
+        stats.nominal_fps = 5.0
+        stats.width, stats.height = 96, 40
+        try:
+            for i, ms in enumerate((0, 200, 400, 600)):
+                stats.last_ms = ms
+                stats.decoded_frames += 1
+                yield DecodedFrame(np.asarray(picture())[:, :, ::-1].copy(), i, ms, ms, False)
+            stats.stop_reason = "disconnected" if kind == "stream" else "eof"
+        finally:
+            terminated.append(True)
+
+    monkeypatch.setattr(media_sampler, "decode_media", decode)
+    source = (
+        stream_source("studio", {"studio": "rtsp://studio.invalid/demo"})
+        if kind == "stream"
+        else tmp_path / "game.avi"
+    )
+    result = _run(
+        tmp_path, source=source, config={"media": {"sample_fps": 2.0, "timeout_ms": 1000}}
+    )
+    assert terminated == [True]
+    assert result.summary["media"]["kind"] == kind
+    assert result.summary["coverage_complete"] is (kind == "file")
+    assert result.report["observed_ms"] == (600 if kind == "stream" else 800)
+    assert result.frames[-1]["end_estimated"] is (kind == "file")
+    assert "studio.invalid" not in canonical_json(asdict(result))
+    assert "game.avi" not in canonical_json(asdict(result))
+    _roundtrip(result)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "overlap",
+        "duplicate",
+        "dimension",
+        "count",
+        "match",
+        "empty",
+        "bad_stop",
+        "stage",
+        "reader_config",
+        "url",
+        "both",
+        "no_source",
+        "failed",
+    ],
+)
+def test_invalid_input_does_not_publish(tmp_path, fault):
+    kwargs = {}
+    if fault == "overlap":
+        kwargs["reader"] = _reader(_sample(0), _sample(1, start=1))
+    elif fault == "duplicate":
+        kwargs["reader"] = _reader(_sample(0), replace(_sample(1), frame_index=0))
+    elif fault == "dimension":
+        board = Board()
+        board.predict = lambda image, size: np.zeros((1, 1), dtype=bool)
+        kwargs["board"] = board
+    elif fault == "count":
+        kwargs["reader"] = _reader(_sample(0), sampled_frames=2)
+    elif fault == "match":
+        kwargs.update(logo=Logo(2), gallery=Gallery(MATCH))
+    elif fault == "empty":
+        kwargs["reader"] = _reader()
+    elif fault == "bad_stop":
+        kwargs["reader"] = _reader(_sample(0), stop_reason="running")
+    elif fault == "stage":
+        kwargs["config"] = {"board_logos": {"no_such_param": 1}}
+    elif fault == "reader_config":
+        kwargs["config"] = {"media": {"sample_fps": 1}}
+    elif fault == "url":
+        kwargs["source"] = "rtsp://unregistered.invalid"
+    elif fault == "both":
+        kwargs.update(reader=_reader(_sample(0)), source=picture())
+    elif fault == "no_source":
+        kwargs["source"] = None
+    elif fault == "failed":
+
+        def broken(**kwargs):
+            raise ConfigError("写进度失败")
+
+        kwargs["on_progress"] = broken
+    with pytest.raises(ConfigError):
+        _run(tmp_path, **kwargs)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("when", ["start", "reader", "progress"])
+def test_cancel_does_not_commit_partial_evidence(tmp_path, when):
+    stop = Event()
+    if when == "start":
+        stop.set()
+
+    def callback(**state):
+        if when == "progress":
+            assert state["processed_frames"] == 1
+            stop.set()
+
+    reader = _reader(_sample(0), _sample(1), stop_reason="stopped" if when == "reader" else "eof")
+    with pytest.raises(AnalysisCancelled):
+        _run(tmp_path, reader=reader, stop=stop, on_progress=callback)
+    assert not list(tmp_path.iterdir())
+
+
+def test_existing_frames_are_never_overwritten(tmp_path):
+    result = _run(tmp_path)
+    with pytest.raises(ConfigError, match="存在"):
+        _run(tmp_path, board=Board(False))
+    assert hash_file(tmp_path / result.frames[0]["mask"]) == result.frames[0]["mask_sha256"]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"max_evidence_bytes": -1},
+        {"max_evidence_bytes": True},
+        {"calibrated": "yes"},
+        {"tracks": []},
+        {"extra_key": 1},
+    ],
+)
+def test_invalid_configuration(tmp_path, params):
+    with pytest.raises(ConfigError):
+        _run(tmp_path, config=params)
+
+
+def test_incomplete_stream_never_counts_as_complete(tmp_path):
+    reader = _reader(
+        _sample(0),
+        kind="stream",
+        declared_frames=None,
+        clock_estimated=True,
+        stop_reason="duration_limit",
+        duration_limited=True,
+        gaps=2,
+        gap_ms=350,
+        time_base="arrival_monotonic",
+    )
+    progress = []
+    result = _run(
+        tmp_path, reader=reader, source_sha256=None, on_progress=lambda **s: progress.append(s)
+    )
+    assert progress == [{"processed_frames": 1, "processed_ms": 500, "progress_ratio": None}]
+    assert not result.summary["coverage_complete"]
+    assert result.summary["gap_ms"] == 350
+    assert result.summary["gaps"] == 2
+    assert result.summary["source_sha256"] is None
+
+
+def test_candidate_can_be_rejected_by_rules_without_renaming_brand(tmp_path):
+    result = _run(tmp_path, logo=Logo(), gallery=Gallery(replace(MATCH, score=0.75)))
+    assert result.frames[0]["brand_status"] == "recognized"
+    assert result.report["filtered"][0]["reasons"] == ["score"]
+    assert result.report["brands"] == []
+
+
+def test_non_positive_cosine_is_not_a_positive_score(tmp_path):
+    result = _run(tmp_path, logo=Logo(), gallery=Gallery(replace(UNKNOWN, score=-0.25)))
+    assert result.frames[0]["logos"][0]["match"]["score"] == -0.25
+    assert result.observations[0]["candidates"][0]["score"] == 0.0
+    assert result.report["brands"] == []
