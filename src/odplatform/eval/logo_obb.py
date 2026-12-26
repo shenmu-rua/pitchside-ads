@@ -228,13 +228,16 @@ def evaluate_logo_obb(
     """只在 val 选择阈值，test 禁止调参，不改写模型卡和别名。"""
     if not ((part == "val" and calibration is None) or (part == "test" and calibration)):
         raise ConfigError("仅验证集可以校准，测试集必须指定 --calibration")
-    target = check_gate(model, part=part)
+    target = check_gate(model, part="val")
     identity = _identity(target)
     frozen = _freeze(calibration, identity) if calibration else None
     if frozen:
         params = frozen["params"]
         if device and device != params["device"]:
             raise ConfigError("测试设备须与验证时一致")
+        target = check_gate(model, part="test")
+        if _identity(target) != identity:
+            raise ConfigError("核对校准期间，模型或数据版本发生变化")
     else:
         defaults = EvalParams()
         params = {
@@ -272,6 +275,8 @@ def evaluate_logo_obb(
                 raise ConfigError("实际设备与验证时不一致")
             matches.append(match)
             frames.append(row)
+        if hash_file(target.model.weights) != identity["weights_sha256"]:
+            raise ConfigError("评估过程中模型权重已变化")
         threshold = frozen["threshold"] if frozen else _best_f1(matches)
         result = _summarize(matches, frames, threshold)
         by_game = {}

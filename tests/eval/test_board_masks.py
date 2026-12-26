@@ -286,3 +286,19 @@ def test_float_pixels_match_direct_thresholds():
     for bad in (field.T, field.astype(np.uint8), field + np.nan, field - 1, field + 0.25):
         with pytest.raises(ConfigError, match="概率图"):
             _score_probabilities(truth, bad, grid)
+
+
+def test_bad_calibration_does_not_request_test_samples(boards, monkeypatch):
+    from odplatform.eval import board_masks
+
+    gate = board_masks.check_gate
+    requested = []
+
+    def record(model, *, part):
+        requested.append(part)
+        return gate(model, part=part)
+
+    monkeypatch.setattr(board_masks, "check_gate", record)
+    with pytest.raises(ConfigError, match="掩膜验证"):
+        evaluate_board_masks(boards.card.ref, part="test", calibration=boards.card.ref)
+    assert requested == ["val"] and not boards.calls

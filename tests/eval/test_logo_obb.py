@@ -215,3 +215,33 @@ def test_wrong_task_or_simulated_model_refused(pilot):
 def test_only_validation_can_calibrate(part, calibration):
     with pytest.raises(ConfigError, match="校准"):
         evaluate_logo_obb("unused", part=part, calibration=calibration)
+
+
+def test_bad_device_does_not_request_test_samples(pilot, monkeypatch):
+    from odplatform.eval import logo_obb
+
+    val = evaluate_logo_obb("pilot", device="cpu")
+    gate = logo_obb.check_gate
+    requested = []
+
+    def record(model, *, part):
+        requested.append(part)
+        return gate(model, part=part)
+
+    monkeypatch.setattr(logo_obb, "check_gate", record)
+    with pytest.raises(ConfigError, match="测试设备"):
+        evaluate_logo_obb("pilot", part="test", calibration=val["ref"], device="0")
+    assert requested == ["val"] and len(pilot.calls) == 2
+
+
+def test_reject_changed_weights_during_obb_validation(pilot, monkeypatch):
+    predict = pilot.backend.predict
+
+    def replace(self, path, **kwargs):
+        result = predict(self, path, **kwargs)
+        (pilot.root / "best.pt").write_bytes(b"replaced")
+        return result
+
+    monkeypatch.setattr(pilot.backend, "predict", replace)
+    with pytest.raises(ConfigError, match="模型权重已变化"):
+        evaluate_logo_obb("pilot", device="cpu")

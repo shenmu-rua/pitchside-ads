@@ -303,7 +303,8 @@ def evaluate_board_masks(
     ):
         raise ConfigError("测试集只能使用验证运行冻结的阈值与 NMS 参数")
 
-    target = check_gate(model, part=part)
+    # 先拿验证身份核对校准。未通过之前不向评估器提供测试样本。
+    target = check_gate(model, part="val")
     labels, identity = _source(target)
     dense = _probability_model(identity)
     if dense and provided_nms:
@@ -314,6 +315,9 @@ def evaluate_board_masks(
         params = frozen["params"]
         if device and device != params["device"]:
             raise ConfigError("测试推理设备须与校准时一致")
+        target = check_gate(model, part="test")
+        if _source(target) != (labels, identity):
+            raise ConfigError("核对校准期间，模型或数据版本发生变化")
     elif dense:
         params = {"device": device, "imgsz": identity["imgsz"]}
     else:
