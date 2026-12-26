@@ -35,6 +35,53 @@ B = (0, 4, 4, 0, 5, 1, 1, 5)
 LOGO = Obj("logo", Box(0, 0, 5, 5), polygons=(A,))
 
 
+def test_near_coincident_quad_is_a_complete_detection():
+    # 仅把 10×4 的矩形绕中心旋转约 0.00001 度。OpenCV 5.1 的旧求交曾将交集算成零。
+    truth = (5, 12, 5, 8, 15, 8, 15, 12)
+    pred = (5, 11.999999, 5, 7.999999, 15, 8.000001, 15, 12.000001)
+    a, b = _quad(pred), _quad(truth)
+    assert quad_iou(a, b) == pytest.approx(1.0, abs=1e-6)
+    assert quad_iou(b, a) == pytest.approx(quad_iou(a, b), abs=1e-12)
+    gt = Obj("logo", Box(5, 8, 15, 12), polygons=(truth,))
+    m, row = _match(Sample("near.png", 20, 20, "labeled", (gt,)), [("logo", 0.9, pred)])
+    out = _summarize([m], [row], _best_f1([m]))
+    assert out["AP50"] == out["AP50-95"] == out["F1"] == 1
+
+
+def test_quad_containment_reversed_winding_and_zero_area_contacts():
+    outer = _quad((0, 0, 8, 0, 8, 8, 0, 8))
+    inner = _quad((2, 2, 2, 6, 6, 6, 6, 2))
+    assert quad_iou(inner, outer) == quad_iou(outer, inner) == 0.25
+    assert quad_iou(inner, outer, crowd=True) == 1
+    assert quad_iou(outer, inner, crowd=True) == 0.25
+    for x, y in ((8, 0), (8, 8), (9, 9)):
+        other = _quad((x, y, x + 1, y, x + 1, y + 1, x, y + 1))
+        assert quad_iou(outer, other) == quad_iou(other, outer) == 0
+
+
+def test_multi_logo_duplicate_and_confidence_tie():
+    # 两个真值，两个同分预测命中第一个。最后一个预测以 IoU=0.5 命中第二个。
+    p = (0, 0, 6, 0, 6, 4, 0, 4)
+    q = (10, 0, 16, 0, 16, 4, 10, 4)
+    r = (12, 0, 18, 0, 18, 4, 12, 4)
+    gts = (
+        Obj("logo", Box(0, 0, 6, 4), polygons=(p,)),
+        Obj("logo", Box(10, 0, 16, 4), polygons=(q,)),
+    )
+    m, row = _match(
+        Sample("multi.png", 20, 10, "labeled", gts),
+        [("logo", 0.9, p), ("logo", 0.9, p), ("logo", 0.6, r)],
+    )
+    assert m.tp[0] == [True, False, True]
+    assert m.tp[1] == [True, False, False]
+    out = _summarize([m], [row], _best_f1([m]))
+    assert (out["threshold"], out["tp"], out["fp"], out["fn"]) == (0.6, 2, 1, 0)
+    assert out["F1"] == pytest.approx(0.8)
+    ap50 = (51 + 50 * 2 / 3) / 101
+    assert out["AP50"] == pytest.approx(ap50)
+    assert out["AP50-95"] == pytest.approx((ap50 + 9 * 51 / 101) / 10)
+
+
 def test_crossing_rectangles_and_perspective():
     assert quad_iou(_quad(A), _quad(B)) == pytest.approx(1 / 7)
     assert quad_iou(_quad(A), _quad(A)) == pytest.approx(1.0)

@@ -48,13 +48,39 @@ def _quad(points: tuple[float, ...]) -> np.ndarray:
     return quad
 
 
+def _cross(a: list[float], b: list[float], p: list[float]) -> float:
+    """有向边 ab 与向量 ap 的叉积。"""
+    return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
 def quad_iou(a: np.ndarray, b: np.ndarray, *, crowd: bool = False) -> float:
-    """保留原始透视四边形。OpenCV 在连续坐标系求交，内含时也计算交集。"""
+    """连续坐标下按凸四边形各边依次裁切，避免近重合时单精度求交漏掉整块区域。"""
     import cv2
 
     area_a, area_b = cv2.contourArea(a), cv2.contourArea(b)
-    intersection, _ = cv2.intersectConvexConvex(a, b, handleNested=True)
-    intersection = max(0.0, min(intersection, area_a, area_b))
+    # tolist 转为 Python 双精度浮点数。统一裁切边方向，使内部位于各有向边的左侧。
+    polygon, clip = a.tolist(), b.tolist()
+    if _cross(clip[0], clip[1], clip[2]) < 0:
+        clip.reverse()
+    for i, end in enumerate(clip):
+        if len(polygon) < 3:
+            return 0.0
+        start = clip[i - 1]
+        kept = []
+        prev = polygon[-1]
+        d0 = _cross(start, end, prev)
+        for point in polygon:
+            d1 = _cross(start, end, point)
+            if (d0 >= 0) != (d1 >= 0):
+                t = d0 / (d0 - d1)
+                kept.append([prev[j] + t * (point[j] - prev[j]) for j in (0, 1)])
+            if d1 >= 0:
+                kept.append(point)
+            prev, d0 = point, d1
+        polygon = kept
+    # 以交集的第一个顶点为原点作三角剖分，退化为点或线时面积为零。
+    twice = sum(_cross(polygon[0], polygon[i], polygon[i + 1]) for i in range(1, len(polygon) - 1))
+    intersection = min(abs(twice) / 2, area_a, area_b)
     return intersection / (area_a if crowd else area_a + area_b - intersection)
 
 
