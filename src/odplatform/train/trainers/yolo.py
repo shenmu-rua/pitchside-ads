@@ -19,6 +19,7 @@ from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import write_json
 from odplatform.common.paths import get_workspace, pretrained_dir
 from odplatform.train.board_boundary import BoundaryHook, BoundarySpec
+from odplatform.train.optimizer_trace import OptimizerTrace, verify_trace
 from odplatform.train.registry import TRAINERS, TrainJob, TrainResult
 
 PLATFORM_KEYS = (
@@ -58,6 +59,7 @@ class UltralyticsTrainer:
         radius_px: 边缘带半径，单位为网络输入像素。
         span_px: 水平缺口向左右各自搜索的距离，单位为网络输入像素。
         logo_strip: 为单类栏内标志 OBB 训练启用四角约束长条拼接。
+        optimizer_trace: 记录固定批次 logo OBB 训练的 AdamW 更新和实际学习率。
     """
 
     def __init__(
@@ -69,11 +71,13 @@ class UltralyticsTrainer:
         radius_px: int = 4,
         span_px: int = 32,
         logo_strip: bool = False,
+        optimizer_trace: bool = False,
     ) -> None:
         if Path(model).name != model or "/" in model or "\\" in model or not model.endswith(".pt"):
             raise ConfigError("预训练权重须为 models/pretrained 下的 .pt 文件名")
         self.model = model
         self.logo_strip = logo_strip
+        self.optimizer_trace = optimizer_trace
         self.boundary = BoundarySpec(edge_gain, gap_gain, radius_px, span_px)
 
     def input_files(self) -> dict[str, Path]:
@@ -82,6 +86,8 @@ class UltralyticsTrainer:
             files["board_boundary"] = Path(__file__).resolve().parents[1] / "board_boundary.py"
         if self.logo_strip:
             files["logo_strip"] = Path(__file__).resolve().parents[1] / "logo_strip.py"
+        if self.optimizer_trace:
+            files["optimizer_trace"] = Path(__file__).resolve().parents[1] / "optimizer_trace.py"
         return files
 
     def defaults(self) -> dict[str, Any]:
@@ -134,6 +140,30 @@ class UltralyticsTrainer:
                     problems.append(f"长条拼接需关闭 framework.{key}，使用主进程记录几何变换")
             if not job.framework.get("mosaic"):
                 problems.append("长条拼接需要正数 framework.mosaic")
+        if self.optimizer_trace:
+            f = job.framework
+            if job.task != "obb" or job.classes != ("logo",):
+                problems.append("优化器记录只适用于单类 logo 四角框训练")
+            if (
+                f.get("optimizer") not in ("AdamW", "auto")
+                or (f.get("optimizer") == "AdamW" and f.get("warmup_bias_lr") != 0.0)
+                or f.get("amp") not in (False, "bf16")
+                or f.get("mosaic") != 1.0
+                or any(
+                    f.get(k)
+                    for k in (
+                        "compile",
+                        "resume",
+                        "time",
+                        "cos_lr",
+                        "rect",
+                        "mixup",
+                        "cutmix",
+                        "copy_paste",
+                    )
+                )
+            ):
+                problems.append("优化器记录需要线性 AdamW、零偏置预热、无动态缩放的固定轮次训练")
         return problems
 
     def train(
@@ -190,8 +220,19 @@ class UltralyticsTrainer:
             from odplatform.train.logo_strip import LogoStripTrainer
 
             args["trainer"] = LogoStripTrainer
-        with _mlflow_settings(job.tracking_uri):
-            results = model.train(**args)
+        trace = OptimizerTrace() if self.optimizer_trace else None
+        if trace is not None:
+            trace.attach(model)
+        try:
+            with _mlflow_settings(job.tracking_uri):
+                results = model.train(**args)
+        finally:
+            if trace is not None:
+                trace.close()
+        if trace is not None:
+            data = trace.evidence(model.trainer)
+            write_json(out / "optimizer_trace.json", data)
+            verify_trace(data, job.framework, train_images=data["train_images"])
         if hook is not None:
             write_json(out / "boundary.json", hook.evidence(model.trainer))
         if self.logo_strip:

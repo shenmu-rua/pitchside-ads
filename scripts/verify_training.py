@@ -159,6 +159,42 @@ def _check_boundary(folder, config, inputs, args):
     return {**data, "source_sha256": inputs["board_boundary_sha256"]}
 
 
+def _check_optimizer(folder, config, inputs, args, *, train_images):
+    """旧配方不追认 step。新配方按训练样本数重建应有序列，核对完整记录。"""
+    from odplatform.train.optimizer_trace import verify_trace
+
+    path = folder / "framework" / "optimizer_trace.json"
+    key = "optimizer_trace_sha256"
+    enabled = config["trainer"]["params"].get("optimizer_trace", False)
+    if not enabled:
+        _check(not path.exists() and key not in inputs, "未启用的优化器记录")
+        return None
+    _check(
+        enabled is True and args.get("task") == "obb" and _sha256(inputs.get(key)),
+        "优化器记录缺少源码摘要或任务不符",
+    )
+    framework = config["framework"]
+    for k in (
+        "optimizer",
+        "nbs",
+        "lr0",
+        "lrf",
+        "momentum",
+        "weight_decay",
+        "warmup_epochs",
+        "warmup_bias_lr",
+        "cos_lr",
+        "compile",
+    ):
+        _check(
+            k in args and type(args[k]) is type(framework[k]) and args[k] == framework[k],
+            f"优化器参数 {k} 不符",
+        )
+    data = read_json(path)
+    verify_trace(data, framework, train_images=train_images)
+    return {**{k: v for k, v in data.items() if k != "events"}, "source_sha256": inputs[key]}
+
+
 def _check_logo(folder, config, inputs, args, *, train_images):
     """核对普通旋转与长条拼接的几何参数，避免把原始增强误记成对照组。"""
     enabled = config["trainer"]["params"].get("logo_strip", False)
@@ -254,6 +290,9 @@ def _instance_evidence(entry, config, args, inputs, counts, client, trusted):
         "framework": _check_runtime(framework, args, card.task),
         "boundary": _check_boundary(folder, config, inputs, args),
         "logo_strip": _check_logo(folder, config, inputs, args, train_images=counts["train"]),
+        "optimizer_trace": _check_optimizer(
+            folder, config, inputs, args, train_images=counts["train"]
+        ),
         "epochs": _check_epochs(folder, client, card, framework),
         "checkpoint": _checkpoint(entry, framework) if trusted else None,
     }
