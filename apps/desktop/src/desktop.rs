@@ -20,6 +20,7 @@ use std::{
 
 #[cfg(debug_assertions)]
 pub(crate) mod capture;
+mod contracts;
 mod intake;
 mod library;
 mod overview;
@@ -33,6 +34,7 @@ enum Space {
     Import,
     Results,
     Review,
+    Contract,
 }
 #[derive(Default)]
 struct Workspace {
@@ -129,6 +131,8 @@ enum Event {
     Submitted(Result<Box<Job>>),
     Updated(Result<Box<Job>>),
     Saved(Result<Option<PathBuf>>),
+    Proof(Result<odp_desktop::publication::Proof>),
+    Write(Result<String>),
 }
 struct Envelope {
     epoch: u64,
@@ -149,6 +153,7 @@ pub struct Desktop {
     library: Library,
     work: Workspace,
     review: review::Review,
+    contracts: contracts::ContractDesk,
     space: Space,
     polling: Instant,
     working: bool,
@@ -173,6 +178,7 @@ impl Desktop {
             library: Library::default(),
             work: Workspace::default(),
             review: review::Review::default(),
+            contracts: contracts::ContractDesk::default(),
             space: Space::Import,
             polling: Instant::now(),
             working: false,
@@ -214,6 +220,7 @@ impl Desktop {
         self.connection.error = None;
         self.library = Library::default();
         self.work = Workspace::default();
+        self.contracts = contracts::ContractDesk::default();
         self.review.reset();
         self.space = Space::Import;
         self.confirm_abort = None;
@@ -244,13 +251,14 @@ impl Desktop {
         let Some(c) = self.connection.client.clone() else {
             return;
         };
-        if self.work.loading {
+        if self.work.loading || self.working {
             return;
         }
         self.work.loading = true;
         self.work.ticket += 1;
         if self.work.selected != id {
             self.review.reset();
+            self.contracts = contracts::ContractDesk::default();
             self.work.selected = id.to_owned();
             self.work.detail = None;
             self.work.acceptance = None;
@@ -435,6 +443,33 @@ impl Desktop {
                     Err(e) => self.error(e),
                 }
             }
+            Event::Proof(res) => {
+                self.working = false;
+                match res {
+                    Ok(proof) if proof.job == self.work.selected => {
+                        self.contracts.proof = Some(proof)
+                    }
+                    Ok(_) => self.error("发布记录不属于当前任务"),
+                    Err(err) => self.error(err),
+                }
+            }
+            Event::Write(res) => {
+                self.working = false;
+                match res {
+                    Ok(message) => {
+                        self.notice(message);
+                        self.contracts = contracts::ContractDesk::default();
+                        self.refresh(ctx, self.library.offset);
+                        self.open(ctx, &self.work.selected.clone());
+                    }
+                    Err(err) => {
+                        if err.starts_with("HTTP 409") || !err.starts_with("HTTP ") {
+                            self.work.stale = true;
+                        }
+                        self.error(err);
+                    }
+                }
+            }
             Event::Saved(r) => {
                 self.download.busy = false;
                 match r {
@@ -512,6 +547,10 @@ impl Desktop {
                 && nav(ui, "证据复核", self.space == Space::Review)
             {
                 self.space = Space::Review
+            }
+            if self.work.acceptance.is_some() && nav(ui, "合同验收", self.space == Space::Contract)
+            {
+                self.space = Space::Contract;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
@@ -664,12 +703,15 @@ impl Desktop {
                 }
                 ui.separator();
                 ui.label("本机访问密钥");
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.connection.key)
-                        .password(true)
-                        .hint_text("默认留空，仅本次会话使用")
-                        .desired_width(f32::INFINITY),
+                contracts::password(
+                    ui,
+                    &mut self.connection.key,
+                    "service-secret",
+                    "默认留空，仅本次会话使用",
                 );
+                if !self.connection.key.is_empty() && ui.small_button("清空输入").clicked() {
+                    self.connection.key = String::new();
+                }
                 ui.label(text(
                     "连接会重新读取工作区，不保存未提交的修改。签认凭据与本机访问密钥分开使用。",
                     12.,
@@ -723,6 +765,10 @@ impl eframe::App for Desktop {
             Space::Import => self.intake_ui(ctx),
             Space::Results => self.overview_ui(ctx),
             Space::Review => self.review_ui(ctx),
+            Space::Contract => self.contract_ui(ctx),
+        }
+        if self.space != Space::Contract || self.show_service {
+            self.contracts.dismiss();
         }
         self.service(ctx);
         if let Some(id) = self.confirm_abort.clone() {

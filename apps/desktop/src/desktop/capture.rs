@@ -8,7 +8,9 @@ use std::{
     path::Path,
 };
 
-const FILES: [&str; 6] = ["import", "results", "overlay", "compare", "mask", "source"];
+const FILES: [&str; 7] = [
+    "import", "results", "overlay", "compare", "mask", "source", "contract",
+];
 
 struct Capture {
     ui: Desktop,
@@ -56,6 +58,10 @@ impl Capture {
         }
         if self.current == 1 {
             return d.space == Space::Results;
+        }
+        if self.current == 6 {
+            d.space = Space::Contract;
+            return d.work.acceptance.is_some();
         }
         d.space = Space::Review;
         let Some(t) = d.review.monitor.timeline.as_mut() else {
