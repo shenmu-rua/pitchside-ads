@@ -69,6 +69,51 @@ pub fn browse() -> Result<Option<PathBuf>, String> {
     Err("请拖放本地录像或填写完整文件路径。".into())
 }
 
+#[cfg(windows)]
+pub fn save_as(name: &str) -> Result<Option<PathBuf>, String> {
+    use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+    use windows_sys::Win32::UI::Controls::Dialogs::{
+        CommDlgExtendedError, GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST,
+        OPENFILENAMEW,
+    };
+    let mut buf = vec![0u16; 32768];
+    if name.len() > 96 || name.contains(['\\', '/', ':', '\0']) {
+        return Err("归档名称无效".into());
+    }
+    let original: Vec<u16> = name.encode_utf16().collect();
+    buf[..original.len()].copy_from_slice(&original);
+    let filter: Vec<u16> = "离线核验包\0*.zip\0\0".encode_utf16().collect();
+    let ext: Vec<u16> = "zip\0".encode_utf16().collect();
+    let title: Vec<u16> = "另存核验包 · 请选择新文件名\0".encode_utf16().collect();
+    let mut options = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        lpstrFile: buf.as_mut_ptr(),
+        nMaxFile: buf.len() as u32,
+        lpstrFilter: filter.as_ptr(),
+        nFilterIndex: 1,
+        lpstrTitle: title.as_ptr(),
+        lpstrDefExt: ext.as_ptr(),
+        Flags: OFN_EXPLORER | OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST,
+        ..Default::default()
+    };
+    // SAFETY: all strings remain allocated until the modal dialog returns.
+    if unsafe { GetSaveFileNameW(&mut options) } == 0 {
+        // SAFETY: same thread, immediately after the failed dialog.
+        return if unsafe { CommDlgExtendedError() } == 0 {
+            Ok(None)
+        } else {
+            Err("无法打开另存为对话框。请填写文件路径。".into())
+        };
+    }
+    let end = buf.iter().position(|v| *v == 0).ok_or("输出路径过长")?;
+    Ok(Some(PathBuf::from(OsString::from_wide(&buf[..end]))))
+}
+
+#[cfg(not(windows))]
+pub fn save_as(_: &str) -> Result<Option<PathBuf>, String> {
+    Err("请填写新 ZIP 文件的绝对路径。".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

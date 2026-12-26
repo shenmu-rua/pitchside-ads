@@ -4,237 +4,713 @@ use crate::{
     style::*,
 };
 use eframe::egui::{self, Align, Context, Layout, Ui, vec2};
+use odp_desktop::{
+    client::{Client, Result},
+    wire::*,
+};
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
+    time::{Duration, Instant},
 };
 
-enum Event {
-    Connected(Result<Health, String>),
-    Picked(Result<Option<PathBuf>, String>),
+mod intake;
+mod library;
+mod overview;
+
+pub(super) const PAGE: usize = 50;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum Space {
+    #[default]
+    Import,
+    Results,
+}
+#[derive(Default)]
+struct Workspace {
+    selected: String,
+    detail: Option<Detail>,
+    acceptance: Option<Acceptance>,
+    loading: bool,
+    stale: bool,
+    ticket: u64,
+}
+#[derive(Default)]
+struct Library {
+    jobs: Vec<Job>,
+    total: usize,
+    offset: usize,
+    filter: String,
+    busy: bool,
+}
+struct Connection {
+    port: u16,
+    key: String,
+    client: Option<Client>,
+    catalog: Option<Catalog>,
+    health: Option<Health>,
+    connecting: bool,
+    error: Option<String>,
+}
+impl Connection {
+    fn new(port: u16) -> Self {
+        Self {
+            port,
+            key: String::new(),
+            client: None,
+            catalog: None,
+            health: None,
+            connecting: false,
+            error: None,
+        }
+    }
+    fn status(&self) -> (&'static str, egui::Color32) {
+        if self.connecting {
+            ("连接中", DIM)
+        } else if self.catalog.is_some() {
+            ("本机在线", AQUA)
+        } else if self.health.is_some() {
+            ("需授权", GOLD)
+        } else {
+            ("本机离线", GOLD)
+        }
+    }
+    fn write(&self) -> bool {
+        self.catalog.as_ref().is_some_and(|c| c.role.can_write())
+    }
+}
+#[derive(Default)]
+struct Input {
+    file: Source,
+    settings: Selection,
+    stream: bool,
+    alias: String,
+    search: String,
+    limit: bool,
+    minutes: f64,
+    picking: bool,
 }
 
+struct Snapshot {
+    detail: Detail,
+    acceptance: Option<Acceptance>,
+}
+impl Snapshot {
+    fn get(client: &Client, id: &str) -> Result<Self> {
+        let detail = client.detail(id)?;
+        let acceptance = if detail.job.done() {
+            Some(client.acceptance(id)?)
+        } else {
+            None
+        };
+        if acceptance
+            .as_ref()
+            .is_some_and(|a| a.revision != detail.job.revision)
+        {
+            return Err("读取期间报告已更新，请重新打开".into());
+        }
+        Ok(Self { detail, acceptance })
+    }
+}
+
+enum Event {
+    Connected(Result<Health>, Result<Box<(Client, Catalog)>>),
+    Index(usize, Result<Jobs>),
+    Open(u64, Result<Box<Snapshot>>),
+    Picked(Result<Option<PathBuf>>),
+    Submitted(Result<Box<Job>>),
+    Updated(Result<Box<Job>>),
+    Saved(Result<Option<PathBuf>>),
+}
+struct Envelope {
+    epoch: u64,
+    event: Event,
+}
+#[derive(Default)]
+struct Download {
+    progress: Arc<AtomicU64>,
+    busy: bool,
+    path: String,
+}
 pub struct Desktop {
-    port: u16,
-    tx: Sender<Event>,
-    rx: Receiver<Event>,
-    state: Option<Result<Health, String>>,
-    picking: bool,
-    source: Source,
+    tx: Sender<Envelope>,
+    rx: Receiver<Envelope>,
+    epoch: u64,
+    connection: Connection,
+    input: Input,
+    library: Library,
+    work: Workspace,
+    space: Space,
+    polling: Instant,
+    working: bool,
+    download: Download,
+    message: Option<(String, bool)>,
     show_service: bool,
+    show_library: bool,
+    confirm_abort: Option<String>,
 }
 impl Desktop {
     pub fn new(port: u16, ctx: &Context) -> Self {
         let (tx, rx) = mpsc::channel();
-        let mut d = Self {
-            port,
+        let mut this = Self {
             tx,
             rx,
-            state: None,
-            picking: false,
-            source: Source::default(),
-            show_service: true,
+            epoch: 0,
+            connection: Connection::new(port),
+            input: Input {
+                minutes: 10.,
+                ..Default::default()
+            },
+            library: Library::default(),
+            work: Workspace::default(),
+            space: Space::Import,
+            polling: Instant::now(),
+            working: false,
+            download: Download::default(),
+            message: None,
+            show_service: false,
+            show_library: true,
+            confirm_abort: None,
         };
-        d.connect(ctx);
-        d
+        this.connect(ctx);
+        this
     }
-    fn worker(&self, ctx: &Context, f: impl FnOnce() -> Event + Send + 'static) {
+    fn worker(&self, ctx: &Context, job: impl FnOnce() -> Event + Send + 'static) {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
+        let epoch = self.epoch;
         std::thread::spawn(move || {
-            let _ = tx.send(f());
+            let _ = tx.send(Envelope {
+                epoch,
+                event: job(),
+            });
             ctx.request_repaint();
         });
     }
+    fn notice(&mut self, msg: impl Into<String>) {
+        self.message = Some((msg.into(), false));
+    }
+    fn error(&mut self, msg: impl Into<String>) {
+        self.message = Some((msg.into(), true));
+    }
     fn connect(&mut self, ctx: &Context) {
-        self.state = None;
-        let port = self.port;
-        self.worker(ctx, move || Event::Connected(api::probe(port)));
+        if self.connection.connecting || self.working || self.download.busy || self.input.picking {
+            return;
+        }
+        self.epoch += 1;
+        self.connection.catalog = None;
+        self.connection.client = None;
+        self.connection.health = None;
+        self.connection.error = None;
+        self.library = Library::default();
+        self.work = Workspace::default();
+        self.space = Space::Import;
+        self.confirm_abort = None;
+        self.message = None;
+        self.connection.connecting = true;
+        let port = self.connection.port;
+        let client = Client::new(port, &self.connection.key);
+        self.worker(ctx, move || {
+            let h = api::probe(port);
+            let connection = client.and_then(|c| {
+                let catalog = c.catalog()?;
+                Ok(Box::new((c, catalog)))
+            });
+            Event::Connected(h, connection)
+        })
+    }
+    fn refresh(&mut self, ctx: &Context, offset: usize) {
+        let Some(c) = self.connection.client.clone() else {
+            return;
+        };
+        if self.library.busy {
+            return;
+        }
+        self.library.busy = true;
+        self.worker(ctx, move || Event::Index(offset, c.jobs(offset, PAGE)))
+    }
+    fn open(&mut self, ctx: &Context, id: &str) {
+        let Some(c) = self.connection.client.clone() else {
+            return;
+        };
+        if self.work.loading {
+            return;
+        }
+        self.work.loading = true;
+        self.work.ticket += 1;
+        if self.work.selected != id {
+            self.work.selected = id.to_owned();
+            self.work.detail = None;
+            self.work.acceptance = None;
+            self.work.stale = false;
+            self.confirm_abort = None;
+        }
+        let id = id.to_owned();
+        let ticket = self.work.ticket;
+        self.worker(ctx, move || {
+            Event::Open(ticket, Snapshot::get(&c, &id).map(Box::new))
+        })
+    }
+    fn select(&mut self, ctx: &Context, id: String) {
+        if self.working || self.work.loading {
+            return;
+        }
+        self.space = Space::Results;
+        self.message = None;
+        self.open(ctx, &id);
     }
     fn pick(&mut self, ctx: &Context) {
-        if !self.picking {
-            self.picking = true;
-            self.worker(ctx, || Event::Picked(source::browse()));
+        if self.input.picking || self.working {
+            return;
         }
+        self.input.picking = true;
+        self.space = Space::Import;
+        self.input.stream = false;
+        self.worker(ctx, || Event::Picked(source::browse()))
     }
-    fn update_sources(&mut self, ctx: &Context) {
-        while let Ok(event) = self.rx.try_recv() {
-            match event {
-                Event::Connected(r) => self.state = Some(r),
-                Event::Picked(r) => {
-                    self.picking = false;
-                    match r {
-                        Ok(Some(path)) => self.source.choose(path),
-                        Ok(None) => {}
-                        Err(e) => self.source.warning = Some(e),
-                    }
-                }
-            }
+    fn submit(&mut self, ctx: &Context) {
+        if self.working || self.work.loading || !self.connection.write() {
+            return;
         }
-        ctx.input(|i| {
-            if !i.raw.dropped_files.is_empty() {
-                if let [item] = &i.raw.dropped_files[..]
-                    && let Some(path) = &item.path
-                {
-                    self.source.choose(path.clone())
+        let (Some(c), Some(catalog)) = (
+            self.connection.client.clone(),
+            self.connection.catalog.as_ref(),
+        ) else {
+            return;
+        };
+        let input = &self.input;
+        let options = match input.options(catalog) {
+            Ok(o) => o,
+            Err(err) => {
+                self.error(err);
+                return;
+            }
+        };
+        self.working = true;
+        self.message = None;
+        let live = input.stream;
+        let alias = input.alias.clone();
+        let path = PathBuf::from(input.file.input.trim());
+        let limit = if input.is_image() {
+            catalog.limits.max_image_bytes
+        } else {
+            catalog.limits.max_upload_bytes
+        };
+        self.worker(ctx, move || {
+            let result = if live {
+                c.stream(&alias, &options)
+            } else {
+                c.upload(&path, &options, limit)
+            };
+            Event::Submitted(result.map(Box::new))
+        })
+    }
+    fn interrupt(&mut self, ctx: &Context, id: String, keep: bool) {
+        if self.working || !self.connection.write() {
+            return;
+        }
+        let Some(c) = self.connection.client.clone() else {
+            return;
+        };
+        self.working = true;
+        self.worker(ctx, move || {
+            let result = if keep { c.stop(&id) } else { c.cancel(&id) };
+            Event::Updated(result.map(Box::new))
+        })
+    }
+    fn save(&mut self, ctx: &Context, id: String, item: Archive) {
+        if self.download.busy {
+            return;
+        }
+        let Some(c) = self.connection.client.clone() else {
+            return;
+        };
+        let progress = Arc::clone(&self.download.progress);
+        self.download.busy = true;
+        progress.store(0, Ordering::Relaxed);
+        let typed = self.download.path.trim().to_owned();
+        self.worker(ctx, move || {
+            let result = (|| {
+                let path = if typed.is_empty() {
+                    source::save_as(&item.archive)?
                 } else {
-                    self.source.warning = Some("一次拖入一份本地录像。".into());
+                    Some(PathBuf::from(typed))
+                };
+                if let Some(dest) = path.as_ref() {
+                    c.download(&id, &item, dest, |n, len| {
+                        progress.store(n * 100 / len, Ordering::Relaxed)
+                    })?;
                 }
-            }
-        });
+                Ok(path)
+            })();
+            Event::Saved(result)
+        })
     }
-    fn status(&self) -> (&str, egui::Color32) {
-        match self.state {
-            Some(Ok(_)) => ("服务在线", AQUA),
-            None => ("连接中", DIM),
-            Some(Err(_)) => ("服务离线", GOLD),
-        }
-    }
-    fn service(&mut self, ui: &mut Ui) {
-        caption(ui, "本机服务", "LOCAL");
-        ui.label(text(api::endpoint(self.port), 11., DIM).monospace());
-        ui.add_space(5.);
-        match &self.state {
-            Some(Ok(h)) => {
-                ui.label(text(
-                    format!("API {}    核心库 {}", h.version, h.core_version),
-                    12.,
-                    AQUA,
-                ));
-                ui.add_space(10.);
-                caption(ui, "通用推理服务", "MODEL");
-                if let Some(m) = &h.current_model {
-                    ui.label(text(&m.display_name, 15., TYPE).strong());
-                    ui.label(text(
-                        format!("{}    {}", m.backend, m.classes.join("、")),
-                        12.,
-                        DIM,
-                    ));
-                    if !m.classes.iter().any(|c| c == "board") {
-                        ui.label(text("该模型没有广告栏类别。", 12., GOLD));
+    fn handle(&mut self, ctx: &Context, event: Event) {
+        match event {
+            Event::Connected(h, r) => {
+                self.connection.connecting = false;
+                self.connection.health = h.ok();
+                match r {
+                    Ok(data) => {
+                        let (client, catalog) = *data;
+                        self.connection.client = Some(client);
+                        self.connection.catalog = Some(catalog);
+                        self.show_service = false;
+                        self.refresh(ctx, 0);
                     }
-                } else {
-                    ui.label(text("通用服务尚未启用模型。", 12., DIM));
-                }
-            }
-            Some(Err(e)) => {
-                ui.label(text(e, 12., GOLD));
-                ui.label(text("在项目根目录启动本机服务后重新连接。", 12., DIM));
-                ui.monospace(format!(
-                    "uv run --no-sync odp-api --port {} --alarm-class board",
-                    self.port
-                ));
-            }
-            None => {
-                ui.spinner();
-            }
-        }
-        if ui
-            .add_enabled(self.state.is_some(), egui::Button::new("重新连接"))
-            .clicked()
-        {
-            self.connect(ui.ctx())
-        }
-    }
-    fn welcome(&mut self, ui: &mut Ui) {
-        let w = (ui.available_width() - 36.).clamp(200., 500.);
-        let y = ((ui.available_height() - 385.) / 2.).max(12.);
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.add_space(y);
-            ui.vertical_centered(|ui| {
-                dotted_pitch(ui, w.min(216.));
-                ui.add_space(8.);
-                ui.label(text("足球广告核验", 27., TYPE).strong());
-                ui.label(text("拖入比赛录像，建立独立的播出记录", 14., DIM));
-                ui.add_space(13.);
-                if ui
-                    .add_enabled(
-                        !self.picking,
-                        action("  选择录像    Ctrl + O  ").min_size(vec2(182., 36.)),
-                    )
-                    .clicked()
-                {
-                    self.pick(ui.ctx());
-                }
-                ui.add_space(3.);
-                ui.label(text("MP4  /  MOV  /  WEBM  /  AVI  /  MKV", 11., DIM).monospace());
-                ui.add_space(13.);
-                ui.add(
-                    egui::TextEdit::singleline(&mut self.source.input)
-                        .hint_text("或粘贴本机文件路径")
-                        .desired_width(w),
-                );
-                if !self.source.input.is_empty() {
-                    if source::accepted(&self.source.input) {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.source.title)
-                                .hint_text("播出名称")
-                                .desired_width(w),
-                        );
-                        ui.label(text("已选择本机素材，尚未提交分析。", 12., AQUA));
-                    } else {
-                        ui.label(text("仅接受支持的本机文件。", 12., GOLD));
+                    Err(err) => {
+                        self.connection.error = Some(err);
+                        self.show_service = true;
                     }
                 }
-                if let Some(warn) = &self.source.warning {
-                    ui.label(text(warn, 12., GOLD));
+            }
+            Event::Index(offset, result) => {
+                self.library.busy = false;
+                self.polling = Instant::now() + Duration::from_secs(2);
+                match result {
+                    Ok(page) => {
+                        self.library.jobs = page.items;
+                        self.library.total = page.total;
+                        self.library.offset = offset;
+                    }
+                    Err(e) => self.error(e),
                 }
-            });
-        });
+            }
+            Event::Open(ticket, result) => {
+                if self.work.ticket != ticket {
+                    return;
+                }
+                self.work.loading = false;
+                self.work.stale = result.is_err();
+                match result {
+                    Ok(row) => {
+                        let Snapshot { detail, acceptance } = *row;
+                        self.work.detail = Some(detail);
+                        self.work.acceptance = acceptance;
+                    }
+                    Err(e) => self.error(e),
+                }
+            }
+            Event::Picked(result) => {
+                self.input.picking = false;
+                match result {
+                    Ok(Some(path)) => self.input.file.choose(path),
+                    Err(e) => self.error(e),
+                    _ => {}
+                }
+            }
+            Event::Submitted(r) => {
+                self.working = false;
+                self.refresh(ctx, 0);
+                match r {
+                    Ok(job) => {
+                        self.library.filter.clear();
+                        self.select(ctx, job.id);
+                        self.notice("已进入本机分析队列，完成后自动生成报告。");
+                    }
+                    Err(e) => self.error(e),
+                }
+            }
+            Event::Updated(r) => {
+                self.working = false;
+                self.refresh(ctx, self.library.offset);
+                match r {
+                    Ok(job) => {
+                        self.open(ctx, &job.id);
+                        self.notice("任务状态已更新。")
+                    }
+                    Err(e) => self.error(e),
+                }
+            }
+            Event::Saved(r) => {
+                self.download.busy = false;
+                match r {
+                    Ok(Some(path)) => {
+                        self.download.path.clear();
+                        self.notice(format!("摘要已核对，已保存至 {}", path.display()));
+                    }
+                    Err(e) => self.error(e),
+                    _ => {}
+                }
+            }
+        }
     }
-}
-
-impl eframe::App for Desktop {
-    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
-        self.update_sources(ctx);
+    fn pump(&mut self, ctx: &Context) {
+        while let Ok(Envelope { epoch, event }) = self.rx.try_recv() {
+            if epoch == self.epoch {
+                self.handle(ctx, event);
+            }
+        }
+        let paths = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path.clone())
+                .collect::<Vec<_>>()
+        });
+        if !paths.is_empty() && !self.working {
+            if let [Some(file)] = &paths[..] {
+                self.space = Space::Import;
+                self.input.stream = false;
+                self.input.file.choose(file.clone());
+            } else {
+                self.error("一次拖入一份本机录像。")
+            }
+        }
+        let pending = self
+            .work
+            .detail
+            .as_ref()
+            .is_some_and(|d| d.job.status.active() || d.export_status == "preparing");
+        if self.download.busy {
+            ctx.request_repaint_after(Duration::from_millis(180));
+        }
+        if pending || self.library.jobs.iter().any(|j| j.status.active()) {
+            if self.polling <= Instant::now() && !self.library.busy {
+                self.refresh(ctx, self.library.offset);
+                if pending && !self.work.stale {
+                    self.open(ctx, &self.work.selected.clone())
+                }
+            }
+            ctx.request_repaint_after(Duration::from_millis(450));
+        }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
             self.pick(ctx)
         }
-        egui::TopBottomPanel::top("top")
-            .exact_height(50.)
-            .frame(frame(BASE, 16, 0))
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F5)) {
+            self.refresh(ctx, self.library.offset);
+            if !self.work.selected.is_empty() {
+                self.open(ctx, &self.work.selected.clone());
+            }
+        }
+    }
+    fn bar(&mut self, ui: &mut Ui) {
+        ui.horizontal_centered(|ui| {
+            brand(ui);
+            ui.add_space(14.);
+            if nav(ui, "素材导入", self.space == Space::Import) {
+                self.space = Space::Import
+            }
+            if !self.work.selected.is_empty() && nav(ui, "分析结果", self.space == Space::Results)
+            {
+                self.space = Space::Results
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui
+                    .add_enabled(!self.working, action("  +   导入录像  "))
+                    .clicked()
+                {
+                    self.pick(ui.ctx())
+                }
+                ui.add_space(7.);
+                let (label, c) = self.connection.status();
+                if ui
+                    .add(egui::Button::new(text(format!("●  {label}"), 12., c)).frame(false))
+                    .clicked()
+                {
+                    self.show_service = !self.show_service
+                }
+                if ui.available_width() > 135.
+                    && let Some(cfg) = &self.connection.catalog
+                {
+                    ui.label(text(cfg.role.label(), 12., DIM));
+                }
+            });
+        });
+    }
+    fn foot(&mut self, ui: &mut Ui) {
+        ui.horizontal_centered(|ui| {
+            if ui
+                .small_button(if self.show_library {
+                    "收起项目"
+                } else {
+                    "展开项目"
+                })
+                .clicked()
+            {
+                self.show_library = !self.show_library
+            }
+            if self.working || self.work.loading || self.connection.connecting || self.download.busy
+            {
+                ui.spinner();
+                ui.label(text(
+                    if self.download.busy {
+                        format!(
+                            "保存核验包    {}%",
+                            self.download.progress.load(Ordering::Relaxed)
+                        )
+                    } else {
+                        "正在处理本机请求".into()
+                    },
+                    11.,
+                    AQUA,
+                ));
+            } else if let Some((msg, failed)) = &self.message {
+                let copy = msg.clone();
+                let failed = *failed;
+                if ui.small_button("×").clicked() {
+                    self.message = None
+                }
+                ui.add(
+                    egui::Label::new(text(&copy, 12., if failed { GOLD } else { AQUA })).truncate(),
+                )
+                .on_hover_text(&copy);
+            } else {
+                ui.label(text(
+                    "本机工作区    /    Ctrl + O  选择录像      F5  刷新",
+                    11.,
+                    DIM,
+                ));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.label(
+                        text(
+                            format!("127.0.0.1   /   {}", self.connection.port),
+                            11.,
+                            DIM,
+                        )
+                        .monospace(),
+                    );
+                });
+            }
+        });
+    }
+    fn service(&mut self, ctx: &Context) {
+        if !self.show_service {
+            return;
+        }
+        let mut shown = true;
+        egui::Window::new("连接与授权")
+            .open(&mut shown)
+            .default_width(372.)
+            .resizable(true)
+            .collapsible(false)
             .show(ctx, |ui| {
-                ui.horizontal_centered(|ui| {
-                    brand(ui);
-                    ui.add_space(18.);
-                    if nav(ui, "导入素材", true) {
-                        self.pick(ctx)
+                ui.label(text("本机足球分析服务", 16., TYPE).strong());
+                ui.label(text(api::endpoint(self.connection.port), 11., DIM).monospace());
+                if let Some(h) = &self.connection.health {
+                    ui.label(text(
+                        format!("API {}    /    核心库 {}", h.version, h.core_version),
+                        12.,
+                        AQUA,
+                    ));
+                    if let Some(m) = &h.current_model {
+                        ui.label(text(
+                            format!(
+                                "通用服务    {}   {}   {}",
+                                m.display_name,
+                                m.backend,
+                                m.classes.join(" · ")
+                            ),
+                            12.,
+                            DIM,
+                        ));
                     }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let (msg, c) = self.status();
-                        if ui
-                            .add(egui::Button::new(text(msg, 12., c)).frame(false))
-                            .clicked()
-                        {
-                            self.show_service = !self.show_service;
-                        }
-                        ui.label(text("本地工作区", 12., DIM));
-                    });
-                });
+                }
+                if let Some(err) = &self.connection.error {
+                    ui.label(text(err, 13., GOLD));
+                    if self.connection.health.is_none() {
+                        ui.label("在项目目录启动服务");
+                        ui.monospace(format!(
+                            "uv run --no-sync odp-api --port {} --alarm-class board",
+                            self.connection.port
+                        ));
+                    }
+                }
+                if let Some(c) = &self.connection.catalog {
+                    caption(ui, "授权范围", c.role.label());
+                    ui.label(format!(
+                        "签认身份    {}      中断恢复    {} 项",
+                        if c.acceptance_ready {
+                            "已配置"
+                        } else {
+                            "未配置"
+                        },
+                        c.recovered
+                    ));
+                    for (k, on) in &c.services {
+                        ui.label(text(
+                            format!("{}    {}", k, if *on { "启用" } else { "关闭" }),
+                            12.,
+                            DIM,
+                        ));
+                    }
+                }
+                ui.separator();
+                ui.label("本机访问密钥");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.connection.key)
+                        .password(true)
+                        .hint_text("默认留空，仅本次会话使用")
+                        .desired_width(f32::INFINITY),
+                );
+                ui.label(text(
+                    "连接会重新读取工作区，不保存未提交的修改。签认凭据与本机访问密钥分开使用。",
+                    12.,
+                    DIM,
+                ));
+                if ui
+                    .add_enabled(
+                        !self.connection.connecting
+                            && !self.download.busy
+                            && !self.working
+                            && !self.input.picking,
+                        action("重新连接"),
+                    )
+                    .clicked()
+                {
+                    self.connect(ctx)
+                }
             });
-        egui::TopBottomPanel::bottom("bottom")
-            .exact_height(28.)
+        self.show_service = shown;
+    }
+}
+impl eframe::App for Desktop {
+    fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        self.pump(ctx);
+        egui::TopBottomPanel::top("command")
+            .exact_height(52.)
             .frame(frame(BASE, 16, 0))
-            .show(ctx, |ui| {
-                ui.horizontal_centered(|ui| {
-                    ui.label(text("工作区    /    素材准备", 11., DIM));
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(text("图片仅用于单帧诊断", 11., DIM));
-                    });
-                });
-            });
-        if self.show_service {
-            egui::SidePanel::right("service")
-                .default_width(284.)
-                .width_range(220.0..=420.0)
+            .show(ctx, |ui| self.bar(ui));
+        egui::TopBottomPanel::bottom("status")
+            .exact_height(30.)
+            .frame(frame(BASE, 12, 0))
+            .show(ctx, |ui| self.foot(ui));
+        if self.show_library {
+            let top = (ctx.screen_rect().width() * 0.28).min(410.);
+            egui::SidePanel::left("library")
+                .default_width(254.)
+                .width_range(188.0..=top.max(188.))
                 .resizable(true)
-                .frame(frame(PANEL, 15, 14))
+                .frame(frame(PANEL, 12, 13))
+                .show(ctx, |ui| self.library_ui(ui));
+        }
+        match self.space {
+            Space::Import => self.intake_ui(ctx),
+            Space::Results => self.overview_ui(ctx),
+        }
+        self.service(ctx);
+        if let Some(id) = self.confirm_abort.clone() {
+            egui::Window::new("取消分析")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, vec2(0., 0.))
                 .show(ctx, |ui| {
-                    egui::ScrollArea::vertical().show(ui, |ui| self.service(ui));
+                    ui.label("取消后不会生成报告。直播如需保留片段请用“结束并出包”。");
+                    ui.horizontal(|ui| {
+                        if ui.button("继续分析").clicked() {
+                            self.confirm_abort = None
+                        }
+                        if ui.button("确认取消任务").clicked() {
+                            self.interrupt(ctx, id, false);
+                            self.confirm_abort = None
+                        }
+                    });
                 });
         }
-        egui::CentralPanel::default()
-            .frame(frame(egui::Color32::from_rgb(17, 19, 21), 14, 9))
-            .show(ctx, |ui| self.welcome(ui));
     }
 }
