@@ -2,6 +2,7 @@
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import OdpError
 from odplatform.common.fingerprint import canonical_json
 from odplatform.common.logs import setup_logging
@@ -17,7 +18,8 @@ def main(model, calibration, warmup, passes):
     """在验证分区按固定顺序测 MODEL 的单张图片解码至 CPU 几何输出耗时。"""
     setup_logging()
     try:
-        result = benchmark_football(model, calibration, warmup=warmup, passes=passes)
+        with diagnostics_to_stderr():
+            result = benchmark_football(model, calibration, warmup=warmup, passes=passes)
     except (OdpError, OSError, ValueError, ImportError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(canonical_json(result))

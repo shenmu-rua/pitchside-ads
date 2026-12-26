@@ -1,11 +1,10 @@
 """只对来源可信的本地模型包运行单图推理。"""
 
-import sys
-from contextlib import redirect_stdout
 from pathlib import Path
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import OdpError
 from odplatform.common.fingerprint import canonical_json
 from odplatform.football.single import predict_image
@@ -29,7 +28,7 @@ from odplatform.football.single import predict_image
 def main(bundle, image, output, choice, device):
     """用可信 BUNDLE 预测 IMAGE。栏面用转播整帧，标志模型用已裁出的栏面图。"""
     try:
-        with redirect_stdout(sys.stderr):
+        with diagnostics_to_stderr():
             result = predict_image(bundle, image, output, device=device, choice=choice)
     except (OdpError, OSError, ValueError, ImportError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc

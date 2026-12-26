@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.fingerprint import canonical_json
 from odplatform.models.board_union import load_network, probability_map
 from odplatform.train.board_boundary import BoundarySpec, make_criterion
@@ -110,19 +111,22 @@ def _dense(out: Path, gain: float):
 @click.command()
 def main():
     """检查设备 0 的 BF16 反传和权重回读。不要与正式训练并发占用同一块 GPU。"""
-    import torch
+    with diagnostics_to_stderr():
+        import torch
 
-    if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(including_emulation=False):
-        raise click.ClickException("需要原生支持 BF16 的 CUDA 设备")
-    results = {"device": torch.cuda.get_device_name(0), "synthetic": True}
-    with board_union._seeded(42, torch.device("cuda:0")):
-        results["instance"] = [_instance(ratio) for ratio in (4, 2)]
-    results["union"] = []
-    for gain in (0.0, 1.0):
-        gc.collect()
-        torch.cuda.empty_cache()
-        with TemporaryDirectory() as folder:
-            results["union"].append(_dense(Path(folder), gain))
+        if not torch.cuda.is_available() or not torch.cuda.is_bf16_supported(
+            including_emulation=False
+        ):
+            raise click.ClickException("需要原生支持 BF16 的 CUDA 设备")
+        results = {"device": torch.cuda.get_device_name(0), "synthetic": True}
+        with board_union._seeded(42, torch.device("cuda:0")):
+            results["instance"] = [_instance(ratio) for ratio in (4, 2)]
+        results["union"] = []
+        for gain in (0.0, 1.0):
+            gc.collect()
+            torch.cuda.empty_cache()
+            with TemporaryDirectory() as folder:
+                results["union"].append(_dense(Path(folder), gain))
     click.echo(canonical_json(results))
 
 

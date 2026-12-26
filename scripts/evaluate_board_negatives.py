@@ -4,6 +4,7 @@ import json
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import OdpError
 from odplatform.common.logs import setup_logging
 from odplatform.eval.board_negatives import evaluate_board_negatives
@@ -17,7 +18,8 @@ def main(model: str, calibration: str) -> None:
     """对 MODEL 使用冻结参数，报告补充无栏样本的逐场、逐帧误报计数。"""
     setup_logging()
     try:
-        report = evaluate_board_negatives(model, calibration=calibration)
+        with diagnostics_to_stderr():
+            report = evaluate_board_negatives(model, calibration=calibration)
     except GateError as exc:
         raise click.ClickException("\n".join(exc.problems)) from exc
     except OdpError as exc:

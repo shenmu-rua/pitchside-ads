@@ -4,6 +4,7 @@ import json
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import OdpError
 from odplatform.common.logs import setup_logging
 from odplatform.eval.gate import GateError
@@ -19,7 +20,8 @@ def main(model, part, calibration, device):
     """按原始四角点评估 MODEL，验证集选择 F1 阈值，测试集只报告。"""
     setup_logging()
     try:
-        report = evaluate_logo_obb(model, part=part, device=device, calibration=calibration)
+        with diagnostics_to_stderr():
+            report = evaluate_logo_obb(model, part=part, device=device, calibration=calibration)
     except GateError as exc:
         raise click.ClickException("\n".join(exc.problems)) from exc
     except OdpError as exc:

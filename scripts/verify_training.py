@@ -10,6 +10,7 @@ from pathlib import Path
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.fileio import read_csv, read_json, read_yaml
 from odplatform.common.fingerprint import hash_file
 from odplatform.common.paths import area_dir, pretrained_dir, run_dir
@@ -464,9 +465,12 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
 def main(ref: str, trusted_checkpoint: bool):
     """只读验收完整训练引用 REF，输出 JSON，核对失败时返回非零退出码。"""
     try:
-        result = json.dumps(
-            verify(ref, trusted_checkpoint=trusted_checkpoint), ensure_ascii=False, allow_nan=False
-        )
+        with diagnostics_to_stderr():
+            result = json.dumps(
+                verify(ref, trusted_checkpoint=trusted_checkpoint),
+                ensure_ascii=False,
+                allow_nan=False,
+            )
     except Exception as exc:
         click.echo(json.dumps({"ok": False, "ref": ref, "error": str(exc)}, ensure_ascii=False))
         raise click.exceptions.Exit(1) from exc

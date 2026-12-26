@@ -8,6 +8,7 @@ import click
 from verify_football_eval import verify as verify_evaluation
 from verify_training import verify as verify_training
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import ConfigError, OdpError
 from odplatform.common.fileio import read_json, read_yaml
 from odplatform.common.fingerprint import canonical_json, fingerprint_of
@@ -225,7 +226,8 @@ def choose(manifest: dict, *, trusted_checkpoints: bool = False) -> dict:
 def main(manifest, trusted_checkpoints):
     """核验 MANIFEST 中全部三种子验证结果，输出可复算 JSON，不启动测试推理。"""
     try:
-        result = choose(read_yaml(manifest), trusted_checkpoints=trusted_checkpoints)
+        with diagnostics_to_stderr():
+            result = choose(read_yaml(manifest), trusted_checkpoints=trusted_checkpoints)
     except (
         OdpError,
         OSError,

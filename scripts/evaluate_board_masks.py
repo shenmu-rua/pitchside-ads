@@ -4,6 +4,7 @@ import json
 
 import click
 
+from odplatform.common.diagnostics import diagnostics_to_stderr
 from odplatform.common.errors import OdpError
 from odplatform.common.logs import setup_logging
 from odplatform.eval.board_masks import evaluate_board_masks
@@ -28,15 +29,16 @@ def main(model, part, device, threshold, nms_iou, max_det, calibration):
     setup_logging()
     grid = threshold or (tuple(i / 20 for i in range(1, 20)) if part == "val" else None)
     try:
-        report = evaluate_board_masks(
-            model,
-            part=part,
-            device=device,
-            thresholds=grid,
-            nms_iou=nms_iou,
-            max_det=max_det,
-            calibration=calibration,
-        )
+        with diagnostics_to_stderr():
+            report = evaluate_board_masks(
+                model,
+                part=part,
+                device=device,
+                thresholds=grid,
+                nms_iou=nms_iou,
+                max_det=max_det,
+                calibration=calibration,
+            )
     except GateError as exc:
         raise click.ClickException("\n".join(exc.problems)) from exc
     except OdpError as exc:
