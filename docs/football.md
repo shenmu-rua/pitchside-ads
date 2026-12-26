@@ -28,6 +28,7 @@
 - [SoccerNet 分割](soccernet-training.md)沿用官方 train、valid 和 test。调色板索引 1 表示可见栏面，每张图的预测掩膜取并集。[实验记录](soccernet-results.md)列出可回查的运行编号。
 - [ExposureEngine 裁剪](exposure-training.md)按比赛隔离，保存原图偏移和原始四角点。对整帧自动找到栏内标志的能力仍需独立验证。
 - `scripts/verify_training.py` 交叉检查归档、数据版本和 MLflow。`scripts/evaluate_board_masks.py` 与 `scripts/evaluate_logo_obb.py` 分别保存 `mask-eval` 与 `obb-eval`。测试阶段从验证记录继承参数。专项阈值保存在运行记录里，不写入面向水平框的默认阈值或生产别名。
+- [单图推理](football-inference.md)使用独立校准包输出可见栏面二值图或标志四角点。[同设备测速](football-bench.md)以验证归档核对几何和参数。
 
 ## 后续接入自有比赛数据
 
