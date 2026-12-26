@@ -1,0 +1,21 @@
+# G23 独立冻结特征线性分割头。实验协议见 docs/football-board-probe.md。
+dataset: football-board-sn@f0ada83eb26d
+trainer: {name: board-probe, params: {model: dinov2-small.bin}}
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  device: "0"
+  amp: bf16
+  lr: 0.001
+  weight_decay: 0.01
+  warmup_epochs: 3
+  min_lr_ratio: 0.05
+  grad_clip: 10.0
+  positive_weight: 2.0
+  ema_decay: 0.99
+  ema_ramp: 100.0
+tracking: {mlflow: true, experiment: football-board-sn}

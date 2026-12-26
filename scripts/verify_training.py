@@ -699,11 +699,28 @@ def _union_evidence(
     }
 
 
+def _probe_evidence(entry, config, args, inputs, counts, client, trusted):
+    from odplatform.train.board_probe_audit import verify_probe
+    from odplatform.train.trainers.board_probe import METRICS
+    from odplatform.train.trainers.board_union import VAL_METRICS
+
+    epochs = _check_epochs(
+        entry.dir,
+        client,
+        entry.card,
+        config["framework"],
+        columns={k: k for k in METRICS},
+        bounded=VAL_METRICS,
+    )
+    return verify_probe(entry, config, args, inputs, counts, epochs=epochs, trusted=trusted)
+
+
 AUDITORS = {
     "yolo": _instance_evidence,
     "board_union": _union_evidence,
     "board_refine": _refine_evidence,
     "board_context": _context_evidence,
+    "board_probe": _probe_evidence,
 }
 
 
@@ -792,8 +809,14 @@ def verify(ref: str, *, trusted_checkpoint: bool = False) -> dict:
     samples = version.samples()
     _check(all(s.status != "unlabeled" for s in samples), "发布版本中存在未标注样本")
 
-    source = config["trainer"]["params"]["model"]
-    _check(Path(source).name == source and source.endswith(".pt"), "预训练权重路径无效")
+    required = trainer.meta.get("pretrained_file")
+    source = config["trainer"]["params"].get("model", required)
+    _check(
+        isinstance(source, str)
+        and Path(source).name == source
+        and (source == required if required is not None else source.endswith(".pt")),
+        "预训练权重路径无效",
+    )
     sha = hash_file(pretrained_dir() / source)
     _check(sha == inputs["pretrained_sha256"], "预训练权重 SHA-256 不符")
     entry = ModelEntry(card, folder)

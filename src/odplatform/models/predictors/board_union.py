@@ -7,7 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 from odplatform.common.errors import ConfigError
-from odplatform.models import board_context
+from odplatform.models import board_context, board_probe
 from odplatform.models.board_union import ARCH, PHASE_ARCH, TASK, load_network, probability_map
 from odplatform.models.catalog import ModelEntry
 from odplatform.models.prediction import Detection
@@ -107,3 +107,15 @@ class BoardPredictor:
 class BoardContextPredictor(BoardPredictor):
     architectures = (PHASE_ARCH, board_context.ARCH, board_context.DETAIL_ARCH)
     loader = staticmethod(board_context.load_context)
+
+
+@PREDICTORS.register(
+    "board-probe",
+    description="离线读取仅使用冻结 DINOv2 特征和线性像素分类器的栏面概率模型",
+    requires=("torch", "cv2"),
+    extra="train",
+    mask_kind="probability",
+)
+class BoardProbePredictor(BoardPredictor):
+    architectures = (board_probe.ARCH,)
+    loader = staticmethod(board_probe.load)
