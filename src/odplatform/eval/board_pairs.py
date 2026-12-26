@@ -197,6 +197,107 @@ def threshold_deltas(reports):
     }
 
 
+CELLS = ("baseline", "factor_a", "factor_b", "both")
+
+
+def _effects(scores):
+    """四格中三种子的全局 IoU。用差值之差计算交互，避免把两个均值收益直接相加。"""
+    base, a, b, both = scores
+    return {
+        "scores": {k: _average(v) for k, v in zip(CELLS, scores, strict=True)},
+        "a_without_b": _average(a - base),
+        "a_with_b": _average(both - b),
+        "b_without_a": _average(b - base),
+        "b_with_a": _average(both - a),
+        "combined_change": _average(both - base),
+        "interaction": _average((both - b) - (a - base)),
+    }
+
+
+def _factor_scene(table, draws, seed):
+    """每次抽到的帧索引在四格和三个种子间同步，先求交并总和，再做比值和配对差。"""
+    _, np = geometry._libraries()
+    n = len(table)
+    if not n:
+        return None
+    hit, union = table[..., 0], table[..., 1]
+    result = _effects(hit.sum(0) / union.sum(0))
+    rng = np.random.default_rng(seed)
+    values = np.empty(draws)
+    for start in range(0, draws, 1024):
+        size = min(draws - start, 1024)
+        weights = rng.multinomial(n, np.full(n, 1 / n), size=size)
+        scores = (weights @ hit.reshape(n, 12)) / (weights @ union.reshape(n, 12))
+        base, a, b, both = scores.reshape(size, 4, 3).transpose(1, 0, 2)
+        values[start : start + size] = ((both - b) - (a - base)).mean(axis=1)
+    return {
+        **result,
+        "frames": n,
+        "interaction_percentile95": np.quantile(values, [0.025, 0.975], method="linear").tolist(),
+    }
+
+
+def factorial(first, second, reports, *, draws=DEFAULT_DRAWS, seed=DEFAULT_SEED):
+    """两个已核对的 BoardPairs 依次表示未开启 B 和开启 B 时的 A 对照。只用稠密概率。"""
+    _, np = geometry._libraries()
+    if type(draws) is not int or draws < 1 or type(seed) is not int or not 0 <= seed < 2**32:
+        raise ConfigError("重采样次数或随机种子无效")
+    if (
+        not first.names
+        or first.names != second.names
+        or first.nets != second.nets
+        or first.seeds != second.seeds
+    ):
+        raise ConfigError("两对实验的帧、场景与种子须一致且非空")
+    if len(reports) != 12 or any(
+        r.get("part") != "val"
+        or r.get("predictor") not in ("board-union", "board-context")
+        or r.get("operator") != ">="
+        or r.get("params", {}).get("hflip")
+        for r in reports
+    ):
+        raise ConfigError("双因素只接受十二份未镜像的稠密验证记录")
+    grid = reports[0]["thresholds"]
+    if not grid or any(
+        r["thresholds"] != grid
+        or r["threshold"] not in grid
+        or [v["threshold"] for v in r["sweep"]] != grid
+        for r in reports
+    ):
+        raise ConfigError("四组的阈值网格须一致")
+    table = np.concatenate((np.stack(first.tables), np.stack(second.tables)), axis=1)
+    targets = table[..., 0] + table[..., 2]
+    if not np.all(targets == targets[:, :1, :1]):
+        raise ConfigError("四组的逐帧前景像素不一致")
+    net = np.asarray(first.nets, dtype=bool)
+    scenes = {
+        k: _factor_scene(table[take], draws, seed)
+        for k, take in (("all", np.ones_like(net)), ("net", net), ("no_net", ~net))
+    }
+    by_seed = [r["threshold"] for r in reports[:3]]
+    fixed = np.array(
+        [r["sweep"][grid.index(by_seed[i % 3])]["global_iou"] for i, r in enumerate(reports)]
+    ).reshape(4, 3)
+    selected = np.array([r["global_iou"] for r in reports]).reshape(4, 3)
+    actual = table[..., 0].sum(0) / table[..., 1].sum(0)
+    if not np.array_equal(selected, actual) or not np.array_equal(fixed[0], actual[0]):
+        raise ConfigError("阈值扫描和入选掩膜不一致")
+    return {
+        "schema": "soccernet-board-factorial-v1",
+        "seeds": list(first.seeds),
+        "formula": "(both - factor_b) - (factor_a - baseline)",
+        "scenes": scenes,
+        "reuse_baseline": {"thresholds": by_seed, **_effects(fixed)},
+        "resampling": {
+            "draws": draws,
+            "seed": seed,
+            "unit": "frame",
+            "shared_indices": True,
+            "scope": "三个种子和四组共用帧索引。固定各自校准，不代表跨比赛区间。",
+        },
+    }
+
+
 class BoardPairs:
     """每帧只解析一次真值连通域。先输入三份基线，再按相同种子顺序输入三份候选。"""
 

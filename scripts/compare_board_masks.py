@@ -84,7 +84,7 @@ def _index(refs):
     return runs
 
 
-def compare(baseline, candidate, *, draws=board_pairs.DEFAULT_DRAWS, seed=board_pairs.DEFAULT_SEED):
+def _prepare(baseline, candidate):
     """组内可乱序，按各自训练配置中的真实种子对应。保留两组各自入选的验证阈值。"""
     first, second = _index(baseline), _index(candidate)
     _check(first.keys() == second.keys(), "两组训练种子不匹配")
@@ -111,20 +111,58 @@ def compare(baseline, candidate, *, draws=board_pairs.DEFAULT_DRAWS, seed=board_
         for item, row in zip(runs, rows, strict=True):
             _same(item.rows[i], row, f"{item.metrics['ref']} {image}")
     records = [r.verify(sizes) for r in runs]
+    return (
+        {
+            "ok": True,
+            "part": "val",
+            **identity,
+            "valid_label_fp": source.LABEL_FP["valid"],
+            "archives": {"baseline": records[:3], "candidate": records[3:]},
+        },
+        runs,
+        paired,
+    )
+
+
+def compare(baseline, candidate, *, draws=board_pairs.DEFAULT_DRAWS, seed=board_pairs.DEFAULT_SEED):
+    """组内可乱序，按各自训练配置中的真实种子对应。保留两组各自入选的验证阈值。"""
+    common, runs, paired = _prepare(baseline, candidate)
     return {
-        "ok": True,
-        "part": "val",
-        **identity,
-        "valid_label_fp": source.LABEL_FP["valid"],
-        "archives": {"baseline": records[:3], "candidate": records[3:]},
+        **common,
         "threshold_deltas": board_pairs.threshold_deltas([r.metrics for r in runs]),
         **paired.report(draws=draws, seed=seed),
     }
 
 
+def compare_factors(baseline, candidate, factor_b, both, *, draws, seed):
+    """四组独立训练，第一对是 00/10，第二对是 01/11。"""
+    refs = (*baseline, *candidate, *factor_b, *both)
+    _check(len(set(refs)) == 12, "双因素需要十二份独立验证")
+    lo, left, first = _prepare(baseline, candidate)
+    hi, right, second = _prepare(factor_b, both)
+    keys = ("dataset", "dataset_fp", "raw_fp", "split_fp", "valid_label_fp")
+    _same({k: lo[k] for k in keys}, {k: hi[k] for k in keys}, "两对实验数据指纹")
+    runs = left + right
+    _check(len({r.metrics["model"] for r in runs}) == 12, "不能重复使用训练模型")
+    records = [side["archives"][key] for side in (lo, hi) for key in board_pairs.SIDES]
+    return {
+        **lo,
+        "archives": dict(zip(board_pairs.CELLS, records, strict=True)),
+        **board_pairs.factorial(first, second, [r.metrics for r in runs], draws=draws, seed=seed),
+    }
+
+
 @click.command()
 @click.option("--baseline", required=True, nargs=3, metavar="REF REF REF", help="三份基线验证归档")
-@click.option("--candidate", required=True, nargs=3, metavar="REF REF REF", help="三份候选验证归档")
+@click.option(
+    "--candidate",
+    required=True,
+    nargs=3,
+    metavar="REF REF REF",
+    help="三份候选验证归档，双因素时为仅开启 A。",
+)
+@click.option("--factor-b", nargs=3, metavar="REF REF REF", help="仅开启 B 的三个种子。")
+@click.option("--both", nargs=3, metavar="REF REF REF", help="同时开启 A、B 的三个种子。")
 @click.option(
     "--draws", default=board_pairs.DEFAULT_DRAWS, show_default=True, type=click.IntRange(min=1)
 )
@@ -135,11 +173,18 @@ def compare(baseline, candidate, *, draws=board_pairs.DEFAULT_DRAWS, seed=board_
     type=click.IntRange(0, 2**32 - 1),
     help="仅用于整帧配对重采样",
 )
-def main(baseline, candidate, draws, seed):
+def main(baseline, candidate, factor_b, both, draws, seed):
     """只读验证比较。输出单行 JSON。缺少比赛编号，描述性区间不能作为跨比赛置信区间。"""
+    if bool(factor_b) != bool(both):
+        raise click.UsageError("--factor-b 和 --both 须同时提供")
     try:
         with diagnostics_to_stderr():
-            result = compare(baseline, candidate, draws=draws, seed=seed)
+            if both:
+                result = compare_factors(
+                    baseline, candidate, factor_b, both, draws=draws, seed=seed
+                )
+            else:
+                result = compare(baseline, candidate, draws=draws, seed=seed)
     except (
         OdpError,
         OSError,

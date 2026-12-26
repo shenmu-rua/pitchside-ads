@@ -244,7 +244,7 @@ def test_bad_inputs_and_missing_frames():
 
 def _fake_run(stage, index, config, inputs, summary):
     dataset = BOARD.partition("@")[0]
-    name = f"20261226-01010{index}-abcd"
+    name = f"20261226-0101{index:02d}-abcd"
     folder = paths.run_dir(stage, name, dataset)
     folder.mkdir(parents=True)
     ref = f"{dataset}/{stage}/{name}"
@@ -502,3 +502,121 @@ def test_calibration_separates_reuse_and_reselection():
         threshold_deltas([*base, *cand[:2], {**cand[-1], "part": "test"}])
     with pytest.raises(ConfigError):
         threshold_deltas([*base, *cand[:2], {**cand[-1], "threshold": 0.7}])
+
+
+def _factor_inputs():
+    pairs = [BoardPairs((1, 2, 3)), BoardPairs((1, 2, 3))]
+    frames = []
+    for i, count in enumerate((3, 6, 7, 10)):
+        labels = np.zeros((1, 16), dtype=np.uint8)
+        labels[0, :count] = 1
+        labels[0, -1] = 2 if i % 2 else 0
+        preds = []
+        for j in range(12):
+            mask = np.zeros_like(labels, dtype=bool)
+            mask[0, : (i * 3 + j * 2 + 2) % (count + 1)] = True
+            mask[0, 11 : 11 + (i + j) % 4] = True
+            preds.append(mask)
+        rows = pairs[0].add(str(i), labels, preds[:6]) + pairs[1].add(str(i), labels, preds[6:])
+        frames.append([(r["intersection"], r["union"]) for r in rows])
+    reports = []
+    for i, (tp, u) in enumerate(np.sum(frames, axis=0)):
+        score = float(tp / u)
+        threshold = (0.3, 0.6)[i % 2]
+        reports.append(
+            dict(
+                part="val",
+                predictor="board-context" if i >= 6 else "board-union",
+                operator=">=",
+                global_iou=score,
+                threshold=threshold,
+                thresholds=[0.3, 0.6],
+                sweep=[
+                    {"threshold": t, "global_iou": score if t == threshold else score / 2}
+                    for t in (0.3, 0.6)
+                ],
+            )
+        )
+    return *pairs, reports, np.asarray(frames)
+
+
+def test_factorial_shared_frame_indices_and_common_calibration():
+    from odplatform.eval.board_pairs import factorial
+
+    first, second, reports, frames = _factor_inputs()
+    result = factorial(first, second, reports, draws=1031, seed=473)
+    assert json.loads(json.dumps(result, allow_nan=False)) == result
+    for name, ids in {"all": [0, 1, 2, 3], "net": [1, 3], "no_net": [0, 2]}.items():
+        n = len(ids)
+
+        def cross(idx, ids=ids):
+            tp, union = frames[ids][idx].sum(0).T
+            base, a, b, both = (tp / union).reshape(4, 3)
+            return base + both - a - b
+
+        scene = result["scenes"][name]
+        weights = np.random.default_rng(473).multinomial(n, [1 / n] * n, size=1031)
+        values = [cross(np.repeat(np.arange(n), row)).mean() for row in weights]
+        assert scene["interaction_percentile95"] == pytest.approx(
+            np.quantile(values, [0.025, 0.975])
+        )
+        assert scene["interaction"]["by_seed"] == pytest.approx(cross(np.arange(n)))
+    calibrated = result["scenes"]["all"]
+    fixed = result["reuse_baseline"]
+    assert fixed["thresholds"] == [0.3, 0.6, 0.3]
+    assert fixed["scores"]["baseline"] == calibrated["scores"]["baseline"]
+    assert fixed["scores"]["both"]["mean"] == pytest.approx(
+        calibrated["scores"]["both"]["mean"] / 2
+    )
+    assert calibrated["interaction"]["mean"] == pytest.approx(
+        calibrated["b_with_a"]["mean"] - calibrated["b_without_a"]["mean"]
+    )
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["empty", "seed", "names", "labels", "part", "mixed", "mirror", "grid", "score", "draws"],
+)
+def test_factorial_rejects_unmatched_inputs(case):
+    from odplatform.eval.board_pairs import factorial
+
+    first, second, reports, _ = _factor_inputs()
+    if case == "empty":
+        reports.pop()
+    elif case == "seed":
+        second.seeds.reverse()
+    elif case == "names":
+        first.names[0] = "another"
+    elif case == "labels":
+        second.tables[0][0, 0, 2] += 5
+    elif case == "part":
+        reports[-1]["part"] = "test"
+    elif case == "mixed":
+        reports[-1]["predictor"] = "instance"
+    elif case == "mirror":
+        reports[-1]["params"] = {"hflip": True}
+    elif case == "grid":
+        reports[-1]["thresholds"].reverse()
+    elif case == "score":
+        reports[-1]["global_iou"] += 0.01
+    with pytest.raises(ConfigError):
+        factorial(first, second, reports, draws=0 if case == "draws" else 5)
+
+
+def test_factor_cli_validates_all_twelve_archives_and_keeps_pair_mode(archives):
+    tool, root, items = archives
+    rest = [_pair_fixture(i, s) for i, s in enumerate((45, 123, 6, 6, 45, 123), 6)]
+    refs = [r[0] for r in items + rest]
+    args = ["--baseline", *refs[:3], "--candidate", *refs[3:6], "--factor-b", *refs[6:9]]
+    runner = CliRunner()
+    before = fingerprint_folder(root)
+    assert runner.invoke(tool.main, args).exit_code == 2
+    assert runner.invoke(tool.main, [*args, "--both", *refs[:3]]).exit_code == 1
+    out = runner.invoke(tool.main, [*args, "--both", *refs[9:], "--draws", "4"])
+    assert out.exit_code == 0, out.output
+    data = json.loads(out.output)
+    assert data["seeds"] == [6, 45, 123]
+    assert data["scenes"]["no_net"] is None
+    assert data["scenes"]["all"]["interaction_percentile95"] == [0, 0]
+    assert data["archives"]["both"][0]["ref"] == refs[9]
+    assert before == fingerprint_folder(root)
