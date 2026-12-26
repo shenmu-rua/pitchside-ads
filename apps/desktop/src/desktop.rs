@@ -1,6 +1,6 @@
 use crate::api::{self, Health};
 use eframe::egui::{
-    self, Align, Color32, FontId, Key, Layout, RichText, Rounding, Stroke, StrokeKind,
+    self, Align, Color32, FontId, Key, Layout, RichText, CornerRadius, Stroke, StrokeKind,
 };
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -52,7 +52,7 @@ pub fn configure(ctx: &egui::Context) {
     ctx.set_visuals(visuals);
 }
 
-enum ConnectionState {
+#[allow(dead_code)]\nenum ConnectionState {
     Loading(Receiver<Result<Health, String>>),
     Online(Health),
     Offline(String),
@@ -65,7 +65,7 @@ enum WorkspaceTab {
     Report,
 }
 
-pub struct Desktop {
+#[allow(dead_code)]\npub struct Desktop {
     port: u16,
     state: ConnectionState,
     tab: WorkspaceTab,
@@ -418,7 +418,7 @@ impl Desktop {
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(available.x, h), egui::Sense::click());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, Rounding::same(6), Color32::from_rgb(7, 10, 13));
+        painter.rect_filled(rect, CornerRadius::same(6), Color32::from_rgb(7, 10, 13));
         let mid = rect.center();
         painter.rect_filled(
             egui::Rect::from_min_max(
@@ -475,7 +475,7 @@ impl Desktop {
             ),
         );
         painter.rect_filled(board, 2.0, Color32::from_rgb(117, 150, 34));
-        painter.rect_stroke(board, 2.0, Stroke::new(2.0, LIME), StrokeKind::Inside);
+        painter.rect_stroke(board, 2.0, Stroke::new(2.0_f32, LIME), StrokeKind::Inside);
         painter.text(
             board.center(),
             egui::Align2::CENTER_CENTER,

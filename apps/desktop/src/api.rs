@@ -5,16 +5,14 @@ use std::{
     time::Duration,
 };
 
-#[derive(Debug, Deserialize)]
-pub struct Health {
+#[allow(dead_code)]\n#[derive(Debug, Deserialize)]\npub struct Health {
     pub status: String,
     pub version: String,
     pub core_version: String,
     pub current_model: Option<Model>,
 }
 
-#[derive(Debug, Deserialize)]
-pub struct Model {
+#[allow(dead_code)]\n#[derive(Debug, Deserialize)]\npub struct Model {
     pub display_name: String,
     pub backend: String,
     pub classes: Vec<String>,
