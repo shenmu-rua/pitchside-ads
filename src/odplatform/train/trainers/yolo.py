@@ -41,6 +41,17 @@ METRIC_KEYS = {  # 平台的列名 → Ultralytics 的指标名
 }
 
 
+def valid_logo_validation(framework: dict[str, Any]) -> bool:
+    """固定对照使用全量训练样本，逐轮在独立验证集上选模。"""
+    fraction = framework.get("fraction")
+    return (
+        framework.get("split") == "val"
+        and framework.get("val") is True
+        and type(fraction) in (int, float)
+        and fraction == 1.0
+    )
+
+
 @TRAINERS.register(
     "ultralytics",
     description="用 Ultralytics 训练 YOLO 检测模型",
@@ -174,7 +185,7 @@ class UltralyticsTrainer:
                 or not self.optimizer_trace
                 or self.model != "yolo11s-obb.pt"
                 or f.get("pretrained") is not True
-                or f.get("fraction") != 1.0
+                or f.get("fraction", DEFAULT_CFG_DICT["fraction"]) != 1.0
                 or f.get("batch") != 4
                 or f.get("imgsz") != 960
                 or f.get("workers") != 0
@@ -189,6 +200,8 @@ class UltralyticsTrainer:
             f = job.framework
             if job.task != "obb" or job.classes != ("logo",):
                 problems.append("优化器记录只适用于单类 logo 四角框训练")
+            if not valid_logo_validation({**DEFAULT_CFG_DICT, **f}):
+                problems.append("标志对照需要 split=val、val=True 和 fraction=1.0")
             if (
                 f.get("optimizer") not in ("AdamW", "auto")
                 or (f.get("optimizer") == "AdamW" and f.get("warmup_bias_lr") != 0.0)

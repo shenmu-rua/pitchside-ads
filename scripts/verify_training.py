@@ -24,7 +24,7 @@ from odplatform.train.metrics import METRICS_CSV, read_metrics
 from odplatform.train.prototype_audit import verify_prototype
 from odplatform.train.registry import TRAINERS
 from odplatform.train.tracking import MLFLOW_DB, _flatten
-from odplatform.train.trainers.yolo import METRIC_KEYS
+from odplatform.train.trainers.yolo import METRIC_KEYS, valid_logo_validation
 
 
 def _check(ok, message):
@@ -175,6 +175,10 @@ def _check_optimizer(folder, config, inputs, args, *, train_images):
         "优化器记录缺少源码摘要或任务不符",
     )
     framework = config["framework"]
+    _check(
+        valid_logo_validation(framework) and valid_logo_validation(args),
+        "标志对照的存档和实际参数均需 split=val、val=True 和 fraction=1.0",
+    )
     for k in (
         "optimizer",
         "nbs",
