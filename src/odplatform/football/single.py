@@ -10,8 +10,9 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 from odplatform.common.errors import ConfigError
 from odplatform.common.fileio import write_json
 from odplatform.common.fingerprint import hash_file
-from odplatform.football.bundle import new_output, open_bundle
+from odplatform.football.bundle import CALIBRATION, MANIFEST, new_output, open_bundle
 from odplatform.football.inference import CalibratedPredictor
+from odplatform.models.card import MODEL_JSON
 
 
 def mask_overlay(image: Image.Image, mask: Image.Image) -> Image.Image:
@@ -45,6 +46,20 @@ def quad_overlay(image: Image.Image, logos: list[dict]) -> Image.Image:
     return output
 
 
+def _input_hashes(bundle: Path, image: Path, choice: Path | None) -> dict[Path, str]:
+    """权重由模型包单独校验。其余输入在加载前和发布前分别核对。"""
+    paths = [bundle / name for name in (MODEL_JSON, CALIBRATION, MANIFEST)]
+    if any(p.is_symlink() or not p.is_file() for p in paths):
+        raise ConfigError("模型包缺少本地常规文件或在推理过程中发生变化")
+    paths.append(image)
+    if choice is not None:
+        paths.append(choice)
+    try:
+        return {p: hash_file(p) for p in paths}
+    except OSError as exc:
+        raise ConfigError("无法读取图像、模型包或选模记录，输入可能发生变化") from exc
+
+
 def predict_image(
     bundle: Path, image: Path, output: Path, *, device: str = "cpu", choice: Path | None = None
 ) -> dict:
@@ -64,7 +79,7 @@ def predict_image(
     if output.resolve().is_relative_to(bundle.resolve()):
         raise ConfigError("结果目录不能位于模型包内")
     with new_output(output) as stage:
-        digest = hash_file(image)
+        inputs = _input_hashes(bundle, image, choice)
         with Image.open(image) as src:
             if getattr(src, "n_frames", 1) != 1:
                 raise ConfigError("单图推理不接受多帧文件")
@@ -79,13 +94,11 @@ def predict_image(
         entry, val = open_bundle(bundle, choice=choice)
         runner = CalibratedPredictor(entry, val, device=device)
         result = runner.predict(source, frame.size)
-        if hash_file(image) != digest or hash_file(entry.weights) != val["weights_sha256"]:
-            raise ConfigError("图像或权重在推理过程中发生变化")
         payload = {
             "schema": "football-prediction-v1",
             "task": entry.card.task,
             "image": image.name,
-            "input_sha256": digest,
+            "input_sha256": inputs[image],
             "size": list(frame.size),
             "exif_transposed_rgb": True,
             "normalized_png": normalized,
@@ -115,4 +128,13 @@ def predict_image(
         overlay.save(stage / "overlay.png")
         payload.update(overlay="overlay.png", overlay_sha256=hash_file(stage / "overlay.png"))
         write_json(stage / "prediction.json", payload)
+        try:
+            if (
+                entry.weights.is_symlink()
+                or hash_file(entry.weights) != val["weights_sha256"]
+                or _input_hashes(bundle, image, choice) != inputs
+            ):
+                raise ConfigError("图像、模型包或选模记录在推理过程中发生变化")
+        except OSError as exc:
+            raise ConfigError("推理权重不可读或发生变化") from exc
     return payload

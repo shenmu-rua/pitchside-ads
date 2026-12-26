@@ -157,3 +157,24 @@ def test_reject_unsafe_output_device_invalid_path_and_multiple_frames(packed):
     with pytest.raises(ConfigError, match="多帧"):
         single.predict_image(dest, animation, out)
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    "name", ["model.json", "calibration.json", "manifest.json", "choice", "best.pt"]
+)
+@pytest.mark.parametrize("remove", [False, True])
+def test_do_not_publish_when_bundle_or_choice_changes(packed, monkeypatch, name, remove):
+    dest, image, out, choice = packed
+    target = choice if name == "choice" else dest / name
+
+    def predict(path):
+        if remove:
+            target.unlink()
+        else:
+            target.write_bytes(b"{}")
+        return []
+
+    patch_mask(monkeypatch, predict)
+    with pytest.raises(ConfigError, match="发生变化"):
+        single.predict_image(dest, image, out, choice=choice)
+    assert not out.exists()
