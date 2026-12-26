@@ -33,8 +33,9 @@ class _Board:
 
 
 class _Models:
-    def snapshot(self, **params):
-        return params
+    def snapshot(self, *, board, logo, brand, device):
+        assert device == "cpu" and logo is None and brand is None
+        return {"board": {"id": board}, "logo": None, "brand": {"enabled": False}, "device": device}
 
     def load(self, snapshot):
         return SimpleNamespace(board=_Board(), logo=None, brand=None, verify=lambda: None)
@@ -62,6 +63,7 @@ def test_unsampled_and_missing_originals_are_reference_only(tmp_path):
             )
         original = jobs.get(job, detail=True)
         assert original["status"] == "finished" and original["processed_frames"] == 10
+        assert original["export_status"] == "ready"
         assert all(f["original"] is None for f in jobs.frames(job)["items"])
         with pytest.raises(StoreNotFound):
             jobs.evidence(job, 40, "original")
