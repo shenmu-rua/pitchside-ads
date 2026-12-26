@@ -1,0 +1,201 @@
+"""三种子选模专项测试。分数全部人工构造，独立固定预先约定的组名与种子。"""
+
+import json
+import math
+from copy import deepcopy
+
+import pytest
+
+from odplatform.common.errors import ConfigError
+from odplatform.eval.football_selection import select_board, select_logo
+
+SEEDS = (42, 137, 2026)
+BOARD = ("ratio4", "ratio2", "boundary", "union", "union_edge")
+LOGO = ("default", "rotation", "strip")
+BOTH = [(select_board, BOARD), (select_logo, LOGO)]
+
+
+def rows_for(groups, *, primary=None, secondary=None):
+    return [
+        {
+            "group": group,
+            "seed": seed,
+            "primary": (primary or {}).get(group, (0.56,) * 3)[i],
+            "secondary": (secondary or {}).get(group, (0.81,) * 3)[i],
+            "ref": f"synthetic/{group}/{seed}",
+        }
+        for group in groups
+        for i, seed in enumerate(SEEDS)
+    ]
+
+
+@pytest.mark.parametrize(("select", "groups"), BOTH)
+def test_complete_tie_is_order_independent_and_json_safe(select, groups):
+    rows = rows_for(groups)
+    original = deepcopy(rows)
+    result = select(rows)
+    assert rows == original
+    assert result == select(rows[::-1]) == json.loads(json.dumps(result, allow_nan=False))
+    assert result["baseline_group"] == result["selected_group"] == groups[0]
+    assert result["selected_seed"] == 42
+    assert result["seeds"] == list(SEEDS)
+    assert result["rule"]["group_order"] == list(groups)
+    assert result["rule"]["min_primary_gain"] == 0.005
+    assert result["rule"]["min_improved_seeds"] == 2
+    assert list(result["groups"]) == list(groups)
+    assert result["groups"][groups[0]]["checks"] is None
+    assert [g for g, stats in result["groups"].items() if stats["eligible"]] == [groups[0]]
+
+
+def test_board_selects_ratio_before_replacements_without_applying_their_gate():
+    rows = rows_for(
+        BOARD,
+        primary={"ratio2": (0.56, 0.56, 0.563), "boundary": (0.565,) * 3},
+        secondary={"ratio2": (0.75,) * 3},
+    )
+    result = select_board(rows)
+    assert (result["primary_metric"], result["secondary_metric"]) == (
+        "global_iou",
+        "mean_positive_iou",
+    )
+    assert result["baseline_group"] == result["selected_group"] == "ratio2"
+    assert result["selected_seed"] == 2026
+    assert not result["groups"]["ratio4"]["eligible"]
+    assert result["groups"]["ratio2"]["checks"] is None
+    assert result["groups"]["boundary"]["primary_mean_delta"] == 0.004
+    assert result["groups"]["boundary"]["checks"]["primary_gain"] is False
+
+
+def test_exact_ratio_tie_with_different_values_keeps_ratio4():
+    result = select_board(
+        rows_for(
+            BOARD,
+            primary={
+                "ratio4": (0.1, 0.2, 0.3),
+                "ratio2": (0.15, 0.3, 0.15),
+                **{group: (0.20,) * 3 for group in BOARD[2:]},
+            },
+        )
+    )
+    assert result["baseline_group"] == result["selected_group"] == "ratio4"
+    assert result["selected_seed"] == 2026
+
+
+@pytest.mark.parametrize(("select", "groups"), BOTH)
+@pytest.mark.parametrize(
+    ("scores", "secondary", "checks"),
+    [
+        ((0.565,) * 3, (0.81,) * 3, (True, True, True)),
+        ((0.565, 0.57, 0.56), (0.8, 0.82, 0.81), (True, True, True)),
+        ((0.569, 0.569, 0.557), (0.81,) * 3, (True, True, True)),
+        ((math.nextafter(0.565, 0.0),) * 3, (0.81,) * 3, (False, True, True)),
+        ((0.59, 0.56, 0.56), (0.81,) * 3, (True, False, True)),
+        ((0.59, 0.55, 0.55), (0.82,) * 3, (False, False, True)),
+        ((0.57,) * 3, (0.81, 0.82, 0.79), (True, True, False)),
+        ((0.57,) * 3, (0.81, 0.81, math.nextafter(0.81, 0.0)), (True, True, False)),
+    ],
+)
+def test_replacement_is_inclusive_with_strictly_positive_paired_wins(
+    select, groups, scores, secondary, checks
+):
+    # 直接用二进制浮点数相减会将首个临界示例误判为不达标。
+    assert 0.565 - 0.56 < 0.005
+    trial = groups[-1]
+    result = select(rows_for(groups, primary={trial: scores}, secondary={trial: secondary}))
+    stats = result["groups"][trial]
+    assert stats["checks"] == dict(
+        zip(("primary_gain", "paired_wins", "secondary_non_decreasing"), checks, strict=True)
+    )
+    assert stats["eligible"] is all(checks)
+    assert stats["improved_seeds"] == sum(p > 0.56 for p in scores)
+    assert result["selected_group"] == (trial if all(checks) else groups[0])
+
+
+@pytest.mark.parametrize(("select", "groups"), BOTH)
+def test_stdev_and_seed_differences_retain_pairing(select, groups):
+    trial = groups[-1]
+    primary = {groups[0]: (0.54, 0.61, 0.56), trial: (0.57, 0.60, 0.63)}
+    secondary = {trial: (0.83, 0.81, 0.79)}
+    rows = rows_for(groups, primary=primary, secondary=secondary)
+    result = select(rows[::2] + rows[1::2])
+    assert result["selected_group"] == trial and result["selected_seed"] == 2026
+    stats = result["groups"][trial]
+    assert stats["primary_mean"] == 0.60 and stats["secondary_mean"] == 0.81
+    assert stats["primary_stdev"] == pytest.approx(0.03)
+    assert stats["secondary_stdev"] == pytest.approx(0.02)
+    assert stats["primary_mean_delta"] == 0.03 and stats["secondary_mean_delta"] == 0.0
+    assert stats["improved_seeds"] == 2
+    assert [p["seed"] for p in stats["by_seed"]] == list(SEEDS)
+    assert [p["primary_delta"] for p in stats["by_seed"]] == [0.03, -0.01, 0.07]
+    assert [p["secondary_delta"] for p in stats["by_seed"]] == [0.02, 0.0, -0.02]
+
+
+@pytest.mark.parametrize(("select", "groups"), BOTH)
+def test_rank_eligible_means_then_group_order_then_best_seed(select, groups):
+    first, last = groups[-2:]
+    p = {first: (0.57, 0.60, 0.60), last: (0.61, 0.59, 0.57)}
+    result = select(rows_for(groups, primary=p)[::-1])
+    assert result["selected_group"] == first
+    assert result["selected_seed"] == 137
+    p[last] = (0.62, 0.59, 0.57)
+    assert select(rows_for(groups, primary=p))["selected_group"] == last
+    result = select(rows_for(groups, primary=p, secondary={last: (0.78,) * 3}))
+    assert result["selected_group"] == first
+
+
+def test_documented_board_group_order_and_logo_metrics():
+    result = select_board(rows_for(BOARD, primary={g: (0.58,) * 3 for g in BOARD[2:]}))
+    assert result["selected_group"] == "boundary"
+    result = select_logo(rows_for(LOGO, secondary={"rotation": (0.99,) * 3}))
+    assert (result["primary_metric"], result["secondary_metric"]) == ("AP50-95", "AP50")
+    assert result["selected_group"] == "default"
+
+
+@pytest.mark.parametrize(("select", "groups"), BOTH)
+def test_partial_duplicates_bad_container_and_unplanned_rows_fail(select, groups):
+    rows = rows_for(groups)
+    with pytest.raises(ConfigError, match="缺少"):
+        select([])
+    with pytest.raises(ConfigError, match=f"{groups[-1]}/2026"):
+        select(rows[:-1])
+    with pytest.raises(ConfigError, match="重复"):
+        select([*rows[:-1], rows[0]])
+    with pytest.raises(ConfigError, match="组别"):
+        select([*rows, {**rows[0], "group": "extra"}])
+    with pytest.raises(ConfigError, match="种子"):
+        select([*rows, {**rows[0], "seed": 999}])
+    with pytest.raises(ConfigError, match="字典"):
+        select([None, *rows])
+    with pytest.raises(ConfigError, match="列表"):
+        select(None)
+
+
+@pytest.mark.parametrize(("select", "groups"), BOTH)
+@pytest.mark.parametrize("field", ["primary", "secondary"])
+@pytest.mark.parametrize(
+    "bad", [True, False, None, "0.56", [], math.nan, math.inf, -math.inf, -0.1, 1.01]
+)
+def test_bad_metric_is_never_discarded(select, groups, field, bad):
+    rows = rows_for(groups)
+    rows[-1][field] = bad
+    with pytest.raises(ConfigError, match=field):
+        select(rows)
+
+
+@pytest.mark.parametrize("field", ["group", "seed", "primary", "secondary"])
+def test_missing_column_fails(field):
+    rows = rows_for(LOGO)
+    del rows[0][field]
+    with pytest.raises(ConfigError):
+        select_logo(rows)
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [("group", []), ("group", "ratio4"), ("seed", "42"), ("seed", 42.0), ("seed", True)],
+)
+def test_group_and_seed_have_strict_types(field, bad):
+    rows = rows_for(LOGO)
+    rows[0][field] = bad
+    with pytest.raises(ConfigError):
+        select_logo(rows)
