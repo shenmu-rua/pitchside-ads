@@ -1,0 +1,13 @@
+# 经复核的单类栏内标志裁剪，适用边界与复验方式见 docs/exposure-training.md。
+dataset: football-logo-ee@2f4c5d36ca44
+trainer: {name: ultralytics, params: {model: yolo11s-obb.pt}}
+framework:
+  epochs: 80
+  imgsz: 960
+  batch: 4
+  workers: 0
+  seed: 42
+  deterministic: true
+  amp: bf16
+  cache: false
+tracking: {mlflow: true, experiment: football-logo-ee}
