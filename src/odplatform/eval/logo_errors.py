@@ -1,0 +1,188 @@
+"""验证集单类标志诊断。只消费已验证的原生四角点记录，不训练、不校准、不读取测试。"""
+
+from __future__ import annotations
+
+from collections import Counter
+from statistics import mean, stdev
+
+from odplatform.common.errors import ConfigError
+from odplatform.eval.football_selection import SEEDS
+from odplatform.eval.logo_obb import _game_id, _quad, quad_iou
+
+BINS = {
+    "angle_deg": ["aspect_lt2", "lt5", "5_to_lt15", "ge15"],
+    "long_px": ["le128", "gt128_to_256", "gt256_to_512", "gt512"],
+    "short_px": ["lt32", "32_to_lt64", "ge64"],
+}
+FN = ("competition", "below_threshold", "poor_localization", "no_nearby_active")
+FP = ("duplicate", "poor_localization", "background")
+
+
+def _groups(q, scale):
+    import cv2
+
+    _, (w, h), angle = cv2.minAreaRect(q)
+    if h > w:
+        w, h, angle = h, w, angle + 90
+    tilt = abs((angle + 90) % 180 - 90)
+    a = 0 if w < 2 * h else 1 + int(tilt >= 5) + int(tilt >= 15)
+    return (
+        BINS["angle_deg"][a],
+        BINS["long_px"][sum(w * scale > x for x in (128, 256, 512))],
+        BINS["short_px"][sum(h * scale >= x for x in (32, 64))],
+    )
+
+
+def _assign(matrix, n, level):
+    # 沿用归档的稳定分数顺序。IoU 完全相同时匹配靠后的可用真值。
+    used = {}
+    for d, overlaps in enumerate(matrix[:n]):
+        best = max(
+            ((v, g) for g, v in enumerate(overlaps) if v >= level and g not in used), default=None
+        )
+        if best is not None:
+            used[best[1]] = d
+    return used
+
+
+def _counts(events):
+    z = Counter(r["reason"] for r in events)
+    hits = [r["iou50"] for r in events if r["iou50"] is not None]
+    n = len(events)
+    n75 = sum(r["hit75"] for r in events)
+    return {
+        "gt": n,
+        "tp50": len(hits),
+        "fn50": n - len(hits),
+        "tp75": n75,
+        "recall50": len(hits) / n if n else None,
+        "recall75": n75 / n if n else None,
+        "mean_iou_tp50": mean(hits) if hits else None,
+        "misses": {k: z[k] for k in FN},
+    }
+
+
+def diagnose(rows, sizes, threshold, imgsz):
+    """按真值分组，只报召回。误报按预测分组，仅与对应场次的预测总数比较。"""
+    truth, fp, images = [], [], Counter()
+    for row in rows:
+        sid = row["image"]
+        game = _game_id(sid)
+        images[game] += 1
+        if any(o["ignored"] for o in row["ground_truth"]):
+            raise ConfigError("仅支持无忽略项的单类 YOLO 验证标签")
+        gts = [_quad(g["quad"]) for g in row["ground_truth"]]
+        ds = row["detections"]
+        scores = [d["score"] for d in ds]
+        if scores != sorted(scores, reverse=True):
+            raise ConfigError("预测未排序")
+        n = sum(s >= threshold for s in scores)
+        matrix = [[quad_iou(q, g) for g in gts] for q in map(_quad, [d["quad"] for d in ds])]
+        hit = _assign(matrix, n, 0.5)
+        high = _assign(matrix, n, 0.75)
+        found = set(hit.values())
+        if (len(hit), n - len(hit), len(gts) - len(hit)) != (row["tp"], row["fp"], row["fn"]):
+            raise ConfigError(f"{sid} 匹配统计不符")
+        for d in range(n):
+            if ds[d]["match50"] != ("tp" if d in found else "fp"):
+                raise ConfigError(f"{sid} 匹配顺序不符")
+            if d not in found:
+                best = max(matrix[d], default=0.0)
+                reason = (
+                    "duplicate"
+                    if best >= 0.5
+                    else "poor_localization"
+                    if best >= 0.1
+                    else "background"
+                )
+                fp.append(
+                    dict(
+                        image=sid,
+                        game=game,
+                        rank=d + 1,
+                        score=scores[d],
+                        best_iou=best,
+                        reason=reason,
+                    )
+                )
+        for g, q in enumerate(gts):
+            near = max((r[g] for r in matrix[:n]), default=0.0)
+            low = max((r[g] for r in matrix[n:]), default=0.0)
+            if g in hit:
+                reason = "tp"
+            elif near >= 0.5:
+                reason = "competition"
+            elif low >= 0.5:
+                reason = "below_threshold"
+            else:
+                reason = "poor_localization" if near >= 0.1 else "no_nearby_active"
+            groups = dict(zip(BINS, _groups(q, imgsz / max(sizes[sid])), strict=True))
+            truth.append(
+                dict(
+                    image=sid,
+                    game=game,
+                    gt_index=g + 1,
+                    reason=reason,
+                    hit75=g in high,
+                    iou50=matrix[hit[g]][g] if g in hit else None,
+                    best_active_iou=near,
+                    best_inactive_iou=low,
+                    **groups,
+                )
+            )
+
+    def scene(game):
+        counts = _counts([r for r in truth if game is None or r["game"] == game])
+        false = Counter(x["reason"] for x in fp if game is None or x["game"] == game)
+        p = counts["tp50"] + false.total()
+        return {
+            **counts,
+            "images": sum(images.values()) if game is None else images[game],
+            "predictions": p,
+            "fp50": false.total(),
+            "fp_types": {k: false[k] for k in FP},
+            "precision50": counts["tp50"] / p if p else None,
+        }
+
+    by_gt = {
+        key: {b: _counts([r for r in truth if r[key] == b]) for b in bins}
+        for key, bins in BINS.items()
+    }
+    return {
+        "threshold": threshold,
+        "all": scene(None),
+        "games": {k: scene(k) for k in sorted(images)},
+        "by_gt": by_gt,
+        "objects": truth,
+        "false_positives": fp,
+    }
+
+
+def compare(results):
+    """每种子各算一次，只对相同真值的召回计算均值与样本标准差。"""
+    if set(results) != set(SEEDS):
+        raise ConfigError("需要 42、137、2026 三个不同种子")
+
+    def stats(items):
+        totals = {r["gt"] for r in items}
+        if len(totals) != 1:
+            raise ConfigError("真值数不同")
+        n = totals.pop()
+        summary = {"gt_per_seed": n}
+        for name in ("recall50", "recall75"):
+            vals = [r[name] for r in items]
+            summary[name] = {"mean": mean(vals), "sample_sd": stdev(vals)} if n else None
+        return summary
+
+    runs = [results[s] for s in SEEDS]
+    r = runs[0]
+    by_gt = {
+        k: {b: stats([s["by_gt"][k][b] for s in runs]) for b in bins} for k, bins in BINS.items()
+    }
+    games = {game: stats([s["games"][game] for s in runs]) for game in r["games"]}
+    return {
+        "all": stats([s["all"] for s in runs]),
+        "games": games,
+        "by_gt": by_gt,
+        "seeds": results,
+    }
