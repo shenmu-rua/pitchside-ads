@@ -114,8 +114,10 @@ def pricing(rules, rates) -> tuple[Rules, list[Rate]]:
 
 def _edits(report, reviews, operator, reason):
     fields = Review.__dataclass_fields__
+    prior = [Review(**{k: r[k] for k in fields}) for r in report["reviews"]]
     if reviews is None:
-        return [Review(**{k: r[k] for k in fields}) for r in report["reviews"]]
+        return prior
+    inherited = set(prior)
     if type(reviews) is not list or len(reviews) > 2000:
         raise ApiError(400, "每次可提交最多 2000 条复核")
     result = []
@@ -127,9 +129,13 @@ def _edits(report, reviews, operator, reason):
         data.setdefault("reason", reason)
         data.setdefault("brand_id", None)
         try:
-            result.append(Review(**data))
+            edit = Review(**data)
         except (TypeError, ValueError):
             raise ApiError(400, "候选复核字段无效") from None
+        # Immutable rows keep their attribution. A modified slice is a new review.
+        if edit not in inherited and (edit.operator != operator or edit.reason != reason):
+            raise ApiError(400, "新增或修改的复核须使用本次操作人和理由")
+        result.append(edit)
     return result
 
 

@@ -525,3 +525,43 @@ def test_review_replays_candidates_and_exports_current_decisions(service, video)
     assert _facts(service, job, package) == facts
     assert not service.acceptance.verify(facts["acceptance"])["current"]
     assert all(key not in json.dumps(facts) for key in _KEYS.values())
+
+
+def test_changed_review_cannot_borrow_old_attribution(service, video):
+    job = service.submit_file(BytesIO(video), filename="who.avi", board="a", logo="b")["id"]
+    original = _done(service, job)["report"]
+    cid, c = next(iter(original["evidence"].items()))
+    row = {
+        "candidate_id": cid,
+        "start_ms": c["start_ms"],
+        "end_ms": c["end_ms"],
+        "brand_id": "test",
+    }
+    first = service.revise(job, expected_revision=1, reviews=[row], operator="甲", reason="首审")
+    old = first["report"]["reviews"][0]
+    fields = dict(expected_revision=2, expected_seq=0, operator="乙", reason="分段排除")
+    for change in [
+        dict(exclude=True),
+        dict(reason="分段排除"),
+        dict(brand_id="other"),
+        dict(start_ms=old["start_ms"] + 1),
+        dict(operator="乙"),
+    ]:
+        for call in (service.preview, service.revise):
+            with pytest.raises(ApiError, match="本次操作人"):
+                call(job, **fields, reviews=[{**old, **change}])
+    assert len(service.history(job)) == 2
+    rest = list(original["evidence"].items())[1]
+    second = {
+        "candidate_id": rest[0],
+        "start_ms": rest[1]["start_ms"],
+        "end_ms": rest[1]["end_ms"],
+        "exclude": True,
+    }
+    preview = service.preview(
+        job, **fields, reviews=[{**old, "before": {"brand_id": "ignore"}}, second]
+    )
+    one, two = preview["report"]["reviews"]
+    assert one == old
+    assert (two["operator"], two["reason"]) == ("乙", "分段排除")
+    assert len(service.history(job)) == 2
