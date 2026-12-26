@@ -1,0 +1,267 @@
+"""三种子验证预测的配对比较。只接收原始索引图和入选的二值并集。"""
+
+from odplatform.common.errors import ConfigError
+from odplatform.eval import board_geometry as geometry
+
+SCHEMA = "soccernet-board-pairs-v1"
+DEFAULT_SEED = 20261226
+DEFAULT_DRAWS = 10_000
+SIDES = ("baseline", "candidate")
+CHANGES = ("recovered_fn", "introduced_fn", "removed_fp", "introduced_fp")
+
+
+def _average(values):
+    return {"by_seed": values.tolist(), "mean": float(values.mean())}
+
+
+def _interval(hit, union, draws, seed):
+    """每个多项分布样本为各帧出现次数。六个模型共用同一个样本。"""
+    _, np = geometry._libraries()
+    n = len(hit)
+    rng = np.random.default_rng(seed)
+    probabilities = np.full(n, 1 / n)
+    values = np.empty(draws)
+    # 每个模型分别取总交 / 总并，再对配对差求三种子算术平均。
+    for start in range(0, draws, 1024):
+        size = min(draws - start, 1024)
+        counts = rng.multinomial(n, probabilities, size=size)
+        iou = (counts @ hit.reshape(n, 6)) / (counts @ union.reshape(n, 6))
+        values[start : start + size] = (iou[:, 3:] - iou[:, :3]).mean(axis=1)
+    return np.quantile(values, [0.025, 0.975], method="linear").tolist()
+
+
+def _scene(table, flips, draws, seed):
+    if len(table) == 0:
+        return None
+    # 帧、组、种子、字段。最后一轴为 TP、并集、FN、背景 FP、球网 FP、遮挡 FP。
+    hit, union = table[..., 0], table[..., 1]
+    scores = hit.sum(0) / union.sum(0)
+    per_frame = hit / union
+    diff = per_frame[:, 1] - per_frame[:, 0]
+    out = {
+        "frames": len(hit),
+        "global_iou_delta": _average(scores[1] - scores[0]),
+        "frame_iou_delta": _average(diff.mean(0)),
+        "global_iou_delta_percentile95": _interval(hit, union, draws, seed),
+        "improved_frames_by_seed": (diff > 0).sum(0).tolist(),
+        "mean_improved_frames": int((diff.mean(1) > 0).sum()),
+        "all_improved_frames": int((diff > 0).all(1).sum()),
+        "all_declined_frames": int((diff < 0).all(1).sum()),
+        "pixel_changes": {
+            key: _average(count) for key, count in zip(CHANGES, flips.sum(0).T, strict=True)
+        },
+    }
+    for i, side in enumerate(SIDES):
+        total = table[:, i].sum(0)
+        out[side] = {
+            "global_iou": _average(scores[i]),
+            "mean_frame_iou": _average(per_frame[:, i].mean(0)),
+            "intersection": _average(total[:, 0]),
+            "union": _average(total[:, 1]),
+            "false_negative_pixels": _average(total[:, 2]),
+            "false_positive_pixels": _average(total[:, 3:].sum(1)),
+            "background_fp": _average(total[:, 3]),
+            "net_fp": _average(total[:, 4]),
+            "occlusion_fp": _average(total[:, 5]),
+        }
+    return out
+
+
+def _segments(regions, hits, names):
+    _, np = geometry._libraries()
+    frame, cid, x, y, w, h, area, angle, elongated, net, side = regions.T
+    area = area.astype(np.int64)
+    large = area >= geometry.MIN_LARGE
+    oblique = (area >= geometry.MIN_AREA) & (angle >= 8) & (elongated > 0)
+    groups = {
+        "width_under_128": w < 128,
+        "width_from_512": w >= 512,
+        "large": large,
+        "large_net": large & (net > 0),
+        "oblique": oblique,
+        "large_oblique": large & oblique,
+        "large_oblique_side": large & oblique & (side > 0),
+        "hard_net": (area >= geometry.MIN_AREA) & (w < 4 * h) & (net > 0),
+    }
+    low = (2 * hits < area[:, None, None]).all(2)
+    zero = (hits == 0).all(2)
+    out = {}
+    for group, take in groups.items():
+        target = int(area[take].sum())
+        result = {
+            "components": int(take.sum()),
+            "frames": len(np.unique(frame[take])),
+            "target_pixels": target,
+            "both_groups_low": int((take & low.all(1)).sum()),
+        }
+        for i, name in enumerate(SIDES):
+            below = take & low[:, i]
+            inside = hits[take, i].sum(0)
+            result[name] = {
+                "pixel_recall": _average(inside / target) if target else None,
+                "false_negative_pixels": _average(target - inside),
+                "missed_by_seed": (hits[take, i] == 0).sum(0).tolist(),
+                "joint_missed": int((take & zero[:, i]).sum()),
+                "joint_low": int(below.sum()),
+                "joint_low_pixels": int(area[below].sum()),
+                "joint_low_fn": _average(area[below].sum() - hits[below, i].sum(0)),
+            }
+        out[group] = result
+    # 任一组三种子都低于 50% 召回的大块。低召回与完全漏掉分别统计。
+    rows = []
+    for j in np.flatnonzero(large & low.any(1)):
+        rows.append(
+            {
+                "image": names[int(frame[j])],
+                "component_id": int(cid[j]),
+                "box_xywh": [int(z[j]) for z in (x, y, w, h)],
+                "target_pixels": int(area[j]),
+                "net_frame": bool(net[j]),
+                "touches_side": bool(side[j]),
+                "angle_degrees": float(angle[j]),
+                "elongated": bool(elongated[j]),
+                **{name: (hits[j, i] / area[j]).tolist() for i, name in enumerate(SIDES)},
+            }
+        )
+    return {"components": out, "joint_low_large": rows}
+
+
+class BoardPairs:
+    """每帧只解析一次真值连通域。先输入三份基线，再按相同种子顺序输入三份候选。"""
+
+    def __init__(self, seeds):
+        if (
+            not isinstance(seeds, (list, tuple))
+            or len(seeds) != 3
+            or any(type(s) is not int or s < 0 for s in seeds)
+            or len(set(seeds)) != 3
+        ):
+            raise ConfigError("须提供三个不同的非负整数训练种子")
+        self.seeds = list(seeds)
+        self.names = []
+        self.nets = []
+        self.tables = []
+        self.flips = []
+        self.regions = []
+        self.hits = []
+
+    def add(self, image, labels, masks):
+        """返回可核对归档的六行统计。当前官方验证帧均含可见栏面。"""
+        _, np = geometry._libraries()
+        geometry._check_labels(labels)
+        if not isinstance(image, str) or not image or image in self.names:
+            raise ConfigError("帧名为空或重复")
+        if (
+            not isinstance(masks, (list, tuple))
+            or len(masks) != 6
+            or any(
+                not isinstance(p, np.ndarray) or p.dtype != np.bool_ or p.shape != labels.shape
+                for p in masks
+            )
+        ):
+            raise ConfigError("需要两组各三份与标签同尺寸的布尔掩膜")
+        board = (labels == 1).astype(np.uint8)
+        size = int(board.sum())
+        if not size:
+            raise ConfigError("本诊断只接受含有可见栏面的验证帧")
+        net = bool((labels == 2).any())
+        scene = "board" + ("+net" if net else "") + ("+occlusion" if (labels == 3).any() else "")
+        ids, stats, area, angle, elong = geometry._regions(board)
+        n = len(area)
+        side = (stats[:, 0] == 0) | (stats[:, 0] + stats[:, 2] == labels.shape[1])
+        self.regions.append(
+            np.column_stack(
+                (
+                    np.full(n, len(self.names)),
+                    np.arange(1, n + 1),
+                    stats,
+                    angle,
+                    elong,
+                    np.full(n, net),
+                    side,
+                )
+            )
+        )
+        self.names.append(image)
+        self.nets.append(net)
+        rows, counts, hits = [], [], []
+        for p in masks:
+            bg, tp, goal, occ = map(int, np.bincount(labels[p], minlength=4))
+            fp = bg + goal + occ
+            union = size + fp
+            counts.append((tp, union, size - tp, bg, goal, occ))
+            hits.append(np.bincount(ids[p], minlength=n + 1)[1:])
+            rows.append(
+                {
+                    "image": image,
+                    "scene": scene,
+                    "target_pixels": size,
+                    "predicted_pixels": tp + fp,
+                    "intersection": tp,
+                    "union": union,
+                    "iou": tp / union,
+                }
+            )
+        self.tables.append(np.asarray(counts, dtype=np.int64).reshape(2, 3, 6))
+        self.hits.append(np.stack(hits, axis=1).reshape(n, 2, 3))
+        changes = []
+        for j in range(3):
+            # 共同预测为前景的像素不发生变化，按真实类别拆出其余四种变化。
+            shared = labels[masks[j] & masks[j + 3]]
+            common_tp = int((shared == 1).sum())
+            common_fp = len(shared) - common_tp
+            ref, alt = rows[j], rows[j + 3]
+            changes.append(
+                (
+                    alt["intersection"] - common_tp,
+                    ref["intersection"] - common_tp,
+                    ref["union"] - size - common_fp,
+                    alt["union"] - size - common_fp,
+                )
+            )
+        self.flips.append(changes)
+        return rows
+
+    def report(self, *, draws=DEFAULT_DRAWS, seed=DEFAULT_SEED):
+        _, np = geometry._libraries()
+        if not self.names:
+            raise ConfigError("缺少配对验证帧")
+        if type(draws) is not int or draws < 1 or type(seed) is not int or not 0 <= seed < 2**32:
+            raise ConfigError("重采样次数须为正整数，随机种子须为无符号 32 位整数")
+        table = np.stack(self.tables)
+        changes = np.asarray(self.flips, dtype=np.int64)
+        net = np.array(self.nets)
+        subsets = {"all": np.ones_like(net), "net": net, "no_net": ~net}
+        iou = table[..., 0] / table[..., 1]
+        frames = [
+            {
+                "image": name,
+                "net_frame": bool(net[i]),
+                "target_pixels": int(table[i, 0, 0, 0] + table[i, 0, 0, 2]),
+                "baseline_iou": iou[i, 0].tolist(),
+                "candidate_iou": iou[i, 1].tolist(),
+                "mean_iou_delta": float((iou[i, 1] - iou[i, 0]).mean()),
+                "pixel_changes": {
+                    key: count.tolist() for key, count in zip(CHANGES, changes[i].T, strict=True)
+                },
+            }
+            for i, name in enumerate(self.names)
+        ]
+        return {
+            "schema": SCHEMA,
+            "seeds": list(self.seeds),
+            "frames": frames,
+            "resampling": {
+                "draws": draws,
+                "seed": seed,
+                "unit": "frame",
+                "shared_indices": True,
+                "statistic": "mean_over_seeds(candidate_global_iou - baseline_global_iou)",
+                "percentiles": [2.5, 97.5],
+                "scope": "各组内整帧有放回配对重采样。验证阈值固定。缺少比赛编号，描述性区间不能作为跨比赛置信区间。",
+            },
+            "scenes": {
+                k: _scene(table[take], changes[take], draws, seed) for k, take in subsets.items()
+            },
+            **_segments(np.concatenate(self.regions), np.concatenate(self.hits), self.names),
+        }
