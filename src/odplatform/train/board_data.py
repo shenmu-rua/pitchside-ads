@@ -72,7 +72,9 @@ def _visible_mask(path: Path, height: int, width: int) -> np.ndarray:
     return mask
 
 
-def _resize(image: np.ndarray, mask: np.ndarray, imgsz: int) -> tuple[np.ndarray, np.ndarray]:
+def _resize(
+    image: np.ndarray, mask: np.ndarray, imgsz: int, *, content_boxes=None
+) -> tuple[np.ndarray, np.ndarray]:
     cv2, np = _libraries()
     h, w = mask.shape
     scale = imgsz / max(w, h)
@@ -83,10 +85,18 @@ def _resize(image: np.ndarray, mask: np.ndarray, imgsz: int) -> tuple[np.ndarray
     target = cv2.resize(mask, size, interpolation=cv2.INTER_NEAREST_EXACT)
     rgb = cv2.copyMakeBorder(rgb, *pad, cv2.BORDER_CONSTANT, value=(114, 114, 114))
     target = cv2.copyMakeBorder(target, *pad, cv2.BORDER_CONSTANT, value=0)
+    if content_boxes is not None:
+        content_boxes.append((pad[2], pad[0], pad[2] + size[0], pad[0] + size[1]))
     return np.ascontiguousarray(rgb), np.ascontiguousarray(target)
 
 
-def load_frames(job: TrainJob, part: str, imgsz: int) -> list[tuple[np.ndarray, np.ndarray]]:
+def load_frames(
+    job: TrainJob,
+    part: str,
+    imgsz: int,
+    *,
+    content_boxes: list[tuple[int, int, int, int]] | None = None,
+) -> list[tuple[np.ndarray, np.ndarray]]:
     """按划分中的样本顺序缓存 uint8 RGB 和 0/1 掩膜，长边缩放后对齐至 32 倍数。"""
     if part not in ("train", "val"):
         raise ConfigError("广告栏语义分割只允许 train 和 val 分区")
@@ -109,7 +119,7 @@ def load_frames(job: TrainJob, part: str, imgsz: int) -> list[tuple[np.ndarray, 
         except (OSError, ValueError, ImportError) as exc:
             raise ImageReadError(f"无法读取训练图片 {image}：{exc}") from exc
         target = _visible_mask(label, *rgb.shape[:2])
-        frames.append(_resize(rgb, target, imgsz))
+        frames.append(_resize(rgb, target, imgsz, content_boxes=content_boxes))
     return frames
 
 

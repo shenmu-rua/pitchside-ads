@@ -33,7 +33,7 @@ EXTRA = REFINE_DEFAULTS.keys() - DEFAULTS.keys()
 PARENT_BEST = "framework/weights/best.pt"
 
 
-def refinement_issues(framework: dict) -> list[str]:
+def refinement_issues(framework: dict, *, local_exposure: bool = False) -> list[str]:
     problems = _issues({k: v for k, v in framework.items() if k not in EXTRA})
     if framework.get("edge_gain") != 0:
         problems.append("二阶段微调不同时使用边界加权")
@@ -48,6 +48,19 @@ def refinement_issues(framework: dict) -> list[str]:
             or (key == "degrees" and value > 180)
         ):
             problems.append(f"微调参数 framework.{key} 无效")
+    if type(local_exposure) is not bool:
+        problems.append("trainer.params.local_exposure 须为布尔值")
+    elif local_exposure and any(
+        framework.get(k) != v
+        for k, v in {
+            "imgsz": 1536,
+            "phase": False,
+            "degrees": 4.0,
+            "fragment_gain": 0.0,
+            "background_gain": 0.0,
+        }.items()
+    ):
+        problems.append("局部光照对照要求 1536 输入、单值投影、±4° 且不启用额外损失")
     return problems
 
 
@@ -66,8 +79,18 @@ def source_args(model: str, seed: int) -> dict:
     temporary_train_val=True,
 )
 class BoardRefinementTrainer(BoardUnionTrainer):
-    def __init__(self, *, model: str = "yolo11s-seg.pt", parent: str = "", parent_sha256: str = ""):
+    def __init__(
+        self,
+        *,
+        model: str = "yolo11s-seg.pt",
+        parent: str = "",
+        parent_sha256: str = "",
+        local_exposure: bool = False,
+    ):
         super().__init__(model=model)
+        if type(local_exposure) is not bool:
+            raise ConfigError("trainer.params.local_exposure 须为布尔值")
+        self.local_exposure = local_exposure
         if (
             not isinstance(parent, str)
             or not RUN_REF.fullmatch(parent)
@@ -83,17 +106,20 @@ class BoardRefinementTrainer(BoardUnionTrainer):
         return REFINE_DEFAULTS.copy()
 
     def check_framework(self, framework):
-        return refinement_issues(framework)
+        return refinement_issues(framework, local_exposure=self.local_exposure)
 
     def input_files(self):
         here = Path(__file__).resolve()
         dataset, stage, run_id = self.parent.split("/")
-        return {
+        files = {
             **super().input_files(),
             "parent": run_dir(stage, run_id, dataset) / PARENT_BEST,
             "refine_train": here,
             "refine_objective": here.parents[1] / "board_refinement.py",
         }
+        if self.local_exposure:
+            files["local_exposure"] = here.parents[1] / "board_exposure.py"
+        return files
 
     def _parent_ok(self, job):
         files = self.input_files()
@@ -143,11 +169,14 @@ class BoardRefinementTrainer(BoardUnionTrainer):
         return issues
 
     def arguments(self, job):
-        return {
+        args = {
             **super().arguments(job),
             "parent": self.parent,
             "parent_sha256": self.parent_sha256,
         }
+        if self.local_exposure:
+            args["local_exposure"] = True
+        return args
 
     def initialize(self, args):
         path = self.input_files()["parent"]

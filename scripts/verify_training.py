@@ -423,6 +423,50 @@ def _refinement_counts(doc, args):
         _check(bg == total == high == 0, "未启用的背景加权出现记录")
 
 
+def _exposure_counts(doc, args, inputs):
+    """按 v1 的随机数消耗顺序独立复算全轮次事件，不需要图像或训练权重。"""
+    if "local_exposure" not in args:
+        _check(
+            "local_exposure" not in doc and "local_exposure_sha256" not in inputs,
+            "未启用局部光照却出现增强记录或源码摘要",
+        )
+        return
+
+    import numpy as np
+
+    report = doc.get("local_exposure")
+    digest = inputs.get("local_exposure_sha256")
+    expected = {
+        "protocol": "board-local-exposure-v1",
+        "source_sha256": digest,
+        "seed": args["seed"],
+        "imgsz": args["imgsz"],
+        "samples": doc["train"] * args["epochs"],
+        "shadow": 0,
+        "glare": 0,
+        "skipped": 0,
+    }
+    _check(
+        args["local_exposure"] is True
+        and _sha256(digest)
+        and type(doc["train"]) is int
+        and doc["train"] > 0
+        and isinstance(report, dict)
+        and set(report) == set(expected)
+        and all(type(report[k]) is type(v) for k, v in expected.items()),
+        "局部光照开关、源码摘要或计数字段无效",
+    )
+    for epoch in range(args["epochs"]):
+        for index in range(doc["train"]):
+            rng = np.random.default_rng([13, args["seed"], index, epoch])
+            if rng.random() >= 1 / 3:
+                expected["skipped"] += 1
+            else:
+                rng.random(4)  # 中心两轴、方向、过渡宽度
+                expected["shadow" if rng.random() < 0.5 else "glare"] += 1
+    _check(report == expected, "局部光照协议、源码摘要、样本覆盖或事件计数不符")
+
+
 def _refine_evidence(entry, config, args, inputs, counts, client, trusted):
     from types import SimpleNamespace
 
@@ -515,6 +559,8 @@ def _union_evidence(
     entry, config, args, inputs, counts, client, trusted, *, refine=False, context=False
 ):
     """按逐像素指标核对缩放验证记录、优化步数、最佳轮次和张量归档。"""
+    from functools import partial
+
     from odplatform.models.board_union import ARCH, PHASE_ARCH, load_network
     from odplatform.train.trainers.board_union import TRAIN_METRICS, VAL_METRICS, _issues
 
@@ -529,9 +575,9 @@ def _union_evidence(
     arch = ARCH
     issues = _issues
     loader = load_network
+    exposure = config["trainer"]["params"].get("local_exposure", False)
+    _check(type(exposure) is bool and (refine or not exposure), "局部光照只能由微调训练器启用")
     if context:
-        from functools import partial
-
         from odplatform.models import board_context, dino_features
         from odplatform.train.trainers.board_union_context import context_issues
 
@@ -547,7 +593,9 @@ def _union_evidence(
 
         expected.update({k: config["trainer"]["params"][k] for k in ("parent", "parent_sha256")})
         arch = PHASE_ARCH if framework["phase"] else ARCH
-        issues = refinement_issues
+        issues = partial(refinement_issues, local_exposure=exposure)
+        if exposure:
+            expected["local_exposure"] = True
     _check(
         card.arch == arch
         and card.classes == ["board"]
@@ -599,6 +647,9 @@ def _union_evidence(
         and doc["ultralytics"],
         "并集训练最佳轮次、数据形状或实际更新次数不符",
     )
+    _exposure_counts(doc, args, inputs)
+    if exposure:
+        sources["local_exposure"] = inputs["local_exposure_sha256"]
     checkpoint = model = None
     if trusted:
         import torch
@@ -607,7 +658,8 @@ def _union_evidence(
         _check(
             saved["epoch"] == doc["best"]["epoch"]
             and saved["metrics"] == best_metrics
-            and saved["args"] == expected,
+            and saved["args"] == expected
+            and (not exposure or saved["args"]["local_exposure"] is True),
             "并集权重的最佳轮次、指标或参数不符",
         )
         model, _ = loader(entry.weights, "cpu", expected_arch=arch)

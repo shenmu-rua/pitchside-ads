@@ -140,15 +140,41 @@ def _seeded(seed: int, device):
             os.environ[key] = previous
 
 
-def _batches(frames, batch, device, rng=None, *, degrees=4.0, objective=None):
+def _training_frames(job, args):
+    if args.get("local_exposure") is not True:
+        return load_frames(job, "train", args["imgsz"]), None
+    from odplatform.train.board_exposure import LocalExposure
+
+    boxes = []
+    frames = load_frames(job, "train", args["imgsz"], content_boxes=boxes)
+    if len(boxes) != len(frames):
+        raise ConfigError("局部光照训练帧与有效画幅数量不符")
+    for image, target in frames:
+        image.setflags(write=False)
+        target.setflags(write=False)
+    return frames, LocalExposure(args, boxes)
+
+
+def _batches(
+    frames, batch, device, rng=None, *, degrees=4.0, objective=None, exposure=None, epoch=0
+):
     import numpy as np
     import torch
 
     order = range(len(frames)) if rng is None else rng.permutation(len(frames))
     for start in range(0, len(order), batch):
-        items = [frames[i] for i in order[start : start + batch]]
+        indices = order[start : start + batch]
+        items = [frames[i] for i in indices]
         if rng is not None:
-            items = [augment(image, target, rng, degrees=degrees) for image, target in items]
+            items = [
+                augment(
+                    image if exposure is None else exposure(image, int(i), epoch),
+                    target,
+                    rng,
+                    degrees=degrees,
+                )
+                for i, (image, target) in zip(indices, items, strict=True)
+            ]
         rgb, labels = zip(*items, strict=True)
         x = torch.from_numpy(np.stack(rgb)).permute(0, 3, 1, 2).to(device)
         masks = np.stack(labels)
@@ -269,7 +295,7 @@ class BoardUnionTrainer:
         import ultralytics
 
         write_yaml(out / "args.yaml", args)
-        frames = load_frames(job, "train", args["imgsz"])
+        frames, exposure = _training_frames(job, args)
         val = load_frames(job, "val", args["imgsz"])
         shapes = {target.shape for _, target in (*frames, *val)}
         if len(shapes) != 1:
@@ -294,7 +320,14 @@ class BoardUnionTrainer:
             start = perf_counter()
             loss_sum = torch.zeros(2, device=device)
             for x, y, aux in _batches(
-                frames, batch, device, rng, degrees=args.get("degrees", 4.0), objective=objective
+                frames,
+                batch,
+                device,
+                rng,
+                degrees=args.get("degrees", 4.0),
+                objective=objective,
+                exposure=exposure,
+                epoch=epoch - 1,
             ):
                 factor = lr_multiplier(ema.step + 1, total, warmup, args["min_lr_ratio"])
                 optimizer.param_groups[0]["lr"] = args["encoder_lr"] * factor
@@ -350,6 +383,7 @@ class BoardUnionTrainer:
                     torch.cuda.max_memory_allocated(device) if device.type == "cuda" else None
                 ),
                 **objective.evidence(),
+                **({"local_exposure": exposure.evidence()} if exposure is not None else {}),
                 "best": best,
                 "updates": ema.step,
                 "device": str(device),
