@@ -42,6 +42,36 @@ struct Response {
     release: Option<delivery::Authorization>,
     analysis: Option<draft::Action>,
 }
+fn recovery(ui: &mut Ui, d: &Detail, write: bool, out: &mut Response) {
+    let hint = match d.job.status {
+        Status::Cancelled => "任务已取消。如需重新分析，请重新选择素材和参数。",
+        Status::Failed if d.job.source_kind == "stream" => {
+            "请核对直播授权、网络和工作区可用空间。恢复后新建任务，断流期间的曝光不会补算。"
+        }
+        Status::Failed => {
+            "请确认素材可以读取，检查工作区写入权限和剩余空间。空间不足时可缩短分析时长。"
+        }
+        _ => return,
+    };
+    ui.add_space(8.);
+    ui.label(text(hint, 13., TYPE));
+    if write {
+        if ui
+            .button("返回素材导入")
+            .on_hover_text("核对参数后再提交，不会自动重试。")
+            .clicked()
+        {
+            out.goto = Some(Space::Import);
+        }
+    } else {
+        ui.label(text(
+            "当前只能查看。新建任务需要使用有写入权限的令牌重新连接。",
+            13.,
+            GOLD,
+        ));
+    }
+}
+
 fn ms(row: &Value, key: &str) -> String {
     row[key]
         .as_f64()
@@ -422,10 +452,15 @@ impl Desktop {
                     answer.refresh = ui.button("刷新状态").clicked();
 
                     ui.add_space(15.);
-                    ui.label(text(job.status.label(), 20., LIME));
+                    ui.label(text(
+                        job.status.label(),
+                        20.,
+                        if job.status.active() { LIME } else { GOLD },
+                    ));
                     if let Some(err) = &job.error {
                         ui.label(text(err, 14., GOLD));
                     }
+                    recovery(ui, d, self.connection.write(), &mut answer);
                     if job.status.active() {
                         if let Some(p) = job.progress_ratio {
                             ui.add(

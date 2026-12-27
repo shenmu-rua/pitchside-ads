@@ -161,6 +161,7 @@ struct Envelope {
 struct Download {
     progress: Arc<AtomicU64>,
     busy: bool,
+    draft: bool,
     path: String,
 }
 pub struct Desktop {
@@ -589,6 +590,7 @@ impl Desktop {
             }
             Event::DraftSaved(ticket, result) => {
                 self.download.busy = false;
+                self.download.draft = false;
                 if ticket == self.work.ticket {
                     match result {
                         Ok(Some(path)) => {
@@ -788,7 +790,9 @@ impl Desktop {
             {
                 ui.spinner();
                 ui.label(text(
-                    if self.download.busy {
+                    if self.download.draft {
+                        "保存分析草稿…".into()
+                    } else if self.download.busy {
                         format!(
                             "保存核验包    {}%",
                             self.download.progress.load(Ordering::Relaxed)

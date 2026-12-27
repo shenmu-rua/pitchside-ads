@@ -47,10 +47,12 @@ impl Desktop {
                         ui.spinner();
                     } else {
                         ui.label(text(
-                            if self.connection.catalog.is_some() {
-                                "暂无分析任务"
+                            if self.connection.write() {
+                                "暂无分析任务。在「素材导入」中选择录像或授权直播，开始首次分析。"
+                            } else if self.connection.catalog.is_some() {
+                                "暂无分析任务。当前只能查看，请在有任务后刷新列表。"
                             } else {
-                                "等待本机服务连接"
+                                "请启动本机服务，在连接窗口核对地址和令牌。"
                             },
                             12.,
                             DIM,

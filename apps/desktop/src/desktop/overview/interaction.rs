@@ -59,6 +59,26 @@ pub(in crate::desktop) fn click<T>(label: &str, mut render: impl FnMut(&mut Ui) 
 }
 
 #[test]
+fn stopped_jobs_offer_manual_import_without_submitting() {
+    let mut d = task();
+    for (status, source) in [
+        (Status::Failed, "stream"),
+        (Status::Failed, "file"),
+        (Status::Cancelled, "file"),
+    ] {
+        d.job.status = status;
+        d.job.source_kind = source.to_string();
+        let page = click("返回素材导入", |ui| {
+            let mut out = Response::default();
+            recovery(ui, &d, true, &mut out);
+            assert!(!out.retry && !out.refresh);
+            out.goto
+        });
+        assert_eq!(page, Space::Import);
+    }
+}
+
+#[test]
 fn ranking_and_review_links_point_to_observed_samples() {
     let d = task();
     let samples = [0, 200]

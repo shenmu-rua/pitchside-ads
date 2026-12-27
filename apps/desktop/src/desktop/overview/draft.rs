@@ -224,6 +224,7 @@ impl Desktop {
             }
             Action::Save(doc) => {
                 self.download.busy = true;
+                self.download.draft = true;
                 self.worker(ctx, move || {
                     Event::DraftSaved(ticket, source::save_draft(&doc))
                 });

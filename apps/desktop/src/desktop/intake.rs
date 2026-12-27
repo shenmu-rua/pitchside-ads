@@ -143,6 +143,13 @@ impl Desktop {
             }
             return;
         };
+        if catalog.board.is_empty() {
+            ui.label(text("没有可用的栏面模型。请核对本机服务的工作区，确认已有通过掩膜验证的模型后重新连接。", 13., GOLD));
+            if ui.button("检查服务连接").clicked() {
+                self.show_service = true;
+            }
+            return;
+        }
         let settings = &mut self.input.settings;
         ui.add(
             TextEdit::singleline(&mut self.input.search)
@@ -247,7 +254,14 @@ impl Desktop {
             self.submit(ui.ctx());
         }
         if !self.connection.write() {
-            ui.label(text("当前连接仅有查看权限。", 12., GOLD));
+            ui.label(text(
+                "当前连接只能查看。请使用具有写入权限的令牌重新连接。",
+                12.,
+                GOLD,
+            ));
+            if ui.button("更换连接令牌").clicked() {
+                self.show_service = true;
+            }
         } else if let Err(e) = r {
             ui.label(text(e, 12., DIM));
         }
