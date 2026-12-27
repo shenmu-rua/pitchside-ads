@@ -145,6 +145,34 @@ class Release(Input):
     approve_assist: bool = False
 
 
+class AnalysisRequest(Input):
+    expected_revision: int = Field(ge=1, le=2**63 - 1)
+    expected_seq: int = Field(ge=0, le=2**63 - 1)
+    approve_llm: bool = False
+    approval_token: Digest | None = None
+
+
+class AnalysisFacts(Input):
+    observed_ms: int
+    board_visible_ms: int
+    known_ms: int
+    unknown_ms: int
+    brand_count: int
+
+
+class AnalysisReport(BaseModel):
+    revision: int
+    seq: int
+    mode: Literal["local", "llm"]
+    reason: Literal["disabled", "not_approved", "unavailable", "invalid", "error", "ok"]
+    ready: bool
+    provider_host: str | None
+    model: str | None
+    approval_token: Digest | None
+    facts: AnalysisFacts
+    text: str
+
+
 class Task(BaseModel):
     id: str
     video_id: str

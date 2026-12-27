@@ -6,6 +6,7 @@ use odp_desktop::{
 };
 use serde_json::Value;
 mod delivery;
+mod draft;
 mod graph;
 mod sections;
 
@@ -16,6 +17,7 @@ enum Page {
     Brands,
     Checks,
     Source,
+    Analysis,
     Output,
 }
 #[derive(Default)]
@@ -25,6 +27,7 @@ pub(super) struct Dashboard {
     filter: String,
     issue: usize,
     pending: Option<delivery::Authorization>,
+    draft: draft::Panel,
 }
 #[derive(Default)]
 struct Response {
@@ -34,6 +37,7 @@ struct Response {
     retry: bool,
     refresh: bool,
     release: Option<delivery::Authorization>,
+    analysis: Option<draft::Action>,
 }
 fn ms(row: &Value, key: &str) -> String {
     row[key]
@@ -280,6 +284,7 @@ impl Dashboard {
                 (Page::Brands, "品牌明细"),
                 (Page::Checks, "检查点"),
                 (Page::Source, "来源与审计"),
+                (Page::Analysis, "分析报告"),
                 (Page::Output, "报告交付"),
             ] {
                 if nav(ui, label, self.page == item) {
@@ -370,6 +375,18 @@ impl Desktop {
                                     &mut answer,
                                 ),
                                 Page::Source => sections::provenance(ui, d),
+                                Page::Analysis => {
+                                    answer.analysis = self.dashboard.draft.show(
+                                        ui,
+                                        d,
+                                        a,
+                                        self.connection
+                                            .catalog
+                                            .as_ref()
+                                            .is_some_and(|c| c.role == Role::Admin),
+                                        allowed && !self.show_service && !self.download.busy,
+                                    );
+                                }
                                 Page::Output => sections::output(
                                     ui,
                                     d,
@@ -456,6 +473,9 @@ impl Desktop {
                 }
                 if let Some(request) = answer.release {
                     self.export(ctx, request);
+                }
+                if let Some(request) = answer.analysis {
+                    self.request_analysis(ctx, request);
                 }
                 if answer.refresh {
                     self.open(ctx, &id);

@@ -71,6 +71,48 @@ pub fn browse() -> Result<Option<PathBuf>, String> {
 
 #[cfg(windows)]
 pub fn save_as(name: &str) -> Result<Option<PathBuf>, String> {
+    save_file(
+        name,
+        "离线核验包\0*.zip\0\0",
+        "zip\0",
+        "另存核验包 · 请选择新文件名\0",
+    )
+}
+
+#[cfg(windows)]
+pub fn save_draft(document: &str) -> Result<Option<PathBuf>, String> {
+    use std::io::Write;
+    let Some(path) = save_file(
+        "足球广告分析草稿.txt",
+        "纯文本报告\0*.txt\0\0",
+        "txt\0",
+        "另存分析报告 · 请选择新文件名\0",
+    )?
+    else {
+        return Ok(None);
+    };
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+        || path.to_string_lossy().starts_with(r"\\")
+    {
+        return Err("请选择本机 .txt 文件。".into());
+    }
+    let mut file = std::fs::File::create_new(&path)
+        .map_err(|_| "无法新建报告，请检查目录并使用未占用的文件名。")?;
+    file.write_all(document.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "报告写入未完成，请检查磁盘空间。")?;
+    Ok(Some(path))
+}
+
+#[cfg(not(windows))]
+pub fn save_draft(_: &str) -> Result<Option<PathBuf>, String> {
+    Err("请复制报告正文并在本机保存。".into())
+}
+
+#[cfg(windows)]
+fn save_file(name: &str, filter: &str, ext: &str, title: &str) -> Result<Option<PathBuf>, String> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows_sys::Win32::UI::Controls::Dialogs::{
         CommDlgExtendedError, GetSaveFileNameW, OFN_EXPLORER, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST,
@@ -82,9 +124,9 @@ pub fn save_as(name: &str) -> Result<Option<PathBuf>, String> {
     }
     let original: Vec<u16> = name.encode_utf16().collect();
     buf[..original.len()].copy_from_slice(&original);
-    let filter: Vec<u16> = "离线核验包\0*.zip\0\0".encode_utf16().collect();
-    let ext: Vec<u16> = "zip\0".encode_utf16().collect();
-    let title: Vec<u16> = "另存核验包 · 请选择新文件名\0".encode_utf16().collect();
+    let filter: Vec<u16> = filter.encode_utf16().collect();
+    let ext: Vec<u16> = ext.encode_utf16().collect();
+    let title: Vec<u16> = title.encode_utf16().collect();
     let mut options = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         lpstrFile: buf.as_mut_ptr(),

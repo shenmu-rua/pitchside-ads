@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -19,6 +20,7 @@ from urllib.parse import urlsplit
 from fastapi import Request
 
 from odp_api.errors import ApiError
+from odplatform.football.export import check_portable
 
 _PREFIX = "ODP_FOOTBALL_"
 _ROLES = ("read", "operate", "admin")
@@ -165,9 +167,9 @@ _MAX_BYTES = 2048
 _SLOT = threading.BoundedSemaphore(1)
 
 
-def _external_config() -> tuple[str, str, str] | None:
-    key = os.getenv(_PREFIX + "ASSIST_KEY", "")
-    url = os.getenv(_PREFIX + "ASSIST_URL", "")
+def _external_config(service: str = "ASSIST") -> tuple[str, str, str] | None:
+    key = os.getenv(_PREFIX + service + "_KEY", "")
+    url = os.getenv(_PREFIX + service + "_URL", "")
     if not _valid_key(key) or key in _keys().values() or len(url) > 2048:
         return None
     # 域名、端口、路径都只能来自服务环境，禁止查询参数、用户信息和片段。
@@ -242,7 +244,9 @@ def _abort(wire: socket.socket) -> None:
         wire.shutdown(socket.SHUT_RDWR)
 
 
-def _post(config: tuple[str, str, str], facts: dict[str, int], deadline: float) -> bytes:
+def _send_json(
+    config: tuple[str, str, str], payload: dict, deadline: float, max_bytes: int
+) -> bytes:
     host, path, key = config
     conn = _PublicHTTPS(host, deadline)
     timer = None
@@ -256,7 +260,7 @@ def _post(config: tuple[str, str, str], facts: dict[str, int], deadline: float) 
         conn.request(
             "POST",
             path,
-            body=json.dumps({"facts": facts}, separators=(",", ":")).encode(),
+            body=json.dumps(payload, separators=(",", ":")).encode(),
             headers={
                 "Authorization": "Bearer " + key,
                 "Content-Type": "application/json",
@@ -272,8 +276,8 @@ def _post(config: tuple[str, str, str], facts: dict[str, int], deadline: float) 
                 or response.getheader("Content-Encoding") is not None
             ):
                 raise ValueError
-            body = response.read(_MAX_BYTES + 1)
-            if len(body) > _MAX_BYTES or response.length:
+            body = response.read(max_bytes + 1)
+            if len(body) > max_bytes or response.length:
                 raise ValueError
             return body
     finally:
@@ -282,17 +286,21 @@ def _post(config: tuple[str, str, str], facts: dict[str, int], deadline: float) 
         conn.close()
 
 
-def _bounded_post(config: tuple[str, str, str], facts: dict[str, int]) -> bytes | None:
+def _post(config: tuple[str, str, str], facts: dict[str, int], deadline: float) -> bytes:
+    return _send_json(config, {"facts": facts}, deadline, _MAX_BYTES)
+
+
+def _bounded(call: Callable[[float], bytes], timeout: float) -> bytes | None:
     if not _SLOT.acquire(blocking=False):
         return None
     done = threading.Event()
-    deadline = monotonic() + _ASSIST_TIMEOUT
+    deadline = monotonic() + timeout
     result = None
 
     def run() -> None:
         nonlocal result
         try:
-            result = _post(config, facts, deadline)
+            result = call(deadline)
         except Exception:
             # 响应、网络异常及错误文本可能包含凭据，绝不回显或写日志。
             result = None
@@ -324,8 +332,7 @@ def _order(body: bytes) -> list[str]:
     return order
 
 
-def assist_report(report: dict, *, approved: bool = False) -> dict:
-    """只向已授权的外部服务提交汇总整数，只接受完整排序，所有文字均在本机生成。"""
+def _facts(report: dict) -> dict[str, int]:
     facts = {}
     if type(report) is dict:
         for name in _FACTS:
@@ -335,6 +342,16 @@ def assist_report(report: dict, *, approved: bool = False) -> dict:
                 value = len(brands) if type(brands) is list else None
             if type(value) is int and 0 <= value <= 2**53 - 1:
                 facts[name] = value
+    return facts
+
+
+def _lines(facts, order):
+    return [f"{_FACTS[k][0]}为 {facts[k]} {_FACTS[k][1]}。" for k in order]
+
+
+def assist_report(report: dict, *, approved: bool = False) -> dict:
+    """只向已授权的外部服务提交汇总整数，只接受完整排序，所有文字均在本机生成。"""
+    facts = _facts(report)
 
     def summary(reason: str, order: list[str] | None = None) -> dict:
         order = list(facts) if order is None else order
@@ -342,7 +359,7 @@ def assist_report(report: dict, *, approved: bool = False) -> dict:
             "mode": "external" if reason == "ok" else "local",
             "reason": reason,
             "order": order,
-            "lines": [f"{_FACTS[k][0]}为 {facts[k]} {_FACTS[k][1]}。" for k in order],
+            "lines": _lines(facts, order),
         }
 
     enabled = _flag("ASSIST")
@@ -355,10 +372,128 @@ def assist_report(report: dict, *, approved: bool = False) -> dict:
         return summary("unavailable")
     if facts.keys() != _FACTS.keys():
         return summary("invalid")
-    body = _bounded_post(config, facts)
+    body = _bounded(lambda deadline: _post(config, facts, deadline), _ASSIST_TIMEOUT)
     if body is None:
         return summary("error")
     try:
         return summary("ok", _order(body))
     except (ValueError, RecursionError):
         return summary("invalid")
+
+
+_PREVIEW_KEY = secrets.token_bytes(32)
+_LLM_TIMEOUT = 25.0
+_PROMPT = (
+    "请写简短的中文足球场边广告观察报告草稿。输入只包含观测毫秒 observed_ms、"
+    "栏面可见毫秒 board_visible_ms、已识别品牌毫秒 known_ms、未识别品牌毫秒 unknown_ms、"
+    "品牌数量 brand_count。已识别与未识别区间可能重叠，不得相加。"
+    "用两三段纯文字解释观测范围、识别局限和复核重点。数值由本机展示，正文不要写数字、"
+    "金额、链接、品牌名称或推测原因。不得推断全场表现、品牌准确率、估值或合同是否达标。"
+)
+
+
+def _llm_config() -> tuple[str, str, str, str] | None:
+    target = _external_config("LLM")
+    model = os.getenv(_PREFIX + "LLM_MODEL", "")
+    if not target or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9./:_-]{0,127}", model):
+        return None
+    host, path, key = target
+    assist_key = os.getenv(_PREFIX + "ASSIST_KEY", "")
+    if key == assist_key or any(
+        value and (value in model or value.lower() in host or value in path)
+        for value in (key, assist_key, *_keys().values())
+    ):
+        return None
+    return host, path, key, model
+
+
+def _commentary(body: bytes, key: str) -> str:
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError
+        return obj
+
+    reply = json.loads(body.decode("utf-8"), object_pairs_hook=unique)
+    (choice,) = reply["choices"]
+    message = choice["message"]
+    content = message["content"]
+    if (
+        choice.get("finish_reason") != "stop"
+        or message.get("role") != "assistant"
+        or message.get("refusal")
+        or not isinstance(content, str)
+        or not content.strip()
+        or len(content) > 3000
+        or re.search(r"[\d<>\ud800-\udfff]", content)
+        or any(
+            secret and secret in content
+            for secret in (key, os.getenv(_PREFIX + "ASSIST_KEY"), *_keys().values())
+        )
+    ):
+        raise ValueError
+    check_portable(content)
+    return content.strip()
+
+
+def analysis_draft(
+    report: dict,
+    *,
+    job_id: str,
+    revision: int,
+    seq: int,
+    approve_llm: bool,
+    approval_token: str | None,
+) -> dict:
+    """仅返回本次查看的草稿。令牌绑定精确的发送内容、目标及本机版本，不发送给模型。"""
+    facts = _facts(report)
+    if facts.keys() != _FACTS.keys():
+        raise ApiError(409, "报告缺少有效的汇总指标，请先检查当前版本")
+    enabled = _flag("LLM")
+    target = _llm_config() if enabled is True else None
+    summary = "".join(_lines(facts, facts)) + "已识别与未识别时段可能重叠，不能直接相加。"
+    result = {
+        "revision": revision,
+        "seq": seq,
+        "mode": "local",
+        "ready": bool(target),
+        "provider_host": None,
+        "model": None,
+        "approval_token": None,
+        "facts": facts,
+        "text": summary,
+    }
+    if target is None:
+        return {**result, "reason": "disabled" if enabled is False else "unavailable"}
+
+    host, path, key, model = target
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": _PROMPT},
+            {"role": "user", "content": json.dumps(facts, separators=(",", ":"))},
+        ],
+        "stream": False,
+    }
+    snapshot = json.dumps([job_id, revision, seq, host, path, payload]).encode()
+    token = hmac.digest(_PREVIEW_KEY, snapshot, "sha256").hex()
+    result.update(provider_host=host, model=model, approval_token=token)
+    if approve_llm is not True:
+        return {**result, "reason": "not_approved"}
+    if not approval_token or not secrets.compare_digest(approval_token, token):
+        raise ApiError(409, "请重新预览发送指标和模型配置，再确认生成")
+    body = _bounded(
+        lambda deadline: _send_json((host, path, key), payload, deadline, 32768), _LLM_TIMEOUT
+    )
+    if body is None:
+        return {**result, "reason": "error"}
+    try:
+        commentary = _commentary(body, key)
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return {**result, "reason": "invalid"}
+    return {
+        **result,
+        "mode": "llm",
+        "reason": "ok",
+        "text": f"{summary}\n\n模型分析草稿，未经核验，不作为签认或结算依据。\n{commentary}",
+    }

@@ -368,6 +368,36 @@ mod tests {
         (Client::new(port, "local-test").unwrap(), t)
     }
     #[test]
+    fn analysis_requires_explicit_consent_and_an_exact_snapshot() {
+        let id = "1234567890abcdef1234567890abcdef";
+        let local = r#"{"revision":7,"seq":1,"mode":"local","reason":"disabled","ready":false,"text":"summary","facts":{"observed_ms":90,"board_visible_ms":50,"known_ms":10,"unknown_ms":15,"brand_count":1}}"#;
+        let (c, t) = endpoint("200 OK", local);
+        let report = c.analysis_report(id, 7, 1, None).unwrap();
+        assert!(report.approval().is_none());
+        assert!(report.document(id).contains("R07 / E01"));
+        let request = String::from_utf8(t.join().unwrap()).unwrap();
+        assert!(request.starts_with(&format!("POST /api/v1/football/jobs/{id}/analysis-report ")));
+        let body: Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(
+            body,
+            json!({"expected_revision":7,"expected_seq":1,"approve_llm":false})
+        );
+        let (c, t) = endpoint("200 OK", local);
+        assert!(c.analysis_report(id, 7, 2, None).is_err());
+        t.join().unwrap();
+        let remote = r#"{"revision":7,"seq":1,"mode":"llm","reason":"ok","ready":true,"model":"test","provider_host":"example.org","text":"draft","facts":{"observed_ms":90,"board_visible_ms":50,"known_ms":10,"unknown_ms":15,"brand_count":1}}"#;
+        let (c, t) = endpoint("200 OK", remote);
+        assert!(c.analysis_report(id, 7, 1, None).is_err());
+        t.join().unwrap();
+        let (c, t) = endpoint("200 OK", remote);
+        let token = "f".repeat(64);
+        let report = c.analysis_report(id, 7, 1, Some(&token)).unwrap();
+        let request = String::from_utf8(t.join().unwrap()).unwrap();
+        assert!(request.contains(&token));
+        assert!(request.contains(r#""approve_llm":true"#));
+        assert!(!report.document(id).contains(&token));
+    }
+    #[test]
     fn inputs_cannot_change_origin() {
         for v in ["../..", "a?b", "http://elsewhere", "", "ABC"] {
             assert!(path(v).is_err())

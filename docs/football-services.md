@@ -1,5 +1,29 @@
 # 足球 API 的本机授权和报告辅助
 
+## 模型分析草稿
+
+仅使用本机摘要时无需配置。接入支持 Chat Completions 的服务时，在启动 API 的 PowerShell 中输入以下命令。地址应为完整的公网 HTTPS 接口地址，使用 443 端口，不含查询串。使用独立的 Bearer 密钥，通过隐藏输入提供，避免粘贴到聊天或命令历史中。
+
+```powershell
+$env:ODP_FOOTBALL_LLM_ENABLED = "1"
+$env:ODP_FOOTBALL_LLM_URL = Read-Host "完整 HTTPS 接口地址，通常以 /v1/chat/completions 结尾"
+$env:ODP_FOOTBALL_LLM_MODEL = Read-Host "服务商提供的模型 ID"
+$credential = Read-Host "模型 API 密钥" -AsSecureString
+try {
+    $env:ODP_FOOTBALL_LLM_KEY = [System.Net.NetworkCredential]::new("", $credential).Password
+    uv run --no-sync odp-api --alarm-class board
+} finally {
+    Remove-Item Env:ODP_FOOTBALL_LLM_KEY -ErrorAction SilentlyContinue
+    $credential.Dispose()
+}
+```
+
+从另一个终端运行桌面程序。在已完成的录像或直播任务中进入「分析报告」。预览不会联网。确认后，服务端向所示模型发送固定提示词和五项统计，即观测时长、栏面可见时长、已识别品牌时长、未识别品牌时长（均为毫秒）和品牌数。两个识别时段可能重叠。品牌明细、录像、ID、费率、合同和核验图不会发送。调用可能计费，数据处理受所选服务商条款约束。关闭该功能时取消设置 `ODP_FOOTBALL_LLM_ENABLED` 并重启本机 API。
+
+管理员调用 `POST /api/v1/football/jobs/{id}/analysis-report`。先提交 `expected_revision` 与 `expected_seq`，保持 `approve_llm=false`。返回 `mode=local`、`facts` 和 `text`。仅当 `ready=true` 时提供 `provider_host`、`model` 和 `approval_token`。确认后以同一版本传回令牌并将 `approve_llm` 设为 true。令牌用于校验预览内容，不能代替本机管理员鉴权。发生版本冲突时重新加载并预览。
+
+模型成功时返回 `mode=llm`，正文由本机事实和定性分析组成。模型不可用、超时或回复格式不合规时保留本机摘要。模型调用限时 25 秒，与辅助排序共用单个在途名额。系统不会自动重发。请人工核对模型解读，尤其是未启用标志定位、品牌库或视频存在断档时的零记录。
+
 ## 验收登记
 
 现有单机应用依靠监听地址限制访问。足球服务还需同时验证连接对端、目标主机和浏览器来源，并按身份限制操作。用内存请求和 FastAPI 默认测试客户端核对以下条件。

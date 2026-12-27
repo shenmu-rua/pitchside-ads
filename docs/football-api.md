@@ -15,6 +15,7 @@
 | GET /jobs/{id}/source | admin | 已校验的本机原片或单图。直播没有源文件 |
 | POST /jobs/{id}/stop 或 /cancel | operate | 前者结束有有效帧的直播并出报告，后者取消未完成任务 |
 | GET /jobs/{id}/report 或 /revisions | read | 以 revision 查询单一报告或列出修订 |
+| POST /jobs/{id}/analysis-report | admin | [预览本机摘要或生成分析草稿](football-services.md#模型分析草稿)。校验修订、签认事件和本次授权，不修改正式报告 |
 | POST /jobs/{id}/revisions | operate | 提交 expected_revision、operator、reason 和完整的 reviews、rules、rates 中至少一项。未传字段沿用，空数组为明确清空 |
 | POST /jobs/{id}/exports | admin | 核对 expected_revision 和 expected_seq 后出包。approve_assist 默认 false，只有本次显式为真且服务启用时才允许汇总排序 |
 | GET /jobs/{id}/exports/{archive} | read | 仅下载该任务已登记且摘要匹配的 ZIP |

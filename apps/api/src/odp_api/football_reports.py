@@ -15,6 +15,7 @@ from odp_api.config import MB
 from odp_api.errors import ApiError
 from odp_api.football_acceptance import AcceptanceService
 from odp_api.football_inputs import job_dir, local, regular, source_file, verified
+from odp_api.football_services import analysis_draft
 from odp_api.football_store import (
     FootballStore,
     StoreConflict,
@@ -249,6 +250,38 @@ class FootballReports:
             if not record:
                 raise StoreNotFound("找不到该修订")
             return json.loads(record[0])
+
+    def analysis_report(
+        self,
+        job_id: str,
+        *,
+        expected_revision: int,
+        expected_seq: int,
+        approve_llm: bool,
+        approval_token: str | None,
+    ) -> dict:
+        row = _published(self.store.get(job_id))
+        if row["source_kind"] == "image":
+            raise ApiError(400, "单帧诊断不能生成曝光分析报告")
+
+        def check_version():
+            view = self.acceptance.get(job_id)
+            if view["revision"] != expected_revision or view["seq"] != expected_seq:
+                raise StoreConflict("报告或签认已改变，请刷新后重新预览")
+
+        check_version()
+        report = self.report(job_id, expected_revision)
+        # 外部调用期间不持有数据库事务或发布锁。返回前再次确认草稿仍适用。
+        draft = analysis_draft(
+            report,
+            job_id=job_id,
+            revision=expected_revision,
+            seq=expected_seq,
+            approve_llm=approve_llm,
+            approval_token=approval_token,
+        )
+        check_version()
+        return draft
 
     def source(self, job_id: str) -> Path:
         folder = job_dir(self.root, job_id)

@@ -3747,6 +3747,149 @@
         }
       }
     },
+    "/api/v1/football/jobs/{job_id}/analysis-report": {
+      "post": {
+        "tags": [
+          "足球播出核验"
+        ],
+        "summary": "预览本地摘要或单次授权生成未核验的分析草稿，不写入正式报告",
+        "operationId": "analysis_report_api_v1_football_jobs__job_id__analysis_report_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalysisRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不对，按提示修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前状态下不能这样做（例如模型没有阈值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传的内容太大",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不是能检测的图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数格式不对",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂时不能处理（例如还没有可用的模型）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少本机访问密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "来源、角色或签认身份不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "队列已满",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/football/jobs/{job_id}/revisions/preview": {
       "post": {
         "tags": [
@@ -5729,6 +5872,171 @@
           "terms"
         ],
         "title": "Agreement"
+      },
+      "AnalysisFacts": {
+        "properties": {
+          "observed_ms": {
+            "type": "integer",
+            "title": "Observed Ms"
+          },
+          "board_visible_ms": {
+            "type": "integer",
+            "title": "Board Visible Ms"
+          },
+          "known_ms": {
+            "type": "integer",
+            "title": "Known Ms"
+          },
+          "unknown_ms": {
+            "type": "integer",
+            "title": "Unknown Ms"
+          },
+          "brand_count": {
+            "type": "integer",
+            "title": "Brand Count"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "observed_ms",
+          "board_visible_ms",
+          "known_ms",
+          "unknown_ms",
+          "brand_count"
+        ],
+        "title": "AnalysisFacts"
+      },
+      "AnalysisReport": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "local",
+              "llm"
+            ],
+            "title": "Mode"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "disabled",
+              "not_approved",
+              "unavailable",
+              "invalid",
+              "error",
+              "ok"
+            ],
+            "title": "Reason"
+          },
+          "ready": {
+            "type": "boolean",
+            "title": "Ready"
+          },
+          "provider_host": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Host"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "approval_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Token"
+          },
+          "facts": {
+            "$ref": "#/components/schemas/AnalysisFacts"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "seq",
+          "mode",
+          "reason",
+          "ready",
+          "provider_host",
+          "model",
+          "approval_token",
+          "facts",
+          "text"
+        ],
+        "title": "AnalysisReport"
+      },
+      "AnalysisRequest": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          },
+          "expected_seq": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 0.0,
+            "title": "Expected Seq"
+          },
+          "approve_llm": {
+            "type": "boolean",
+            "title": "Approve Llm",
+            "default": false
+          },
+          "approval_token": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "expected_seq"
+        ],
+        "title": "AnalysisRequest"
       },
       "Answer": {
         "properties": {

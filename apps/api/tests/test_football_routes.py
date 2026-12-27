@@ -12,7 +12,7 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
-from odp_api import football_routes
+from odp_api import football_routes, football_services
 from odp_api.app import create_app, openapi_document
 from odp_api.config import ApiConfig
 
@@ -171,6 +171,12 @@ def test_image_evidence_and_export(client, image_bytes):
     client.app.state.football.models = _Models()
     bits = image_bytes(fmt="PNG")
     path, item = _wait(client, _post(client, bits))
+    assert (
+        client.post(
+            path + "/analysis-report", json={"expected_revision": 1, "expected_seq": 0}
+        ).status_code
+        == 400
+    )
     assert client.get(path + "/playback?frame_index=0").status_code == 409
     assert client.get(path + "/source").content == bits
     page = client.get(path + "/frames?limit=1").json()
@@ -223,6 +229,108 @@ def _video(tmp_path):
     finally:
         sink.release()
     return src.read_bytes()
+
+
+def test_analysis_report_auth_and_approval_format(client, monkeypatch):
+    path = ROOT + "/jobs/" + "0" * 32 + "/analysis-report"
+    for role in ("operate", "admin"):
+        monkeypatch.setenv("ODP_FOOTBALL_" + role.upper() + "_KEY", role * 5)
+    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
+    assert client.post(path, content=b"?").status_code == 401
+    client.headers.update({"X-API-Key": "operate" * 5})
+    assert client.post(path, content=b"?").status_code == 403
+    client.headers.update({"X-API-Key": "admin" * 5})
+    data = {"expected_revision": 1, "expected_seq": 0}
+    assert client.post(path + "?approve_llm=true", json=data).status_code == 400
+    assert client.post(path, json={**data, "approve_llm": 1}).status_code == 422
+    assert client.post(path, json={**data, "model": "other"}).status_code == 422
+    duplicate = '{"approve_llm":false,"approve_llm":true,"expected_revision":1,"expected_seq":0}'
+    assert (
+        client.post(
+            path, content=duplicate, headers={"Content-Type": "application/json"}
+        ).status_code
+        == 422
+    )
+
+
+def test_analysis_report_video_is_private_versioned_and_read_only(client, tmp_path, monkeypatch):
+    jobs = client.app.state.football
+    jobs.models = _Models()
+    path, item = _wait(client, _post(client, _video(tmp_path), "clip.avi"))
+    endpoint = path + "/analysis-report"
+    sent = []
+    key = secrets.token_urlsafe(32)
+
+    def provider(config, payload, deadline, max_bytes):
+        sent.append((config, payload))
+        return json.dumps(
+            {
+                "choices": [
+                    {
+                        "finish_reason": "stop",
+                        "message": {
+                            "role": "assistant",
+                            "content": "请按时段检查未识别品牌，并复核画面。",
+                        },
+                    }
+                ]
+            }
+        ).encode()
+
+    monkeypatch.setattr(football_services, "_send_json", provider)
+    monkeypatch.setenv("ODP_FOOTBALL_LLM_ENABLED", "1")
+    monkeypatch.setenv("ODP_FOOTBALL_LLM_KEY", key)
+    monkeypatch.setenv("ODP_FOOTBALL_LLM_MODEL", "demo-llm")
+    base = "https://reports.example.invalid"
+    monkeypatch.setenv("ODP_FOOTBALL_LLM_URL", base + "/v1/chat/completions")
+    data = {"expected_revision": 1, "expected_seq": 0}
+    preview = client.post(endpoint, json=data)
+    assert preview.status_code == 200, preview.text
+    assert "no-store" in preview.headers["cache-control"]
+    local = preview.json()
+    assert local["ready"] and local["mode"] == "local" and local["reason"] == "not_approved"
+    assert local["provider_host"] == "reports.example.invalid" and local["model"] == "demo-llm"
+    assert len(local["approval_token"]) == 64 and key not in preview.text
+    assert client.post(endpoint, json={**data, "approve_llm": True}).status_code == 409
+    approved = {**data, "approve_llm": True, "approval_token": local["approval_token"]}
+    for field in ("expected_revision", "expected_seq"):
+        assert client.post(endpoint, json={**approved, field: 2}).status_code == 409
+    with monkeypatch.context() as m:
+        m.setenv("ODP_FOOTBALL_LLM_URL", base + "/v2/chat/completions")
+        assert client.post(endpoint, json=approved).status_code == 409
+    assert sent == []
+    result = client.post(endpoint, json=approved)
+    assert result.status_code == 200 and key not in result.text
+    assert result.json()["mode"] == "llm" and "复核画面" in result.json()["text"]
+    ((config, payload),) = sent
+    assert config == ("reports.example.invalid", "/v1/chat/completions", key)
+    assert payload["model"] == "demo-llm" and not payload["stream"]
+    assert set(payload) == {"model", "messages", "stream"}
+    system, user = payload["messages"]
+    assert system["role"] == "system" and user["role"] == "user"
+    facts = json.loads(user["content"])
+    assert (
+        facts
+        == local["facts"]
+        == {
+            **{
+                k: item["report"][k]
+                for k in ("observed_ms", "board_visible_ms", "known_ms", "unknown_ms")
+            },
+            "brand_count": 0,
+        }
+    )
+    assert not any(value in str(payload) for value in (key, item["id"], local["approval_token"]))
+    assert client.get(path + "/detail").json() == item
+    current = jobs.acceptance.get
+
+    def racing(*args):
+        body = provider(*args)
+        monkeypatch.setattr(jobs.acceptance, "get", lambda job: {**current(job), "seq": 42})
+        return body
+
+    monkeypatch.setattr(football_services, "_send_json", racing)
+    assert client.post(endpoint, json=approved).status_code == 409
 
 
 def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):

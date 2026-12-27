@@ -31,6 +31,10 @@ def offline_env(monkeypatch):
         "ASSIST_ENABLED",
         "ASSIST_URL",
         "ASSIST_KEY",
+        "LLM_ENABLED",
+        "LLM_KEY",
+        "LLM_URL",
+        "LLM_MODEL",
     ):
         monkeypatch.delenv(PREFIX + var, raising=False)
 
@@ -228,13 +232,14 @@ def fake_https(monkeypatch):
 
         def __init__(self, host, deadline):
             self.sock = self
+            self.host = host
             self.connections.append((host, deadline))
 
         def connect(self):
             pass
 
         def settimeout(self, value):
-            assert 0 < value <= 4.0
+            assert 0 < value <= (25.0 if self.host == "chat.example.invalid" else 4.0)
 
         def request(self, method, path, body, headers):
             self.sent.append((method, path, json.loads(body), headers))
@@ -246,7 +251,7 @@ def fake_https(monkeypatch):
             return self.headers.get(name, default)
 
         def read(self, n):
-            assert n == 2049
+            assert n == (32769 if self.host == "chat.example.invalid" else 2049)
             return self.body[:n]
 
         def close(self):
@@ -260,6 +265,85 @@ def fake_https(monkeypatch):
 
     monkeypatch.setattr(services, "_PublicHTTPS", Connection)
     return Connection
+
+
+def _enable_llm(monkeypatch):
+    monkeypatch.setenv(PREFIX + "LLM_ENABLED", "1")
+    monkeypatch.setenv(PREFIX + "LLM_URL", "https://chat.example.invalid/v1/chat/completions")
+    monkeypatch.setenv(PREFIX + "LLM_MODEL", "demo")
+    monkeypatch.setenv(PREFIX + "LLM_KEY", _key("llm"))
+
+
+def _draft(token=None, report=REPORT):
+    return services.analysis_draft(
+        report,
+        job_id="internal-job",
+        revision=1,
+        seq=0,
+        approve_llm=token is not None,
+        approval_token=token,
+    )
+
+
+def test_llm_configuration_and_local_fallback(monkeypatch, fake_https):
+    assert _draft()["reason"] == "disabled"
+    _enable_llm(monkeypatch)
+    _auth(monkeypatch)
+    _enable(monkeypatch)
+    for name, value in (
+        ("KEY", ""),
+        ("KEY", _key("admin")),
+        ("KEY", _key("external")),
+        ("MODEL", ""),
+        ("MODEL", _key("llm")),
+        ("URL", "https://localhost/"),
+        ("URL", "http://chat.example.invalid"),
+        ("URL", "https://chat.example.invalid?key=x"),
+    ):
+        with monkeypatch.context() as m:
+            m.setenv(PREFIX + "LLM_" + name, value)
+            result = _draft()
+            assert result["reason"] == "unavailable" and not result["ready"]
+            assert result["model"] is result["provider_host"] is result["approval_token"] is None
+            assert result["facts"] == FACTS and "重叠" in result["text"]
+    with pytest.raises(ApiError):
+        _draft(report={**REPORT, "known_ms": True})
+    preview = _draft()
+    with pytest.raises(ApiError):
+        _draft(preview["approval_token"], {**REPORT, "known_ms": 123})
+    assert not fake_https.connections
+    fake_https.status = 429
+    assert _draft(preview["approval_token"])["reason"] == "error"
+    method, path, body, headers = fake_https.sent[0]
+    assert method == "POST" and path == "/v1/chat/completions"
+    assert headers["Authorization"] == "Bearer " + _key("llm")
+    assert json.loads(body["messages"][1]["content"]) == FACTS and "internal" not in str(body)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        " ",
+        "累计达标 100%",
+        _key("llm"),
+        "https://redirect.invalid",
+        "\ud800",
+        "请复核" * 1100,
+    ],
+)
+def test_llm_rejects_untrusted_responses(monkeypatch, fake_https, content):
+    _enable_llm(monkeypatch)
+    preview = _draft()
+    fake_https.body = json.dumps(
+        {
+            "choices": [
+                {"finish_reason": "stop", "message": {"role": "assistant", "content": content}}
+            ]
+        }
+    ).encode()
+    result = _draft(preview["approval_token"])
+    assert result == {**preview, "reason": "invalid"}
 
 
 def test_independent_switches_and_single_use_confirmation(monkeypatch, fake_https):

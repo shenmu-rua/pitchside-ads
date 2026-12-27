@@ -81,14 +81,14 @@ class PrivateRoute(APIRoute):
 
         async def guarded(request: Request) -> Response:
             required = "read" if request.method == "GET" else "operate"
-            if self.name in {"release", "source_file"}:
+            if self.name in {"release", "source_file", "analysis_report"}:
                 required = "admin"
             if self.name == "playback":
                 required = "operate"
             if self.name == "verify_contract" or self.name in _BODY_LOOKUPS:
                 required = "read"
             authorize(request, required)
-            if self.name in _BODY_LOOKUPS:
+            if self.name in _BODY_LOOKUPS or self.name == "analysis_report":
                 await _body_lookup(request)
             if any(
                 k.lower() in {"credential", "token", "x-api-key", "api_key", "key", "authorization"}
@@ -284,6 +284,14 @@ def revisions(jobs: Jobs, job_id: JobId) -> list[spec.Object]:
 @router.get("/jobs/{job_id}/report", summary="读取指定修订，默认当前版")
 def report(jobs: Jobs, job_id: JobId, revision: Positive | None = None) -> spec.Object:
     return jobs.report(job_id, revision)
+
+
+@router.post(
+    "/jobs/{job_id}/analysis-report",
+    summary="预览本地摘要或单次授权生成未核验的分析草稿，不写入正式报告",
+)
+def analysis_report(jobs: Jobs, job_id: JobId, body: spec.AnalysisRequest) -> spec.AnalysisReport:
+    return spec.AnalysisReport.model_validate(jobs.analysis_report(job_id, **body.model_dump()))
 
 
 @router.post(

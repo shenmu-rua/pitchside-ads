@@ -487,6 +487,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/football/jobs/{job_id}/analysis-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 预览本地摘要或单次授权生成未核验的分析草稿，不写入正式报告 */
+        post: operations["analysis_report_api_v1_football_jobs__job_id__analysis_report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/football/jobs/{job_id}/revisions/preview": {
         parameters: {
             query?: never;
@@ -724,6 +741,61 @@ export interface components {
              */
             actor: string;
             terms: components["schemas"]["Terms"];
+        };
+        /** AnalysisFacts */
+        AnalysisFacts: {
+            /** Observed Ms */
+            observed_ms: number;
+            /** Board Visible Ms */
+            board_visible_ms: number;
+            /** Known Ms */
+            known_ms: number;
+            /** Unknown Ms */
+            unknown_ms: number;
+            /** Brand Count */
+            brand_count: number;
+        };
+        /** AnalysisReport */
+        AnalysisReport: {
+            /** Revision */
+            revision: number;
+            /** Seq */
+            seq: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "local" | "llm";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "disabled" | "not_approved" | "unavailable" | "invalid" | "error" | "ok";
+            /** Ready */
+            ready: boolean;
+            /** Provider Host */
+            provider_host: string | null;
+            /** Model */
+            model: string | null;
+            /** Approval Token */
+            approval_token: string | null;
+            facts: components["schemas"]["AnalysisFacts"];
+            /** Text */
+            text: string;
+        };
+        /** AnalysisRequest */
+        AnalysisRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+            /** Expected Seq */
+            expected_seq: number;
+            /**
+             * Approve Llm
+             * @default false
+             */
+            approve_llm: boolean;
+            /** Approval Token */
+            approval_token?: string | null;
         };
         /** Answer */
         Answer: {
@@ -4465,6 +4537,122 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description 请求不对，按提示修改 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 缺少本机访问密钥 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 来源、角色或签认身份不足 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 找不到 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 当前状态下不能这样做（例如模型没有阈值） */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 上传的内容太大 */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 不是能检测的图片 */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 参数格式不对 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 队列已满 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 暂时不能处理（例如还没有可用的模型） */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    analysis_report_api_v1_football_jobs__job_id__analysis_report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalysisRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisReport"];
                 };
             };
             /** @description 请求不对，按提示修改 */

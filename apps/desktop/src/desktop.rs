@@ -142,6 +142,8 @@ enum Event {
     Updated(Result<Box<Job>>),
     Saved(String, Result<Option<(PathBuf, bool)>>),
     Rendered(Result<String>),
+    Analysis(u64, Result<Box<odp_desktop::analysis::Report>>),
+    DraftSaved(u64, Result<Option<PathBuf>>),
     Proof(Result<odp_desktop::publication::Proof>),
     Write(Result<String>),
     Correction(Result<Box<revisions::Readback>>),
@@ -284,6 +286,7 @@ impl Desktop {
         }
         self.work.loading = true;
         self.work.ticket += 1;
+        self.dashboard.reset_analysis();
         if self.work.selected != id {
             self.revisions = revisions::Desk::default();
             self.tools.clear();
@@ -570,6 +573,23 @@ impl Desktop {
                             self.work.stale = true;
                         }
                         self.error(err);
+                    }
+                }
+            }
+            Event::Analysis(ticket, result) => {
+                if ticket == self.work.ticket {
+                    self.dashboard.receive_analysis(result);
+                }
+            }
+            Event::DraftSaved(ticket, result) => {
+                self.download.busy = false;
+                if ticket == self.work.ticket {
+                    match result {
+                        Ok(Some(path)) => {
+                            self.notice(format!("已另存分析报告    {}", path.display()))
+                        }
+                        Ok(None) => {}
+                        Err(e) => self.error(e),
                     }
                 }
             }
