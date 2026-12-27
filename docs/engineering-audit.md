@@ -17,7 +17,7 @@
 | D6 评估 | eval 核对数据、划分、几何口径和模拟标记，验证集负责阈值选择 | tests/eval 覆盖错误分析、血缘、可比性、阈值写回限制。通用 AP 仅对应水平外接框。board_masks 和 logo_obb 分别处理原图并集与四角点 |
 | D7 部署模型 | models 提供导出、核对和基准测试入口，按声明的任务能力拒绝不支持的导出 | tests/models、tests/train/test_audit.py。未验收真实分割、OBB 的导出、一致性或 GPU 性能 |
 | D8 推理 | infer 的帧源、预测器、输出、有界队列、异常传播及分段计时 | tests/infer 与四帧离线冒烟。没有用比赛视频测量精度或吞吐量 |
-| D9 应用 | apps/api、apps/web 提供版本化接口、历史记录、迁移与契约。apps/desktop 依照 [0035](adr/0035-rust-desktop.md) 使用 Rust | API 测试、OpenAPI 对照、Web 类型检查与构建、Cargo 检查和连接探测。桌面端目前只有外壳与连接能力，课程 PySide6 界面的完整交互未实现 |
+| D9 应用 | apps/api、apps/web 提供版本化接口、历史记录、迁移与契约。apps/desktop 依照 [0035](adr/0035-rust-desktop.md) 使用 Rust | API 测试、OpenAPI 对照、Web 类型检查与构建、Cargo 检查和连接探测。足球桌面端增加统计定位与[独立模型草稿](adr/0042-football-analysis-draft.md)，使用合成视频和模拟模型服务核查接口，实际录像和服务仍需验收 |
 | D10 交付 | deploy、Compose、[CI](../.github/workflows/ci.yml) 分离镜像、挂载工作区、健康探测与备份恢复 | Docker test 阶段以非 root 测试。轻量 Web 与 CLI 通过隔离恢复演练。GPU 配置解析不代表 GPU 实机验收 |
 
 ## 验证路径

@@ -8,6 +8,9 @@ use serde_json::Value;
 mod delivery;
 mod draft;
 mod graph;
+#[cfg(test)]
+mod interaction;
+mod ranking;
 mod sections;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
@@ -363,6 +366,14 @@ impl Desktop {
                                         findings(ui, d, a, &mut answer);
                                     }
                                     ui.add_space(3.);
+                                    if job.source_kind != "image" {
+                                        ranking::show(
+                                            ui,
+                                            d,
+                                            self.review.monitor.timeline.as_ref(),
+                                            &mut answer,
+                                        );
+                                    }
                                     limitations(ui, d);
                                 }
                                 Page::Brands => {
