@@ -5,13 +5,43 @@ groups:
     - football-logo-ee/obb-eval/20261227-033714-0d84
     - football-logo-ee/obb-eval/20261227-034223-e73a
     - football-logo-ee/obb-eval/20261227-040332-d4e8
-  rotation: []
-  strip: []
-  default_n8: []
-  rotation_n8: []
-  strip_n8: []
-  strip_window_n8: []
-  strip_proto_n8: []
-  strip_window_proto_n8: []
-  rotation_proto_n8: []
-  default_proto_n8: []
+  rotation:
+    - football-logo-ee/obb-eval/20261227-175626-1117
+    - football-logo-ee/obb-eval/20261227-175944-5aff
+    - football-logo-ee/obb-eval/20261227-180300-057f
+  strip:
+    - football-logo-ee/obb-eval/20261227-180550-bde0
+    - football-logo-ee/obb-eval/20261227-180922-1073
+    - football-logo-ee/obb-eval/20261227-181313-c62f
+  default_n8:
+    - football-logo-ee/obb-eval/20261227-181721-5184
+    - football-logo-ee/obb-eval/20261227-182050-04f2
+    - football-logo-ee/obb-eval/20261227-182357-31de
+  rotation_n8:
+    - football-logo-ee/obb-eval/20261227-182702-204f
+    - football-logo-ee/obb-eval/20261227-182959-282c
+    - football-logo-ee/obb-eval/20261227-183254-763a
+  strip_n8:
+    - football-logo-ee/obb-eval/20261227-183546-8eff
+    - football-logo-ee/obb-eval/20261227-183836-5c6a
+    - football-logo-ee/obb-eval/20261227-184130-07a3
+  strip_window_n8:
+    - football-logo-ee/obb-eval/20261227-184422-a560
+    - football-logo-ee/obb-eval/20261227-184716-bd36
+    - football-logo-ee/obb-eval/20261227-185013-9dc9
+  strip_proto_n8:
+    - football-logo-ee/obb-eval/20261227-185326-cbaa
+    - football-logo-ee/obb-eval/20261227-185640-5a30
+    - football-logo-ee/obb-eval/20261227-185951-3e53
+  strip_window_proto_n8:
+    - football-logo-ee/obb-eval/20261227-190304-9f85
+    - football-logo-ee/obb-eval/20261227-190547-ca4f
+    - football-logo-ee/obb-eval/20261227-190830-2b6e
+  rotation_proto_n8:
+    - football-logo-ee/obb-eval/20261227-191114-4334
+    - football-logo-ee/obb-eval/20261227-191403-a5e9
+    - football-logo-ee/obb-eval/20261227-191649-db49
+  default_proto_n8:
+    - football-logo-ee/obb-eval/20261227-191932-d442
+    - football-logo-ee/obb-eval/20261227-192217-5489
+    - football-logo-ee/obb-eval/20261227-192459-db7a
