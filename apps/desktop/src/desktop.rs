@@ -23,6 +23,7 @@ pub(crate) mod capture;
 mod contracts;
 mod intake;
 mod library;
+mod model_settings;
 mod overview;
 mod review;
 mod revisions;
@@ -143,6 +144,7 @@ enum Event {
     Saved(String, Result<Option<(PathBuf, bool)>>),
     Rendered(Result<String>),
     Analysis(u64, Result<Box<odp_desktop::analysis::Report>>),
+    Settings(u64, Result<model_settings::Reply>),
     DraftSaved(u64, Result<Option<PathBuf>>),
     Proof(Result<odp_desktop::publication::Proof>),
     Write(Result<String>),
@@ -180,6 +182,7 @@ pub struct Desktop {
     download: Download,
     message: Option<(String, bool)>,
     show_service: bool,
+    llm: model_settings::Panel,
     show_library: bool,
     confirm_abort: Option<String>,
 }
@@ -208,6 +211,7 @@ impl Desktop {
             download: Download::default(),
             message: None,
             show_service: false,
+            llm: model_settings::Panel::default(),
             show_library: true,
             confirm_abort: None,
         };
@@ -242,6 +246,7 @@ impl Desktop {
         self.revisions = revisions::Desk::default();
         self.tools.clear();
         self.epoch += 1;
+        self.llm = model_settings::Panel::default();
         self.connection.catalog = None;
         self.connection.client = None;
         self.connection.health = None;
@@ -576,6 +581,7 @@ impl Desktop {
                     }
                 }
             }
+            Event::Settings(generation, reply) => self.finish_settings(generation, reply),
             Event::Analysis(ticket, result) => {
                 if ticket == self.work.ticket {
                     self.dashboard.receive_analysis(result);
@@ -652,7 +658,7 @@ impl Desktop {
                 .map(|f| f.path.clone())
                 .collect::<Vec<_>>()
         });
-        if !paths.is_empty() && !self.working {
+        if !paths.is_empty() && !self.working && !self.llm.is_open() {
             if let [Some(file)] = &paths[..] {
                 self.space = Space::Import;
                 self.input.stream = false;
@@ -677,6 +683,9 @@ impl Desktop {
                 }
             }
             ctx.request_repaint_after(Duration::from_millis(450));
+        }
+        if self.llm.is_open() {
+            return;
         }
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::O)) {
             self.pick(ctx)
@@ -828,6 +837,7 @@ impl Desktop {
             return;
         }
         let mut shown = true;
+        let mut settings = false;
         egui::Window::new("连接与授权")
             .open(&mut shown)
             .default_width(372.)
@@ -885,6 +895,9 @@ impl Desktop {
                     }
                 }
                 ui.separator();
+                if self.is_admin() {
+                    settings = ui.button("报告模型设置").clicked();
+                }
                 ui.label("本机访问密钥");
                 contracts::password(
                     ui,
@@ -914,6 +927,9 @@ impl Desktop {
                 }
             });
         self.show_service = shown;
+        if settings {
+            self.open_settings(ctx);
+        }
     }
 }
 impl eframe::App for Desktop {
@@ -956,6 +972,7 @@ impl eframe::App for Desktop {
                 let detail = self.work.detail.as_ref();
                 if let Some(action) = self.tools.ui(ctx, acceptance, detail) {
                     match action {
+                        tools::Action::Settings => self.open_settings(ctx),
                         tools::Action::Inquire(question) => self.inquire(ctx, question),
                         tools::Action::Trace(query) => self.trace(ctx, query),
                     }
@@ -972,6 +989,7 @@ impl eframe::App for Desktop {
             self.revisions.dismiss();
         }
         self.service(ctx);
+        self.settings_dialog(ctx);
         self.guard_leave(ctx);
         if let Some(id) = self.confirm_abort.clone() {
             egui::Window::new("取消分析")

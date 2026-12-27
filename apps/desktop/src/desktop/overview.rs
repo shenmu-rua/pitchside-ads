@@ -9,7 +9,7 @@ mod delivery;
 mod draft;
 mod graph;
 #[cfg(test)]
-mod interaction;
+pub(super) mod interaction;
 mod ranking;
 mod sections;
 

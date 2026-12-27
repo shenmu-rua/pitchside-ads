@@ -24,6 +24,7 @@ from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from odp_api import football_schemas as spec
+from odp_api import football_services as services
 from odp_api.errors import ERROR_RESPONSES, ApiError
 from odp_api.football_inquiry import FootballInquiry
 from odp_api.football_jobs import FootballJobs
@@ -48,6 +49,7 @@ _FOOTBALL_ERRORS = {
 
 
 _BODY_LOOKUPS = {"inquire", "trace_publication"}
+_LLM_SETTINGS = {"llm_settings", "save_llm_settings", "delete_llm_settings", "test_llm_settings"}
 
 
 def _distinct(pairs):
@@ -81,14 +83,27 @@ class PrivateRoute(APIRoute):
 
         async def guarded(request: Request) -> Response:
             required = "read" if request.method == "GET" else "operate"
-            if self.name in {"release", "source_file", "analysis_report"}:
+            if self.name in _LLM_SETTINGS or self.name in {
+                "release",
+                "source_file",
+                "analysis_report",
+            }:
                 required = "admin"
             if self.name == "playback":
                 required = "operate"
             if self.name == "verify_contract" or self.name in _BODY_LOOKUPS:
                 required = "read"
             authorize(request, required)
-            if self.name in _BODY_LOOKUPS or self.name == "analysis_report":
+            if self.name in _LLM_SETTINGS:
+                if request.query_params:
+                    raise ApiError(400, "模型配置不接受查询参数")
+                if any(h in request.headers for h in ("origin", "referer", "sec-fetch-site")):
+                    raise ApiError(403, "请从本机桌面端管理模型配置")
+            if self.name in _BODY_LOOKUPS or self.name in {
+                "analysis_report",
+                "save_llm_settings",
+                "test_llm_settings",
+            }:
                 await _body_lookup(request)
             if any(
                 k.lower() in {"credential", "token", "x-api-key", "api_key", "key", "authorization"}
@@ -130,6 +145,26 @@ def _identity(request: Request, credential: str | None) -> str:
     if len(request.headers.getlist("x-football-credential")) > 1:
         raise ApiError(403, "不能同时指定多份验收凭据")
     return credential or ""
+
+
+@router.get("/llm-settings", summary="读取当前分析模型配置，不返回密钥")
+def llm_settings() -> spec.LlmSettings:
+    return spec.LlmSettings.model_validate(services.llm_settings())
+
+
+@router.put("/llm-settings", summary="加密保存当前工作区的分析模型配置")
+def save_llm_settings(body: spec.LlmSettingsInput) -> spec.LlmSettings:
+    return spec.LlmSettings.model_validate(services.save_llm_settings(**body.model_dump()))
+
+
+@router.delete("/llm-settings", summary="清除本机保存的配置，恢复服务环境设置")
+def delete_llm_settings() -> spec.LlmSettings:
+    return spec.LlmSettings.model_validate(services.delete_llm_settings())
+
+
+@router.post("/llm-settings/test", summary="发送固定的无业务数据请求测试连接，不保存配置")
+def test_llm_settings(body: spec.LlmSettingsInput) -> spec.LlmTestResult:
+    return spec.LlmTestResult.model_validate(services.probe_llm(**body.model_dump()))
 
 
 @router.get("/catalog", summary="查看可选模型、直播别名、功能开关和容量限制")

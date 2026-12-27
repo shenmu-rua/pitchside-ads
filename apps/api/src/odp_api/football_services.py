@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 
 from fastapi import Request
 
+from odp_api import football_llm_store
 from odp_api.errors import ApiError
 from odplatform.football.export import check_portable
 
@@ -167,12 +168,14 @@ _MAX_BYTES = 2048
 _SLOT = threading.BoundedSemaphore(1)
 
 
-def _external_config(service: str = "ASSIST") -> tuple[str, str, str] | None:
-    key = os.getenv(_PREFIX + service + "_KEY", "")
-    url = os.getenv(_PREFIX + service + "_URL", "")
+def _external_config() -> tuple[str, str, str] | None:
+    return _target(os.getenv(_PREFIX + "ASSIST_URL", ""), os.getenv(_PREFIX + "ASSIST_KEY", ""))
+
+
+def _target(url: str, key: str) -> tuple[str, str, str] | None:
     if not _valid_key(key) or key in _keys().values() or len(url) > 2048:
         return None
-    # 域名、端口、路径都只能来自服务环境，禁止查询参数、用户信息和片段。
+    # 禁止查询参数、用户信息和片段，仅允许公网 HTTPS 默认端口。
     match = re.fullmatch(r"https://([A-Za-z0-9.-]+)(?::443)?(/[A-Za-z0-9_.~/-]*)?", url)
     if not match:
         return None
@@ -392,9 +395,11 @@ _PROMPT = (
 )
 
 
-def _llm_config() -> tuple[str, str, str, str] | None:
-    target = _external_config("LLM")
-    model = os.getenv(_PREFIX + "LLM_MODEL", "")
+_SETTINGS_LOCK = threading.RLock()
+
+
+def _llm_config(url: str, model: str, key: str) -> tuple[str, str, str, str] | None:
+    target = _target(url, key)
     if not target or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9./:_-]{0,127}", model):
         return None
     host, path, key = target
@@ -405,6 +410,79 @@ def _llm_config() -> tuple[str, str, str, str] | None:
     ):
         return None
     return host, path, key, model
+
+
+def _current_llm() -> tuple[tuple[str, str, str] | None, str]:
+    with _SETTINGS_LOCK:
+        value = football_llm_store.read()
+    if value is not None:
+        if not _llm_config(*value):
+            raise ApiError(503, "已保存的模型配置无效，请重新保存或清除")
+        return value, "saved"
+    if _flag("LLM") is True:
+        url = os.getenv(_PREFIX + "LLM_URL", "")
+        model = os.getenv(_PREFIX + "LLM_MODEL", "")
+        key = os.getenv(_PREFIX + "LLM_KEY", "")
+        if _llm_config(url, model, key):
+            return (url, model, key), "environment"
+    return None, "none"
+
+
+def llm_settings() -> dict:
+    value, source = _current_llm()
+    return {
+        "url": value[0] if value else "",
+        "model": value[1] if value else "",
+        "has_key": bool(value),
+        "source": source,
+    }
+
+
+def _resolve_settings(url: str, model: str, key: str | None) -> tuple[str, str, str, str]:
+    if key is None:
+        current, _ = _current_llm()
+        if current is None or url != current[0]:
+            raise ApiError(400, "首次配置或变更接口地址时请重新输入密钥")
+        key = current[2]
+    config = _llm_config(url, model, key)
+    if not config:
+        raise ApiError(400, "请检查公网 HTTPS 完整地址、模型名称及独立密钥")
+    return config
+
+
+def save_llm_settings(*, url: str, model: str, key: str | None) -> dict:
+    with _SETTINGS_LOCK:
+        _, _, credential, _ = _resolve_settings(url, model, key)
+        football_llm_store.save(url, model, credential)
+        return llm_settings()
+
+
+def delete_llm_settings() -> dict:
+    with _SETTINGS_LOCK:
+        football_llm_store.clear()
+        return llm_settings()
+
+
+def probe_llm(*, url: str, model: str, key: str | None) -> dict:
+    """只发送固定连通性检查，不包含报告、用户输入或任务元数据。"""
+    host, path, credential, _ = _resolve_settings(url, model, key)
+    payload = {
+        "model": model,
+        "messages": [{"role": "user", "content": "Reply with exactly OK."}],
+        "stream": False,
+    }
+    body = _bounded(
+        lambda deadline: _send_json((host, path, credential), payload, deadline, 32768),
+        _LLM_TIMEOUT,
+    )
+    if body is None:
+        return {"ok": False, "message": "连接失败、超时或服务忙，请核对地址、模型和密钥后重试"}
+    try:
+        if _commentary(body, credential) == "OK":
+            return {"ok": True, "message": "连接成功，模型已正确响应"}
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        pass
+    return {"ok": False, "message": "服务已响应，但未返回预期的 Chat Completions 测试内容"}
 
 
 def _commentary(body: bytes, key: str) -> str:
@@ -450,7 +528,12 @@ def analysis_draft(
     if facts.keys() != _FACTS.keys():
         raise ApiError(409, "报告缺少有效的汇总指标，请先检查当前版本")
     enabled = _flag("LLM")
-    target = _llm_config() if enabled is True else None
+    try:
+        settings, _ = _current_llm()
+        target = _llm_config(*settings) if settings else None
+    except ApiError:
+        # 存储损坏时保留本机摘要，不可悄悄切换至环境变量中的另一服务。
+        target, enabled = None, None
     summary = "".join(_lines(facts, facts)) + "已识别与未识别时段可能重叠，不能直接相加。"
     result = {
         "revision": revision,
@@ -475,7 +558,7 @@ def analysis_draft(
         ],
         "stream": False,
     }
-    snapshot = json.dumps([job_id, revision, seq, host, path, payload]).encode()
+    snapshot = json.dumps([job_id, revision, seq, host, path, key, payload]).encode()
     token = hmac.digest(_PREVIEW_KEY, snapshot, "sha256").hex()
     result.update(provider_host=host, model=model, approval_token=token)
     if approve_llm is not True:

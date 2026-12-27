@@ -12,6 +12,7 @@ enum Tab {
 }
 
 pub(super) enum Action {
+    Settings,
     Inquire(String),
     Trace(Query),
 }
@@ -73,21 +74,24 @@ impl Tools {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(text("工作台工具", 24., TYPE).strong());
-                    ui.label(text("只读 · 绑定当前版本 · 本机服务", 12., AQUA));
+                    ui.label(text("本机服务", 12., AQUA));
                     if self.busy {
                         ui.spinner();
                     }
                 });
                 ui.add_space(4.);
                 ui.label(text(
-                    "用于快速核对报告结论与发布追溯。所有返回都会校验任务、修订号和证据来源，过期结果会被拒绝。",
+                    "核对当前报告、追溯验收材料，或为分析报告设置模型服务。",
                     12.,
                     DIM,
                 ));
                 ui.separator();
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.selectable_value(&mut self.tab, Tab::Inquiry, "报告问答");
                     ui.selectable_value(&mut self.tab, Tab::Trace, "验收追溯");
+                    if ui.button("报告模型设置").clicked() {
+                        response = Some(Action::Settings);
+                    }
                 });
                 ui.add_space(10.);
                 match self.tab {

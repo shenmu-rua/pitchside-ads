@@ -145,6 +145,24 @@ class Release(Input):
     approve_assist: bool = False
 
 
+class LlmSettingsInput(Input):
+    url: str = Field(min_length=1, max_length=2048)
+    model: str = Field(min_length=1, max_length=128)
+    key: str | None = Field(default=None, min_length=16, max_length=512, repr=False)
+
+
+class LlmSettings(BaseModel):
+    url: str
+    model: str
+    has_key: bool
+    source: Literal["saved", "environment", "none"]
+
+
+class LlmTestResult(BaseModel):
+    ok: bool
+    message: str
+
+
 class AnalysisRequest(Input):
     expected_revision: int = Field(ge=1, le=2**63 - 1)
     expected_seq: int = Field(ge=0, le=2**63 - 1)

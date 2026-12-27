@@ -450,7 +450,7 @@ fn history(ui: &mut Ui, a: &Acceptance, action: &mut Option<Next>) {
     }
 }
 
-pub(super) fn password(ui: &mut Ui, value: &mut String, id: &'static str, hint: &str) {
+pub(super) fn password(ui: &mut Ui, value: &mut String, id: &'static str, hint: &str) -> bool {
     let edit = TextEdit::singleline(value)
         .id(egui::Id::new(id))
         .password(true)
@@ -462,6 +462,7 @@ pub(super) fn password(ui: &mut Ui, value: &mut String, id: &'static str, hint: 
         state.clear_undoer();
         state.store(ui.ctx(), field.id);
     }
+    field.changed()
 }
 impl ContractDesk {
     pub(super) fn dismiss(&mut self) {

@@ -6,6 +6,10 @@
 | --- | --- | --- |
 | GET /catalog | read | 可用的验证记录、图库和直播别名，以及服务开关、用户角色和限制。候选列表不代表验收结论 |
 | GET /jobs | read | limit、offset 和可选 status。列表仅返回摘要 |
+| GET /llm-settings | admin | 当前工作区模型服务的 url、model、has_key、source，不返回密钥 |
+| PUT /llm-settings | admin | url、model、可选 key。仅原地址允许省略 key。成功返回已保存的配置摘要 |
+| POST /llm-settings/test | admin | 同保存请求，发送固定测试消息，返回 ok 和 message，不保存或发送业务数据 |
+| DELETE /llm-settings | admin | 移除工作区配置，返回回退后的有效配置摘要 |
 | POST /jobs | operate | multipart 仅含 file、options，后者为分析配置 JSON。返回 202 后轮询任务 |
 | POST /streams | operate | JSON 与文件配置相同，另传 stream_id。只接受服务端已登记别名 |
 | GET /jobs/{id} 或 /detail | read | 阶段进度或当前修订、限制、配置、导出记录与审计。导出可能晚于完成状态 |

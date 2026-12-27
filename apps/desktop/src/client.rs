@@ -368,6 +368,46 @@ mod tests {
         (Client::new(port, "local-test").unwrap(), t)
     }
     #[test]
+    fn llm_settings_use_local_admin_transport_and_no_error_echo() {
+        use crate::llm::{Input, Origin};
+        let mut input = Input {
+            url: "https://example.org/v1/chat/completions".into(),
+            model: "model".into(),
+            key: Some("provider-fixture".into()),
+        };
+        let saved = r#"{"source":"saved","url":"https://example.org/v1/chat/completions","model":"model","has_key":true}"#;
+        let (c, t) = endpoint("200 OK", saved);
+        assert!(c.save_llm(&input).unwrap().source == Origin::Saved);
+        let req = String::from_utf8(t.join().unwrap()).unwrap();
+        let (hdr, body) = req.split_once("\r\n\r\n").unwrap();
+        assert!(hdr.starts_with("PUT /api/v1/football/llm-settings "));
+        assert!(hdr.to_lowercase().contains("x-api-key: local-test"));
+        assert!(!hdr.contains("provider-fixture"));
+        assert_eq!(
+            serde_json::from_str::<Value>(body).unwrap()["key"],
+            "provider-fixture"
+        );
+        input.key = None;
+        let (c, t) = endpoint("200 OK", r#"{"ok":true,"message":"connected"}"#);
+        assert!(c.probe_llm(&input).unwrap().ok);
+        let req = String::from_utf8(t.join().unwrap()).unwrap();
+        assert!(req.starts_with("POST /api/v1/football/llm-settings/test "));
+        assert!(!req.contains("\"key\""));
+        let (c, t) = endpoint("422 Invalid", r#"{"message":"provider-fixture"}"#);
+        assert!(!c.llm_settings().err().unwrap().contains("provider-fixture"));
+        t.join().unwrap();
+        let (c, t) = endpoint(
+            "200 OK",
+            r#"{"source":"none","url":"","model":"","has_key":false}"#,
+        );
+        assert!(!c.clear_llm().unwrap().has_key);
+        assert!(
+            t.join()
+                .unwrap()
+                .starts_with(b"DELETE /api/v1/football/llm-settings ")
+        );
+    }
+    #[test]
     fn analysis_requires_explicit_consent_and_an_exact_snapshot() {
         let id = "1234567890abcdef1234567890abcdef";
         let local = r#"{"revision":7,"seq":1,"mode":"local","reason":"disabled","ready":false,"text":"summary","facts":{"observed_ms":90,"board_visible_ms":50,"known_ms":10,"unknown_ms":15,"brand_count":1}}"#;

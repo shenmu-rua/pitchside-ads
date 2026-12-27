@@ -14,7 +14,7 @@ fn task() -> Detail {
     })).unwrap()
 }
 
-fn click<T>(label: &str, mut render: impl FnMut(&mut Ui) -> Option<T>) -> T {
+pub(in crate::desktop) fn click<T>(label: &str, mut render: impl FnMut(&mut Ui) -> Option<T>) -> T {
     let ctx = Context::default();
     let mut answer = None;
     let mut frame = |events| {

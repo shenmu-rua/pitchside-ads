@@ -3,6 +3,7 @@ use super::*;
 use odp_desktop::analysis::{Mode, Report};
 
 pub(super) enum Action {
+    Settings,
     Preview,
     Generate(String),
     Save(String),
@@ -83,6 +84,12 @@ impl Panel {
             });
         }
         let enabled = active && !self.loading;
+        if ui
+            .add_enabled(enabled, egui::Button::new("报告模型设置"))
+            .clicked()
+        {
+            next = Some(Action::Settings);
+        }
         let Some(r) = &self.report else {
             ui.add_space(10.);
             frame(PANEL, 16, 16).show(ui, |ui| {
@@ -190,11 +197,6 @@ impl Panel {
                     next = Some(Action::Generate(token.to_owned()));
                 }
             });
-        } else {
-            ui.collapsing("如何接入模型服务",|ui|{
-                ui.label("在启动本机 API 的环境中设置以下变量后重启服务，重新连接并预览。密钥只保留在服务端。");
-                ui.monospace("ODP_FOOTBALL_LLM_ENABLED=1\nODP_FOOTBALL_LLM_URL=https://<服务域名>/v1/chat/completions\nODP_FOOTBALL_LLM_MODEL=<模型名称>\nODP_FOOTBALL_LLM_KEY=<独立密钥>");
-            });
         }
         if ui
             .add_enabled(enabled, egui::Button::new("重新预览本机摘要"))
@@ -216,6 +218,10 @@ impl Desktop {
         };
         let ticket = self.work.ticket;
         let token = match action {
+            Action::Settings => {
+                self.open_settings(ctx);
+                return;
+            }
             Action::Save(doc) => {
                 self.download.busy = true;
                 self.worker(ctx, move || {

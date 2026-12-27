@@ -3,6 +3,7 @@ pub mod agreement;
 pub mod analysis;
 pub mod client;
 pub mod evidence;
+pub mod llm;
 pub mod lookup;
 pub mod monitor;
 pub mod profile;

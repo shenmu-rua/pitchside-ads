@@ -55,3 +55,4 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | [0040](0040-football-local-api.md) | 本机足球任务、证据与合同的版本化接口和领域依赖 |
 | [0041](0041-football-report-package.md) | 足球报告的离线追溯与评估状态 |
 | [0042](0042-football-analysis-draft.md) | 将模型分析草稿与正式核验包隔离 |
+| [0043](0043-desktop-model-settings.md) | 模型服务的桌面配置、凭据与连接测试 |

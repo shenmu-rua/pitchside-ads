@@ -285,7 +285,7 @@ def _draft(token=None, report=REPORT):
     )
 
 
-def test_llm_configuration_and_local_fallback(monkeypatch, fake_https):
+def test_llm_configuration_and_local_fallback(monkeypatch, fake_https, workspace):
     assert _draft()["reason"] == "disabled"
     _enable_llm(monkeypatch)
     _auth(monkeypatch)
@@ -332,7 +332,7 @@ def test_llm_configuration_and_local_fallback(monkeypatch, fake_https):
         "请复核" * 1100,
     ],
 )
-def test_llm_rejects_untrusted_responses(monkeypatch, fake_https, content):
+def test_llm_rejects_untrusted_responses(monkeypatch, fake_https, content, workspace):
     _enable_llm(monkeypatch)
     preview = _draft()
     fake_https.body = json.dumps(
