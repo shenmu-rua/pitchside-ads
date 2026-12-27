@@ -184,6 +184,28 @@ def test_closed_database_full_backup_and_read_only_preview(tmp_path, stream):
             assert _sha((dst / name).read_bytes()) == sha
 
 
+def test_local_settings_stay_outside_recovery(tmp_path, monkeypatch):
+    src, bak, dst = tmp_path / "football", tmp_path / "backup", tmp_path / "restored"
+    _job(src, reports=True)
+    marker = b"synthetic-local-only-settings"
+    monkeypatch.setenv("ODP_FOOTBALL_LLM_KEY", marker.decode())
+    private = tmp_path / "private" / "football-llm.dpapi"
+    private.parent.mkdir()
+    private.write_bytes(marker)
+    # A misconfigured local copy at the source root is also outside the inventory.
+    (src / private.name).write_bytes(marker)
+    digest = recovery.create_backup(src, bak)["manifest_sha256"]
+    recovery.restore_backup(bak, dst, apply=True, manifest_sha256=digest)
+    assert private.read_bytes() == marker
+    for directory in (bak, dst):
+        for file in directory.rglob("*"):
+            if file.is_file():
+                assert file.name != private.name and marker not in file.read_bytes()
+    (bak / private.name).write_bytes(marker)
+    with pytest.raises(recovery.RecoveryError):
+        recovery.verify_backup(bak, manifest_sha256=digest)
+
+
 def test_real_acceptance_tables_roundtrip_without_environment_material(tmp_path, monkeypatch):
     src, bak, dst = tmp_path / "source", tmp_path / "backup", tmp_path / "restored"
     db = _job(src)
@@ -240,6 +262,43 @@ def test_report_zip_must_match_directory(tmp_path, failure):
             if failure == "additional":
                 archive.writestr("note.txt", "unexpected")
     with pytest.raises(recovery.RecoveryError):
+        recovery.create_backup(src, bak)
+    assert not bak.exists()
+
+
+@pytest.mark.parametrize("failure", ["orphan", "archive", "manifest", "revision", "duplicate"])
+def test_issued_bundle_must_match_export_audit(tmp_path, failure):
+    src, bak = tmp_path / "src", tmp_path / "bak"
+    _job(src, reports=True)
+    reports = src / "jobs" / JID / "reports"
+    folder = reports / "r1-1234567890abcdef"
+    packed = folder.with_suffix(".zip")
+    (reports / "r1").rename(folder)
+    (reports / "r1.zip").rename(packed)
+    digest = _sha(packed.read_bytes())
+    record = {
+        "directory": folder.name,
+        "archive": packed.name,
+        "revision": 2 if failure == "revision" else 1,
+        "archive_sha256": digest,
+        "sha256": digest,
+        "manifest_sha256": _sha((folder / "SHA256SUMS").read_bytes()),
+    }
+    if failure == "archive":
+        # 修改 ZIP 注释不会改变任何目录文件或条目摘要。
+        with ZipFile(packed, "a") as archive:
+            archive.comment = b"repacked"
+    if failure == "manifest":
+        record["manifest_sha256"] = "0" * 64
+    if failure != "orphan":
+        with closing(sqlite3.connect(src / "football.sqlite3")) as conn, conn:
+            for _ in range(2 if failure == "duplicate" else 1):
+                conn.execute(
+                    "INSERT INTO audit(job_id,at,action,revision,operator,reason)"
+                    " VALUES (?, 'now', 'exported', 1, 'system', ?)",
+                    (JID, json.dumps(record)),
+                )
+    with pytest.raises(recovery.RecoveryError, match="导出审计"):
         recovery.create_backup(src, bak)
     assert not bak.exists()
 

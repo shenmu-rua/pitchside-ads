@@ -31,6 +31,7 @@ _DB = "football.sqlite3"
 _INDEX = "manifest.jsonl"
 _JOB = r"[a-f0-9]{32}"
 _REPORT = r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}"
+_ISSUED = re.compile(r"r([1-9][0-9]*)-[0-9a-f]{16}")
 _PICTURE = r"frames/[0-9]{1,20}/(?:original\.jpg|overlay\.jpg|mask\.png)"
 _FILE = re.compile(
     rf"jobs/{_JOB}/(?:"
@@ -358,11 +359,45 @@ def _archive(path, expected):
             _require(digest.hexdigest() == expected[name].sha, "报告 ZIP 与目录内容不符")
 
 
-def _reports(root, base, items):
+def _issued_reports(c, job, base, items):
+    """按任务和修订交叉核对全部导出，不能仅凭磁盘上剩下的完整文件对判断。"""
+    prefix = base + "reports/"
+    expected = set()
+    for revision, raw in c.execute(
+        "SELECT revision, reason FROM audit WHERE job_id=? AND action='exported'", (job,)
+    ):
+        entry = json.loads(raw)
+        folder = entry["directory"]
+        match = _ISSUED.fullmatch(folder)
+        archive = items.get(prefix + folder + ".zip")
+        manifest = items.get(prefix + folder + "/SHA256SUMS")
+        _require(
+            match
+            and match[1] == str(revision)
+            and type(entry["revision"]) is int
+            and entry["revision"] == revision
+            and folder not in expected
+            and entry["archive"] == folder + ".zip"
+            and archive
+            and manifest
+            and entry["archive_sha256"] == entry["sha256"] == archive.sha
+            and entry["manifest_sha256"] == manifest.sha,
+            "导出审计与报告修订、归档或清单摘要不一致",
+        )
+        expected.add(folder)
+    return expected
+
+
+def _reports(root, base, items, issued):
     for name in items:
         if not name.startswith(base + "reports/") or not name.endswith("/SHA256SUMS"):
             continue
         prefix = name.removesuffix("SHA256SUMS")
+        folder = prefix.rstrip("/").rsplit("/", 1)[1]
+        _require(
+            folder in issued or not _ISSUED.fullmatch(folder),
+            "正式报告缺少导出审计",
+        )
         listed = set()
         with (root / name).open("rb") as file:
             while line := file.readline(512):
@@ -434,7 +469,7 @@ def _inspect(root: Path, items: dict[str, _Item], *, snapshot: Path | None = Non
                         "原始媒体缺失或摘要不符",
                     )
                 _frames(root, job, summary, files)
-            _reports(root, base, files)
+            _reports(root, base, files, _issued_reports(c, job, base, files))
             jobs += 1
         _require(not groups, "存在未登记的任务文件")
         info = {

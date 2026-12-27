@@ -18,6 +18,14 @@ def test_normal_path_rejects_escape() -> None:
         source._normal_path("../secret.txt")
 
 
+@pytest.mark.parametrize(
+    "name", ["var/private/football-llm.dpapi", ".env", "var/football/football.sqlite3"]
+)
+def test_local_settings_are_outside_source_scope(name: str) -> None:
+    with pytest.raises(source.DeliveryError, match="outside source allow-list"):
+        source._normal_path(name)
+
+
 def test_private_path_is_rejected() -> None:
     with pytest.raises(source.DeliveryError):
         source._check_text("README.md", b"private C:/Users/alice/Desktop/file")

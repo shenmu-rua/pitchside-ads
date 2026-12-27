@@ -12,6 +12,7 @@ import pytest
 from PIL import Image
 
 from odp_api import football_jobs as jobs
+from odp_api import football_recovery as recovery
 from odp_api.errors import ApiError
 from odp_api.football_jobs import FootballJobs
 from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
@@ -177,6 +178,38 @@ def test_independent_video_has_no_fake_brands_and_archive_is_verifiable(service,
     assert facts["frames"] == service.frames(job)["items"]
     assert facts["assist"]["mode"] == "local"
     assert not any(p.name.startswith(".") for p in service.root.iterdir())
+
+
+def test_offline_recovery_preserves_every_video_export(tmp_path, service, video):
+    job = service.submit_file(BytesIO(video), filename="match.avi", board="a")["id"]
+    row = _done(service, job)
+    issued = [row["exports"][0], service.export(job)]
+    frames = service.frames(job)
+    service.close()
+    backup, destination = tmp_path / "backup", tmp_path / "recovered"
+    result = recovery.create_backup(service.root, backup)
+    digest = result["manifest_sha256"]
+    assert recovery.verify_backup(backup, manifest_sha256=digest) == result
+    recovery.restore_backup(backup, destination, apply=True, manifest_sha256=digest)
+    restored = FootballJobs(destination, models=Models())
+    try:
+        assert restored.source(job).read_bytes() == video
+        assert restored.frames(job) == frames
+        assert restored.get(job, detail=True)["exports"] == issued
+        for entry in issued:
+            assert _facts(restored, job, entry)["report"] == row["report"]
+    finally:
+        restored.close()
+
+    # A complete pair can disappear without leaving a broken ZIP or a stray directory.
+    reports = service.root / "jobs" / job / "reports"
+    for key in ("directory", "archive"):
+        name = issued[0][key]
+        (reports / name).rename(tmp_path / name)
+    failed = tmp_path / "incomplete"
+    with pytest.raises(recovery.RecoveryError, match="导出审计"):
+        recovery.create_backup(service.root, failed)
+    assert not failed.exists()
 
 
 def test_image_has_no_timing_and_rejects_estimates(service):
