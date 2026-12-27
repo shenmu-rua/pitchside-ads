@@ -2,7 +2,9 @@
 
 ## 模型分析草稿
 
-仅使用本机摘要时无需配置。接入支持 Chat Completions 的服务时，在启动 API 的 PowerShell 中输入以下命令。地址应为完整的公网 HTTPS 接口地址，使用 443 端口，不含查询串。使用独立的 Bearer 密钥，通过隐藏输入提供，避免粘贴到聊天或命令历史中。
+Windows 用户在已安装依赖的仓库根目录运行 `./scripts/report-api.ps1 -WithLlm`，依次输入完整接口地址、模型 ID 和独立密钥。在另一个终端运行桌面程序。省略 `-WithLlm` 只启用本机摘要。使用 `-Workspace` 可显式指定已有数据根目录，同时只能有一个 API 实例使用该目录。`-Check` 仅检查工作区标记与启动入口。
+
+也可以在启动 API 的 PowerShell 中直接使用下面的环境变量。地址应为完整的公网 HTTPS Chat Completions 接口地址，使用 443 端口，不含查询串。使用独立的 Bearer 密钥，通过隐藏输入提供，避免粘贴到聊天或命令历史中。
 
 ```powershell
 $env:ODP_FOOTBALL_LLM_ENABLED = "1"
