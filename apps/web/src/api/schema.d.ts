@@ -1215,7 +1215,7 @@ export interface components {
             status: string;
             /**
              * Version
-             * @description Web 后端 odp-api 的版本
+             * @description 本机分析服务的版本
              */
             version: string;
             /**

@@ -26,7 +26,7 @@
 交互式终端里级别带颜色；日志文件在代码位置后面再加函数名，并记录调试级别的全部信息和堆栈。
 
 命令的“结果”用 click.echo 写标准输出；“过程信息”用日志写标准错误。
-这样执行 ``odp init > init.txt`` 时，文件里只有结果。
+这样执行 ``pitchside init > init.txt`` 时，文件里只有结果。
 """
 
 import logging
@@ -147,14 +147,14 @@ def setup_logging(verbosity: int = 0) -> None:
 
     root = logging.getLogger()
     for handler in list(root.handlers):  # 移除上一次 setup_logging 装上的终端处理器
-        if getattr(handler, "_odp_terminal", False):
+        if getattr(handler, "_pitchside_terminal", False):
             root.removeHandler(handler)
 
     color = use_color(sys.stderr)
     if color:
         _enable_windows_ansi()
     terminal = logging.StreamHandler(sys.stderr)  # 过程信息一律写标准错误
-    terminal._odp_terminal = True  # 做个标记，下次调用时能认出它
+    terminal._pitchside_terminal = True  # 做个标记，下次调用时能认出它
     terminal.setLevel(level)
     terminal.setFormatter(_Formatter(color=color, traceback=verbosity > 0))
     terminal.addFilter(_ThirdPartyFilter())

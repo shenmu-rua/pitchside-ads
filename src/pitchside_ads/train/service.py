@@ -18,7 +18,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
 from pitchside_ads.common.paths import run_dir
@@ -33,7 +33,7 @@ from pitchside_ads.train.registry import TRAINERS, Trainer, TrainJob, TrainResul
 from pitchside_ads.train.tracking import Tracker
 
 
-class PreflightError(OdpError):
+class PreflightError(PitchsideError):
     """预检发现了问题，训练没有开始。
 
     Attributes:
@@ -48,7 +48,7 @@ class PreflightError(OdpError):
         self.problems = problems
 
 
-class TrainError(OdpError):
+class TrainError(PitchsideError):
     """训练过程中出了不该出的事，例如数据集版本被改动。"""
 
 
@@ -258,7 +258,7 @@ def _input_hashes(plan: TrainPlan) -> dict[str, str]:
 
 
 def plan_rerun(ref: str) -> tuple[str, TrainPlan]:
-    """按一次训练运行实际生效的配置重新计划，数据集锁定在当时的版本编号（odp train rerun）。
+    """按一次训练运行实际生效的配置重新计划，数据集锁定在当时的版本编号（pitchside train rerun）。
 
     读的是运行目录里的 config.yaml，不是配方文件：配方后来改过、latest 后来指向了别的版本，都不影响复现。
 
@@ -272,7 +272,9 @@ def plan_rerun(ref: str) -> tuple[str, TrainPlan]:
     """
     record = find_run(ref)
     if record.get("stage") != "train":
-        raise ConfigError(f"{record['ref']} 不是训练运行", hint="odp train rerun 只能复现训练")
+        raise ConfigError(
+            f"{record['ref']} 不是训练运行", hint="pitchside train rerun 只能复现训练"
+        )
     folder = run_dir("train", record["run_id"], record.get("dataset"))
     if not (folder / CONFIG_FILE).is_file():
         raise ConfigError(

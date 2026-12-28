@@ -10,7 +10,7 @@ import itertools
 from pathlib import Path
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.perf import benchmark
 from pitchside_ads.models.catalog import ModelEntry
 from pitchside_ads.models.predictor import load_predictor
@@ -28,7 +28,7 @@ def bench_backends(
             stats = benchmark(
                 lambda p=predictor, c=cycle: p.predict([next(c)]), repeat=repeat, warmup=warmup
             )
-        except OdpError as exc:
+        except PitchsideError as exc:
             results[name] = {"error": f"{exc.message}。{exc.hint}"}
             continue
         results[name] = {

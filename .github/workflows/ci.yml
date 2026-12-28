@@ -1,6 +1,6 @@
 # 持续集成（D9：ADR 0032、0033）。核心库、应用、跟踪、桌面、Web 与容器分别检查：
 #   core  只装核心库（uv sync）：应用的测试自动跳过，核心库不能偷偷依赖应用
-#   apps  装全部应用（uv sync --all-packages）：三道检查；再确认只装 odp-api 时没有 PySide6
+#   apps  装全部应用（uv sync --all-packages）：三道检查；再确认只装 pitchside-api 时没有 PySide6
 #   web   前端：重新生成接口文档与类型，和仓库里的比较（后端改了接口而前端没跟上，这一步就失败），再做类型检查、测试、构建
 #   docker  镜像（D10，ADR 0034）：容器里以非 root 跑三道检查；构建 Web 与命令行镜像；初始化工作区、启动、冒烟测试；备份与恢复演练
 name: ci
@@ -30,7 +30,7 @@ jobs:
       - run: uv run --locked pytest -q
       - name: 只装 Web 后端时没有 PySide6（AC-8）
         run: |
-          UV_PROJECT_ENVIRONMENT=.venv-api uv sync --locked --package odp-api
+          UV_PROJECT_ENVIRONMENT=.venv-api uv sync --locked --package pitchside-api
           .venv-api/bin/python -c "import importlib.util as u, sys; sys.exit(u.find_spec('PySide6') is not None)"
 
   tracking:
@@ -76,7 +76,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - run: uv sync --locked --package odp-api
+      - run: uv sync --locked --package pitchside-api
       - run: npm ci
       - name: 接口约定没有漂移（生成结果与仓库里的一致）
         run: npm run check:api
@@ -87,7 +87,7 @@ jobs:
   docker:
     runs-on: ubuntu-latest
     env:
-      ODP_CODE_COMMIT: ${{ github.sha }}
+      PITCHSIDE_CODE_COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
       - name: 容器里以非 root 跑三道检查（FR-DP10）
@@ -95,17 +95,17 @@ jobs:
       - name: 准备 .env 与宿主机目录（容器里的账号与目录属主一致）
         run: |
           cp deploy/env.example .env
-          sed -i "s/^ODP_UID=.*/ODP_UID=$(id -u)/; s/^ODP_GID=.*/ODP_GID=$(id -g)/" .env
-          mkdir -p ../odp-workspace ../odp-backups ../odp-restored
+          sed -i "s/^PITCHSIDE_UID=.*/PITCHSIDE_UID=$(id -u)/; s/^PITCHSIDE_GID=.*/PITCHSIDE_GID=$(id -g)/" .env
+          mkdir -p ../pitchside-workspace ../pitchside-backups ../pitchside-restored
       - name: 构建 Web 与命令行镜像
         run: docker compose --profile cli build
       - name: 初始化工作区；运行记录里是镜像的提交号（AC-5）
         run: |
           docker compose run --rm cli init
-          python3 - "$ODP_CODE_COMMIT" <<'PY'
+          python3 - "$PITCHSIDE_CODE_COMMIT" <<'PY'
           import json, sys
           from pathlib import Path
-          runs = sorted(Path("../odp-workspace/runs/_workspace/init").glob("*/run.json"))
+          runs = sorted(Path("../pitchside-workspace/runs/_workspace/init").glob("*/run.json"))
           code = json.loads(runs[-1].read_text(encoding="utf-8"))["code"]
           assert code["git_commit"] == sys.argv[1] and code["lock"], code
           PY
@@ -120,16 +120,16 @@ jobs:
         run: python3 deploy/smoke.py
       - name: 备份，再恢复到另一个工作区（FR-DP13）
         run: |
-          version=$(grep '^ODP_VERSION=' .env | cut -d= -f2)
+          version=$(grep '^PITCHSIDE_VERSION=' .env | cut -d= -f2)
           as_me="--user $(id -u):$(id -g)"
-          docker compose exec -T web odp-api backup -o /backups
-          backup=$(basename "$(ls -d ../odp-backups/odp-api-* | head -n 1)")
-          docker run --rm $as_me -v "$(realpath ../odp-restored):/workspace" "odplatform-cli:$version" init
-          docker run --rm $as_me -v "$(realpath ../odp-restored):/workspace" -v "$(realpath ../odp-backups):/backups" \
-            "odplatform-web:$version" odp-api restore "/backups/$backup"
-          docker run --rm $as_me -v "$(realpath ../odp-restored):/workspace" -v "$(realpath ../odp-backups):/backups" \
-            "odplatform-web:$version" odp-api restore "/backups/$backup" --yes
-          test -f ../odp-restored/var/api/app.db
+          docker compose exec -T web pitchside-api backup -o /backups
+          backup=$(basename "$(ls -d ../pitchside-backups/pitchside-api-* | head -n 1)")
+          docker run --rm $as_me -v "$(realpath ../pitchside-restored):/workspace" "pitchside-cli:$version" init
+          docker run --rm $as_me -v "$(realpath ../pitchside-restored):/workspace" -v "$(realpath ../pitchside-backups):/backups" \
+            "pitchside-web:$version" pitchside-api restore "/backups/$backup"
+          docker run --rm $as_me -v "$(realpath ../pitchside-restored):/workspace" -v "$(realpath ../pitchside-backups):/backups" \
+            "pitchside-web:$version" pitchside-api restore "/backups/$backup" --yes
+          test -f ../pitchside-restored/var/api/app.db
       - name: 出错时打印服务日志
         if: failure()
         run: docker compose logs web

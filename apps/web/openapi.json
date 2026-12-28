@@ -7374,7 +7374,7 @@
           "version": {
             "type": "string",
             "title": "Version",
-            "description": "Web 后端 odp-api 的版本"
+            "description": "本机分析服务的版本"
           },
           "core_version": {
             "type": "string",

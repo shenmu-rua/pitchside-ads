@@ -15,9 +15,9 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | --- | --- |
 | [0001](0001-use-uv.md) | 用 uv 管理 Python 版本、虚拟环境和依赖 |
 | [0002](0002-src-layout.md) | 采用 src 布局，核心包使用 pitchside_ads |
-| [0003](0003-cli-click.md) | 命令行框架选用 click，只保留一个命令入口 odp |
+| [0003](0003-cli-click.md) | 命令行框架选用 click，只保留一个命令入口 pitchside |
 | [0004](0004-errors-and-exit-codes.md) | 区分用户能处理的错误与程序缺陷，统一退出码 |
-| [0005](0005-workspace-marker.md) | 用标记文件识别工作区，ODP_HOME 优先，否则从代码位置向上查找 |
+| [0005](0005-workspace-marker.md) | 用标记文件识别工作区，PITCHSIDE_HOME 优先，否则从代码位置向上查找 |
 | [0006](0006-dependency-direction.md) | 依赖只能向下，由测试自动检查 |
 | [0007](0007-naming-and-run-id.md) | 名称只用小写安全字符，运行编号采用“时间 + 随机码” |
 | [0008](0008-file-io.md) | 落盘统一原子写入；YAML 按 1.2 规则严格读取；程序不改写人写的配置 |
@@ -56,3 +56,4 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | [0041](0041-football-report-package.md) | 足球报告的离线追溯与评估状态 |
 | [0042](0042-football-analysis-draft.md) | 将模型分析草稿与正式核验包隔离 |
 | [0043](0043-desktop-model-settings.md) | 模型服务的桌面配置、凭据与连接测试 |
+| [0044](0044-pitchside-names.md) | Pitchside 命名与已有工作区升级 |

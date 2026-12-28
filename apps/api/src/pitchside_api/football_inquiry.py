@@ -9,9 +9,12 @@ from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from odp_api import football_acceptance as acceptance
-from odp_api.football_inputs import regular
-from odp_api.football_store import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.football.exposure import Rules
+from pitchside_api import football_acceptance as acceptance
+from pitchside_api.football_inputs import regular
+from pitchside_api.football_store import (
     SCHEMA_VERSION,
     FootballStore,
     StoreConflict,
@@ -20,12 +23,9 @@ from odp_api.football_store import (
     _safe,
     _version,
 )
-from pitchside_ads.common.errors import ConfigError
-from pitchside_ads.common.fingerprint import fingerprint_of
-from pitchside_ads.football.exposure import Rules
 
 if TYPE_CHECKING:
-    from odp_api.football_jobs import FootballJobs
+    from pitchside_api.football_jobs import FootballJobs
 
 
 # 问题绝不作为 SQL、文件名、检索表达式或提示词执行。

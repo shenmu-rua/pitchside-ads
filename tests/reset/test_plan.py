@@ -36,7 +36,7 @@ def test_plan_counts_files_and_bytes(workspace, make_run):
 
 
 def test_all_scope_takes_every_child_but_keeps_area_dirs(workspace, make_run):
-    """--all 选中可清理区域里的每一项；区域目录本身和 .odp 不在计划里。"""
+    """--all 选中可清理区域里的每一项；区域目录本身和 .pitchside 不在计划里。"""
     make_run("helmet")
     make_run(None, stage="check")
     plan = build_plan(all_areas=True)

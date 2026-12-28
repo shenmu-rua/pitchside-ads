@@ -15,20 +15,20 @@ Windows 用户在仓库根目录运行 `./scripts/report-api.ps1`。打开桌面
 也可以在启动 API 的 PowerShell 中直接使用下面的环境变量。地址应为完整的公网 HTTPS Chat Completions 接口地址，使用 443 端口，不含查询串。使用独立的 Bearer 密钥，通过隐藏输入提供，避免粘贴到聊天或命令历史中。
 
 ```powershell
-$env:ODP_FOOTBALL_LLM_ENABLED = "1"
-$env:ODP_FOOTBALL_LLM_URL = Read-Host "完整 HTTPS 接口地址，通常以 /v1/chat/completions 结尾"
-$env:ODP_FOOTBALL_LLM_MODEL = Read-Host "服务商提供的模型 ID"
+$env:PITCHSIDE_FOOTBALL_LLM_ENABLED = "1"
+$env:PITCHSIDE_FOOTBALL_LLM_URL = Read-Host "完整 HTTPS 接口地址，通常以 /v1/chat/completions 结尾"
+$env:PITCHSIDE_FOOTBALL_LLM_MODEL = Read-Host "服务商提供的模型 ID"
 $credential = Read-Host "模型 API 密钥" -AsSecureString
 try {
-    $env:ODP_FOOTBALL_LLM_KEY = [System.Net.NetworkCredential]::new("", $credential).Password
-    uv run --no-sync odp-api --alarm-class board
+    $env:PITCHSIDE_FOOTBALL_LLM_KEY = [System.Net.NetworkCredential]::new("", $credential).Password
+    uv run --no-sync pitchside-api --alarm-class board
 } finally {
-    Remove-Item Env:ODP_FOOTBALL_LLM_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:PITCHSIDE_FOOTBALL_LLM_KEY -ErrorAction SilentlyContinue
     $credential.Dispose()
 }
 ```
 
-从另一个终端运行桌面程序。在已完成的录像或直播任务中进入「分析报告」。预览不会联网。确认后，服务端向所示模型发送固定提示词和五项统计，即观测时长、栏面可见时长、已识别品牌时长、未识别品牌时长（均为毫秒）和品牌数。两个识别时段可能重叠。品牌明细、录像、ID、费率、合同和核验图不会发送。调用可能计费，数据处理受所选服务商条款约束。要完全关闭，先清除工作区配置，如另有环境配置再取消设置 `ODP_FOOTBALL_LLM_ENABLED` 并重启本机 API。
+从另一个终端运行桌面程序。在已完成的录像或直播任务中进入「分析报告」。预览不会联网。确认后，服务端向所示模型发送固定提示词和五项统计，即观测时长、栏面可见时长、已识别品牌时长、未识别品牌时长（均为毫秒）和品牌数。两个识别时段可能重叠。品牌明细、录像、ID、费率、合同和核验图不会发送。调用可能计费，数据处理受所选服务商条款约束。要完全关闭，先清除工作区配置，如另有环境配置再取消设置 `PITCHSIDE_FOOTBALL_LLM_ENABLED` 并重启本机 API。
 
 管理员调用 `POST /api/v1/football/jobs/{id}/analysis-report`。先提交 `expected_revision` 与 `expected_seq`，保持 `approve_llm=false`。返回 `mode=local`、`facts` 和 `text`。仅当 `ready=true` 时提供 `provider_host`、`model` 和 `approval_token`。确认后以同一版本传回令牌并将 `approve_llm` 设为 true。令牌用于校验预览内容，不能代替本机管理员鉴权。发生版本冲突时重新加载并预览。
 
@@ -48,10 +48,10 @@ try {
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `ODP_FOOTBALL_AUTH_ENABLED` | 未设置时关闭。接受 1/0、true/false、on/off、yes/no，忽略大小写 |
-| `ODP_FOOTBALL_READ_KEY` | read 只读任务和报告 |
-| `ODP_FOOTBALL_OPERATE_KEY` | operate 继承只读，可处理任务和复核 |
-| `ODP_FOOTBALL_ADMIN_KEY` | admin 继承操作，可执行备份、恢复等管理动作 |
+| `PITCHSIDE_FOOTBALL_AUTH_ENABLED` | 未设置时关闭。接受 1/0、true/false、on/off、yes/no，忽略大小写 |
+| `PITCHSIDE_FOOTBALL_READ_KEY` | read 只读任务和报告 |
+| `PITCHSIDE_FOOTBALL_OPERATE_KEY` | operate 继承只读，可处理任务和复核 |
+| `PITCHSIDE_FOOTBALL_ADMIN_KEY` | admin 继承操作，可执行备份、恢复等管理动作 |
 
 启用后至少配置一个角色。已配置的密钥必须互异，长度 16 至 512 个可打印 ASCII 字符，不含空白或逗号。建议独立生成高熵密钥，使用服务进程环境注入。客户端只在请求头 `X-API-Key` 发送一次，不要放入 URL、配置文件、运行记录或日志。关闭鉴权时，本机同源请求取得 admin 权限。
 
@@ -63,9 +63,9 @@ try {
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `ODP_FOOTBALL_ASSIST_ENABLED` | 默认关闭，布尔取值与本机授权相同 |
-| `ODP_FOOTBALL_ASSIST_URL` | 运营者确认的 HTTPS 公网服务域名及路径，可显式指定 443 端口，无账号、查询参数或片段 |
-| `ODP_FOOTBALL_ASSIST_KEY` | 单独配置外部 Bearer 密钥，格式要求同本机密钥，禁止复用任何本机密钥 |
+| `PITCHSIDE_FOOTBALL_ASSIST_ENABLED` | 默认关闭，布尔取值与本机授权相同 |
+| `PITCHSIDE_FOOTBALL_ASSIST_URL` | 运营者确认的 HTTPS 公网服务域名及路径，可显式指定 443 端口，无账号、查询参数或片段 |
+| `PITCHSIDE_FOOTBALL_ASSIST_KEY` | 单独配置外部 Bearer 密钥，格式要求同本机密钥，禁止复用任何本机密钥 |
 
 `service_status()` 只返回 `auth_enabled`、`auth_ready`、`assist_enabled`、`assist_ready` 四个布尔值。关闭时对应 ready 为假，无法识别的开关显示 enabled 为真、ready 为假。状态只检查本机配置，不发起 DNS 或网络探测。
 

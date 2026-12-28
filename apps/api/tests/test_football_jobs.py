@@ -11,16 +11,16 @@ from zipfile import ZipFile
 import pytest
 from PIL import Image
 
-from odp_api import football_jobs as jobs
-from odp_api import football_recovery as recovery
-from odp_api.errors import ApiError
-from odp_api.football_jobs import FootballJobs
-from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 from pitchside_ads.common.errors import ConfigError
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.football.export_verify import verify_bundle
 from pitchside_ads.football.media import DecodedFrame
 from pitchside_ads.football.plugins import media_sampler
+from pitchside_api import football_jobs as jobs
+from pitchside_api import football_recovery as recovery
+from pitchside_api.errors import ApiError
+from pitchside_api.football_jobs import FootballJobs
+from pitchside_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")
@@ -84,7 +84,7 @@ class Models:
 @pytest.fixture
 def service(tmp_path, monkeypatch):
     for role, name in _NAMES.items():
-        prefix = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+        prefix = f"PITCHSIDE_FOOTBALL_ACCEPTANCE_{role}_"
         monkeypatch.setenv(prefix + "ID", name)
         monkeypatch.setenv(
             prefix + "TOKEN_SHA256", hashlib.sha256(_KEYS[role].encode()).hexdigest()

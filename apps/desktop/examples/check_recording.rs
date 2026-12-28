@@ -1,5 +1,5 @@
 //! Exercise the same loopback upload, polling, evidence and ZIP paths as the GUI.
-use odp_desktop::{client::Client, evidence::Layer, wire::Selection};
+use pitchside_desktop::{client::Client, evidence::Layer, wire::Selection};
 use std::{
     path::Path,
     thread::sleep,

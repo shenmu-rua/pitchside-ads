@@ -29,8 +29,8 @@
 ## 3. 范围
 
 **包含**：统一的预测结果；预测器约定与注册表（`demo`、`ultralytics`）；IoU 与匹配；COCO 指标（mAP50、mAP50-95、各类 AP、按目标大小）；
-与 pycocotools 对照；混淆矩阵；评估关口；评估流程与 `odp eval run`；可比较指纹与 `odp eval compare`；
-运行的来源追溯（`odp runs show --lineage`）与“某数据集最近一次成功的运行”；错误分析与样例图（`odp eval errors`）；每类推理阈值写进模型说明。
+与 pycocotools 对照；混淆矩阵；评估关口；评估流程与 `pitchside eval run`；可比较指纹与 `pitchside eval compare`；
+运行的来源追溯（`pitchside runs show --lineage`）与“某数据集最近一次成功的运行”；错误分析与样例图（`pitchside eval errors`）；每类推理阈值写进模型说明。
 
 **不包含**：模型导出（D7）与推理服务（D8）；分割、关键点等其他任务的指标；把 mAP 作为训练过程中的早停依据（训练框架自己的事）。
 
@@ -54,9 +54,9 @@
 | FR-7 | 必须 | 默认使用训练时数据集版本的测试集；使用其他数据须 `--allow-other-data`，并统计与训练集重叠的图片数写进结果 | FR-EVAL-03 |
 | FR-8 | 必须 | 评估是一次运行：输入记录模型引用与数据集版本；`predictions.jsonl` 每张图一行、边算边写；`metrics.json` 记录全部指标 | FR-EVAL-01 |
 | FR-9 | 必须 | 评估参数（默认置信度 0.001、NMS 的 IoU 0.7、输入尺寸取模型的）与推理阈值分开 | FR-EVAL-06 |
-| FR-10 | 必须 | 每次评估记录可比较指纹（数据集版本、被评估的那一份的样本、评估参数）；`odp eval compare` 只比较指纹相同的评估，其余列出数量 | FR-EVAL-07 |
-| FR-11 | 必须 | `odp runs show <运行> --lineage` 沿 inputs 追溯来源；`odp runs latest <数据集> --stage <阶段>` 给出某数据集最近一次成功的运行，必须指定数据集 | FR-EVAL-08 |
-| FR-12 | 应当 | `odp eval errors <评估>`：漏检；误检分为重复、类别、定位、背景；按类别与目标大小统计；输出错误样例图，中文类别名正常显示 | FR-EVAL-09 |
+| FR-10 | 必须 | 每次评估记录可比较指纹（数据集版本、被评估的那一份的样本、评估参数）；`pitchside eval compare` 只比较指纹相同的评估，其余列出数量 | FR-EVAL-07 |
+| FR-11 | 必须 | `pitchside runs show <运行> --lineage` 沿 inputs 追溯来源；`pitchside runs latest <数据集> --stage <阶段>` 给出某数据集最近一次成功的运行，必须指定数据集 | FR-EVAL-08 |
+| FR-12 | 应当 | `pitchside eval errors <评估>`：漏检；误检分为重复、类别、定位、背景；按类别与目标大小统计；输出错误样例图，中文类别名正常显示 | FR-EVAL-09 |
 | FR-13 | 应当 | `--apply-thresholds` 按“召回率不低于目标值时精确率最高”为每类选定推理阈值，写进模型说明的 thresholds 段 | FR-EVAL-10 |
 
 ## 6. 接口约定
@@ -82,12 +82,12 @@
 
 | 编号 | 前提 | 操作 | 预期 |
 | --- | --- | --- | --- |
-| AC-1 | 有一个训练好的模型 | `uv run odp eval run <模型>` | 在训练时数据集版本的测试集上评估；产出 predictions.jsonl 与 metrics.json；记录为一次运行 |
+| AC-1 | 有一个训练好的模型 | `uv run pitchside eval run <模型>` | 在训练时数据集版本的测试集上评估；产出 predictions.jsonl 与 metrics.json；记录为一次运行 |
 | AC-2 | 替换模型的权重文件，或换一个类别顺序不同的数据集 | 评估 | 报错并说明哪一项对不上，退出码 1 |
 | AC-3 | 同一份预测 | 运行对照测试 | 与 pycocotools 的差值不超过 0.001 |
-| AC-4 | 在两个不同的测试集上各评估一次 | `uv run odp eval compare --dataset helmet` | 两次评估不在同一张表里，列出另有几次没有列入 |
-| AC-5 | 已有一次评估 | `uv run odp runs show <评估> --lineage` | 显示评估 → 模型 → 数据集版本 → 数据处理 → 原始数据 |
-| AC-6 | 已有一次评估 | `uv run odp eval errors <评估> --apply-thresholds` | 列出漏检与四类误检的统计，输出样例图；每类阈值写进模型说明 |
+| AC-4 | 在两个不同的测试集上各评估一次 | `uv run pitchside eval compare --dataset helmet` | 两次评估不在同一张表里，列出另有几次没有列入 |
+| AC-5 | 已有一次评估 | `uv run pitchside runs show <评估> --lineage` | 显示评估 → 模型 → 数据集版本 → 数据处理 → 原始数据 |
+| AC-6 | 已有一次评估 | `uv run pitchside eval errors <评估> --apply-thresholds` | 列出漏检与四类误检的统计，输出样例图；每类阈值写进模型说明 |
 | AC-7 | 全部完成 | `ruff format --check`、`ruff check`、`pytest`；`git log --oneline d5..d6` | 全部通过；每条提交符合格式，最新提交有标签 `d6` |
 
 ## 9. 完成定义

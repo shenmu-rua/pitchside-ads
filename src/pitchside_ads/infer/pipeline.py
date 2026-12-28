@@ -24,7 +24,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.perf import timer
 from pitchside_ads.common.run import Run
 from pitchside_ads.infer.frames import STOP_SIGNAL
@@ -37,7 +37,7 @@ DRAIN_S = 0.6  # 叫停之后，已经取到的帧最多再处理多久
 STOP_GRACE_S = 1.0  # 叫停之后最多再等多久（D9 桌面端 FR-D6：1 秒内停下）
 
 
-class PipelineError(OdpError):
+class PipelineError(PitchsideError):
     """流水线的某个阶段出错了。"""
 
 
@@ -134,7 +134,7 @@ def run_pipeline(
         threading.Thread(
             target=contextvars.copy_context().run,
             args=(guarded(name, fn),),
-            name=f"odp-{name}",
+            name=f"pitchside-{name}",
             daemon=True,
         )
         for name, fn in stages

@@ -4,8 +4,8 @@ Vue 3 + TypeScript（严格模式）+ Vite。五个页面：检测、批量、�
 
 ```bash
 npm ci                 # 按 package-lock.json 安装（版本都已锁定）
-npm run dev            # 开发：http://127.0.0.1:5173 ，/api 转给 http://127.0.0.1:8000（另开终端 uv run odp-api）
-npm run build          # 构建到 dist/，交给后端提供：uv run odp-api --web apps/web/dist
+npm run dev            # 开发：http://127.0.0.1:5173 ，/api 转给 http://127.0.0.1:8000（另开终端 uv run pitchside-api）
+npm run build          # 构建到 dist/，交给后端提供：uv run pitchside-api --web apps/web/dist
 npm run typecheck      # vue-tsc --noEmit
 npm test               # Vitest
 npm run gen:api        # 由后端重新生成 openapi.json 与 src/api/schema.d.ts（需要 uv）

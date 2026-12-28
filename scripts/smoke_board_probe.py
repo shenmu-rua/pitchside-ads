@@ -12,7 +12,7 @@ import click
 from PIL import Image
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_json, write_yaml
 from pitchside_ads.common.fingerprint import canonical_json, hash_file
 from pitchside_ads.data.core.manifest import SPLIT, write_split
@@ -191,7 +191,7 @@ def main(device, seed):
     try:
         with diagnostics_to_stderr():
             result = exercise(device, seed)
-    except (OdpError, OSError, ImportError, ValueError, RuntimeError) as exc:
+    except (PitchsideError, OSError, ImportError, ValueError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(canonical_json(result))
 

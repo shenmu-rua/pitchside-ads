@@ -1,6 +1,6 @@
 # 足球工作台本机接口
 
-运行 `uv run --no-sync odp-api --alarm-class board` 后，只从同一台电脑直接访问 `http://127.0.0.1:8000/api/v1/football`。本机文档位于 `/api/v1/docs`。部署时每个工作区只启动一个服务进程，关闭后再做灾备。通用检测服务的当前模型与足球任务的固定验证引用相互独立。
+运行 `uv run --no-sync pitchside-api --alarm-class board` 后，只从同一台电脑直接访问 `http://127.0.0.1:8000/api/v1/football`。本机文档位于 `/api/v1/docs`。部署时每个工作区只启动一个服务进程，关闭后再做灾备。通用检测服务的当前模型与足球任务的固定验证引用相互独立。
 
 | 方法与资源 | 最低角色 | 请求和结果 |
 | --- | --- | --- |
@@ -32,4 +32,4 @@
 
 访问密钥只传 X-API-Key，验收凭据只传 X-Football-Credential。密钥不得出现在查询串、正文、日志和项目文件中。两套凭据职责独立。未启用访问授权时，本机工作台拥有全部服务操作权限，仍须通过出具人与双方身份检查。当前意见仅对指定快照有效，确认不能使缺乏测量条件的结果变为达标。详见[签认与争议](football-acceptance.md)。
 
-本机授权与外部辅助通过 ODP_FOOTBALL_AUTH_ENABLED 和 ODP_FOOTBALL_ASSIST_ENABLED 独立启用，均默认关闭。启用前分别配置 READ_KEY、OPERATE_KEY、ADMIN_KEY 或 ASSIST_URL、ASSIST_KEY，变量名前均加 ODP_FOOTBALL_。本机角色至少设置一个，密钥须各不相同。不开启外部辅助时不会发送汇总。外部服务不可用时本机继续出具，外部服务不能修改数值。
+本机授权与外部辅助通过 PITCHSIDE_FOOTBALL_AUTH_ENABLED 和 PITCHSIDE_FOOTBALL_ASSIST_ENABLED 独立启用，均默认关闭。启用前分别配置 READ_KEY、OPERATE_KEY、ADMIN_KEY 或 ASSIST_URL、ASSIST_KEY，变量名前均加 PITCHSIDE_FOOTBALL_。本机角色至少设置一个，密钥须各不相同。不开启外部辅助时不会发送汇总。外部服务不可用时本机继续出具，外部服务不能修改数值。

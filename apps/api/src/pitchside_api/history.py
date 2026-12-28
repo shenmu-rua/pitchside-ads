@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Literal
 
-from odp_api.errors import ApiError
-from odp_api.records import now
-from odp_api.schemas import StatPoint
+from pitchside_api.errors import ApiError
+from pitchside_api.records import now
+from pitchside_api.schemas import StatPoint
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 731  # 统计最多两年：再长的话图上一天只剩一根线

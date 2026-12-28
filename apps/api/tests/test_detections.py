@@ -7,10 +7,10 @@ from click.testing import CliRunner
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from odp_api.app import API_PREFIX, create_app
-from odp_api.records import detect_and_record
 from pitchside_ads.cli import cli
 from pitchside_ads.common.draw import find_font
+from pitchside_api.app import API_PREFIX, create_app
+from pitchside_api.records import detect_and_record
 
 URL = f"{API_PREFIX}/detections"
 RED, BLUE = (200, 30, 30), (30, 60, 200)
@@ -152,7 +152,7 @@ def test_missing_record_and_image(stub_model, client, image_bytes):
 
 def test_predictions_run_one_at_a_time(stub, stub_model, client, image_bytes):
     """几个请求同时检测：预测器里同一时间只有一张图（硬性约束 2）；每张都写了历史。"""
-    state = client.app.state.odp
+    state = client.app.state.pitchside
     stub.reset()
     ids, errors = [], []
 
@@ -173,7 +173,7 @@ def test_predictions_run_one_at_a_time(stub, stub_model, client, image_bytes):
 
 
 def test_reset_does_not_touch_var_api(stub_model, client, workspace, image_bytes):
-    """AC-7：清理工作区（需求原文写的 odp reset --yes 缺 --all，这里用清理范围最大的 --all）之后，
+    """AC-7：清理工作区（需求原文写的 pitchside reset --yes 缺 --all，这里用清理范围最大的 --all）之后，
     var/api/ 下的数据库和图片都还在。"""
     body = upload(client, image_bytes(RED)).json()
     before = sorted(

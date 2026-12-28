@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.data.core.model import PARTS
 from pitchside_ads.data.validate.registry import Context, Exported, check
@@ -35,7 +35,7 @@ class YamlValid:
             return
         try:
             data = read_yaml(path)
-        except OdpError as exc:
+        except PitchsideError as exc:
             yield _bad(f"{DATA_YAML} 读不出来：{exc.message}")
             return
         missing = [k for k in (*PARTS, "nc", "names") if k not in data]

@@ -1,4 +1,4 @@
-"""odp train：用配方训练（ADR 0020、0021）。命令行只解析参数、调用训练流程、输出结果。"""
+"""pitchside train：用配方训练（ADR 0020、0021）。命令行只解析参数、调用训练流程、输出结果。"""
 
 import json
 import subprocess
@@ -51,7 +51,7 @@ def check_cmd(name: str, sets: tuple[str, ...]) -> None:
 def run_cmd(name: str, sets: tuple[str, ...]) -> None:
     """预检通过后训练。实际生效的配置、覆盖项、输入都记进运行目录。"""
     _, plan = _plan(name, sets)
-    command = " ".join(["odp train run", name, *(f"--set {s}" for s in sets)])
+    command = " ".join(["pitchside train run", name, *(f"--set {s}" for s in sets)])
     with start_run(
         "train", dataset=plan.version.dataset, command=command, config=plan.config
     ) as run:
@@ -76,7 +76,7 @@ def rerun_cmd(ref: str) -> None:
     with start_run(
         "train",
         dataset=plan.version.dataset,
-        command=f"odp train rerun {original}",
+        command=f"pitchside train rerun {original}",
         config=plan.config,
     ) as run:
         run.add_input("rerun_of", original)

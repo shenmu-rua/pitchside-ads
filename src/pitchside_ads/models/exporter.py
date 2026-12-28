@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.common.registry import Registry, import_all
 from pitchside_ads.models.catalog import EXPORTS_DIR, ModelEntry, add_export
@@ -31,7 +31,7 @@ from pitchside_ads.models.predictor import PREDICTORS, load_predictor
 EXPORTERS = Registry("导出器")
 
 
-class ExportError(OdpError):
+class ExportError(PitchsideError):
     """这个模型不能导出成这种格式，或者需要的库、硬件不具备。"""
 
 
@@ -155,7 +155,7 @@ def check_export(
 ) -> dict[str, Any]:
     """导出后核对：同一批图片，原模型（模型说明里的预测器）和导出的模型各预测一遍，比较结果，写进导出记录。
 
-    这只是快速核对“导出有没有出错”；精度要用 odp eval run --predictor 重新评估一遍才算数。
+    这只是快速核对“导出有没有出错”；精度要用 pitchside eval run --predictor 重新评估一遍才算数。
     """
     predictor = EXPORTERS.entry(record["format"]).meta.get("predictor", record["format"])
     # 原模型也用正方形输入：和导出的固定尺寸模型看到的是同样的图，比较才有意义

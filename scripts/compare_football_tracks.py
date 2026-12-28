@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.football.track_replay import replay_tracks
 
 
@@ -23,7 +23,7 @@ def main(args=None) -> int:
     options = parser.parse_args(args)
     try:
         pin = replay_tracks(**vars(options))
-    except OdpError as exc:
+    except PitchsideError as exc:
         sys.stderr.write(exc.message + "\n")
         if exc.hint:
             sys.stderr.write(exc.hint + "\n")

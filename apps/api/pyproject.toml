@@ -1,15 +1,15 @@
 # apps/api：Web 后端（FastAPI），给项目经理在浏览器里用：上传检测、批量检测、历史与统计（D9）。
 #
-#   uv sync --package odp-api          只装 Web 后端需要的（不装 PySide6）
-#   uv sync --package odp-api --extra onnx   同上，再加 ONNX 后端（onnxruntime）
+#   uv sync --package pitchside-api          只装 Web 后端需要的（不装 PySide6）
+#   uv sync --package pitchside-api --extra onnx   同上，再加 ONNX 后端（onnxruntime）
 #   uv sync --all-packages             安装 Python 核心库和 API
-#   uv run odp-api                     启动，默认只监听 127.0.0.1:8000
-#   uv run odp-api openapi             把接口文档写到标准输出（前端据此生成类型）
+#   uv run pitchside-api                     启动，默认只监听 127.0.0.1:8000
+#   uv run pitchside-api openapi             把接口文档写到标准输出（前端据此生成类型）
 #
 # 只依赖核心库 pitchside-ads 和 Web 框架：检测逻辑全部在核心库里，这里只有接口、数据库和图片存放。
-# 依赖不要手改：在仓库根目录用 uv add --package odp-api <包名>。
+# 依赖不要手改：在仓库根目录用 uv add --package pitchside-api <包名>。
 [project]
-name = "odp-api"
+name = "pitchside-api"
 version = "0.2.0"
 description = "Pitchside Ads 的 FastAPI 服务，提供检测、历史查询和统计接口"
 readme = "README.md"
@@ -21,13 +21,13 @@ dependencies = [
     "uvicorn>=0.55.0",
 ]
 
-# 可选依赖组：用 ONNX 模型时 uv sync --package odp-api --extra onnx。它只是转给核心库的同名组：
-# 用 --package odp-api 安装时，--extra 只认 odp-api 自己声明的组（D10，FR-DP15）
+# 可选依赖组：用 ONNX 模型时 uv sync --package pitchside-api --extra onnx。它只是转给核心库的同名组：
+# 用 --package pitchside-api 安装时，--extra 只认 pitchside-api 自己声明的组（D10，FR-DP15）
 [project.optional-dependencies]
 onnx = ["pitchside-ads[onnx]"]
 
 [project.scripts]
-odp-api = "odp_api.app:main"
+pitchside-api = "pitchside_api.app:main"
 
 [tool.uv.sources]
 pitchside-ads = { workspace = true }
@@ -42,4 +42,4 @@ dev = [
 ]
 
 [tool.uv.build-backend]
-module-name = "odp_api"
+module-name = "pitchside_api"

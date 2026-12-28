@@ -3,7 +3,7 @@
 import click
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.common.logs import setup_logging
 from pitchside_ads.football.bench import benchmark_football
@@ -20,7 +20,7 @@ def main(model, calibration, warmup, passes):
     try:
         with diagnostics_to_stderr():
             result = benchmark_football(model, calibration, warmup=warmup, passes=passes)
-    except (OdpError, OSError, ValueError, ImportError) as exc:
+    except (PitchsideError, OSError, ValueError, ImportError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(canonical_json(result))
 

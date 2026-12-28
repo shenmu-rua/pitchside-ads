@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 import click
 from PIL import Image
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import atomic_write_text, read_yaml, write_json
 from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
 from pitchside_ads.common.paths import area_dir, raw_source_dir
@@ -171,7 +171,7 @@ def main(source: Path, verify: bool) -> None:
         click.echo(
             f"已核对 {len(plan['crops'])} 个裁剪，{sum(c['count'] for c in plan['crops'])} 个标志"
         )
-    except (OSError, ValueError, KeyError, TypeError, OdpError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, PitchsideError) as exc:
         raise click.ClickException(f"无法导入栏内标志：{exc}") from exc
 
 

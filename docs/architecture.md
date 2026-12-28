@@ -16,7 +16,7 @@ pitchside_ads.common   基础层：错误、路径、命名、读写、日志、
 
 - 依赖只能向下：命令行可以依赖一切；功能模块不能依赖命令行；基础层只依赖自己。
 - 由 `tests/test_architecture.py` 自动检查。
-- 功能模块自己的错误类型定义在功能模块里（继承 `OdpError`），基础层不知道上层有哪些功能。
+- 功能模块自己的错误类型定义在功能模块里（继承 `PitchsideError`），基础层不知道上层有哪些功能。
 
 基础层内部的依赖（箭头表示“依赖于”）：
 
@@ -30,15 +30,15 @@ logs  ────────────────────────�
 
 ## 2. 工作区
 
-工作区是平台所有文件的根，以标记文件 `odp-workspace.yaml` 识别（[ADR 0005](adr/0005-workspace-marker.md)）。
+工作区是平台所有文件的根，以标记文件 `pitchside-workspace.yaml` 识别（[ADR 0005](adr/0005-workspace-marker.md)）。
 仓库根目录就是工作区。工作区里的每个区域都登记在区域表 `paths.AREAS` 里（[ADR 0012](adr/0012-reset-and-trash.md)），
-`odp init` 按这张表补齐，`odp reset` 只清理登记为可清理的区域：
+`pitchside init` 按这张表补齐，`pitchside reset` 只清理登记为可清理的区域：
 
 | 区域 | 内容 | 可清理 | 按数据集分目录 | 进 git |
 | --- | --- | --- | --- | --- |
-| `odp-workspace.yaml` | 标记文件兼工作区配置（受保护，不是区域） | 否 | — | 是 |
+| `pitchside-workspace.yaml` | 标记文件兼工作区配置（受保护，不是区域） | 否 | — | 是 |
 | `runs/` | 运行记录与产物：`runs/<数据集>/<阶段>/<运行编号>/` | 是 | 是 | 否 |
-| `.odp/` | 平台元数据：操作历史 `history.jsonl`、回收区 `trash/`（受保护） | 否 | 否 | 否 |
+| `.pitchside/` | 平台元数据：操作历史 `history.jsonl`、回收区 `trash/`（受保护） | 否 | 否 | 否 |
 | `configs/` | 人写的配置：数据集配置 `datasets/<名称>.yaml`（受保护） | 否 | 否 | 是 |
 | `data/raw/` | 原始数据：`data/raw/<来源目录>/`（受保护，永不清理） | 否 | 是 | 否 |
 | `data/processed/` | 数据处理结果：`data/processed/<数据集>/` 下的样本清单与转换输出 | 是 | 是 | 否 |
@@ -54,7 +54,7 @@ logs  ────────────────────────�
 | 退出码 | 含义 |
 | --- | --- |
 | 0 | 成功 |
-| 1 | 用户能处理的错误（`OdpError`），只显示“错误：……”“提示：……” |
+| 1 | 用户能处理的错误（`PitchsideError`），只显示“错误：……”“提示：……” |
 | 2 | 命令用法错误 |
 | 130 | 用户中断（Ctrl+C） |
 
@@ -70,16 +70,16 @@ logs  ────────────────────────�
 ## 5. 清理与回收区
 
 ```
-odp reset --dataset helmet          dry-run：列出将要处理的每一项、文件数、大小
+pitchside reset --dataset helmet          dry-run：列出将要处理的每一项、文件数、大小
         │  加 --yes
         ▼
 build_plan        候选项只来自可清理区域（白名单），逐项检查受保护路径（第二道防线）
         │
         ▼
-move_to_trash     ① 写清单 manifest.json   ② 逐项改名移入 .odp/trash/<编号>/files/
+move_to_trash     ① 写清单 manifest.json   ② 逐项改名移入 .pitchside/trash/<编号>/files/
         │         出错或 Ctrl+C：按清单放回原处（回滚）
         ▼
-odp trash list / restore / empty    查看；恢复（合并，同名不覆盖）；永久删除（默认 dry-run）
+pitchside trash list / restore / empty    查看；恢复（合并，同名不覆盖）；永久删除（默认 dry-run）
 ```
 
 模块 `pitchside_ads.reset` 里按职责分文件（[ADR 0012](adr/0012-reset-and-trash.md)）：
@@ -95,9 +95,9 @@ odp trash list / restore / empty    查看；恢复（合并，同名不覆盖�
 | `errors.py` | 属于整个模块的错误 | 基础层 |
 
 三种操作 `clean`、`restore`、`empty` 互不依赖；内容在工作区和回收区之间的每一次搬动都走 `trash.move_entry`。
-命令行 `cli/reset_cmd.py`（`odp reset`）与 `cli/trash_cmd.py`（`odp trash`）各占一个文件。
+命令行 `cli/reset_cmd.py`（`pitchside reset`）与 `cli/trash_cmd.py`（`pitchside trash`）各占一个文件。
 
-- 清理、恢复、清空不是运行，记录追加到 `.odp/history.jsonl`，每行包含时间、用户、动作、命令、范围、结果。
+- 清理、恢复、清空不是运行，记录追加到 `.pitchside/history.jsonl`，每行包含时间、用户、动作、命令、范围、结果。
 - 回收区批次的状态：`moving`（正在移入；停在这里说明进程被强制结束）、`done`（已移入）、`partial`（恢复过，有冲突项留下）。
 
 ## 6. 数据模块
@@ -110,7 +110,7 @@ pitchside_ads.data
 ├── split/       划分：划分方法表（registry）、methods/、比例与稳定数值（ratios）、划分服务（service）
 ├── validate/    质检：快照（snapshot）、问题与报告（report）、检查项表（registry）、checks/、执行器（runner）、
 │                结论缓存（cache）、清洗（clean）
-└── pipeline.py  编排：odp data prepare / check；只有命令行调用它
+└── pipeline.py  编排：pitchside data prepare / check；只有命令行调用它
 ```
 
 - 统一表示：绝对像素，左上与右下两个角点，从 0 起算，规范到 0.01 像素，显示方向（[ADR 0013](adr/0013-unified-representation.md)）。
@@ -128,7 +128,7 @@ pitchside_ads.data
 | COCO | 是 | 是 | `images/` | `annotations.json`，左上角加宽高；轮廓、关键点也写得下 |
 | LabelMe | 是 | 否 | 与标注同目录 | 每张图一个 JSON，矩形读成框，多边形读成轮廓 |
 
-- `odp data new` 生成数据集配置初稿；`odp data convert` 写出样本清单与目标格式，记录为一次 `data` 阶段的运行。
+- `pitchside data new` 生成数据集配置初稿；`pitchside data convert` 写出样本清单与目标格式，记录为一次 `data` 阶段的运行。
 
 ### 划分与数据集版本（D3）
 
@@ -137,7 +137,7 @@ pitchside_ads.data
 - 分层指纹：原始、数据集、划分、处理；版本目录 `data/processed/<数据集>/<处理指纹前 12 位>/`，
   内含 `dataset.json`、`manifest.jsonl`、`split.json`、`export/yolo/`（[ADR 0016](adr/0016-fingerprints-and-versions.md)）。
 - `data.yaml` 只由程序生成（[ADR 0017](adr/0017-data-yaml-and-pipeline.md)）。
-- 命令：`odp data prepare`（生成或复用版本，记录为一次运行）、`odp data list`、`odp data verify [--deep]`。
+- 命令：`pitchside data prepare`（生成或复用版本，记录为一次运行）、`pitchside data list`、`pitchside data verify [--deep]`。
 
 ### 质检（D4）
 
@@ -146,7 +146,7 @@ pitchside_ads.data
 - 注册表第三版：附加信息、按配置挑选（停用须写原因）、聚合执行、隔离导入、配置与代码对账。
 - 只读快照与生成器；文件哈希缓存与检查结论缓存放在 `cache/`（[ADR 0019](adr/0019-snapshot-and-caches.md)）。
 - 只检测一部分类别：配置的 `detect` 在读取时生效，不检测的类别不再往下传；后面的每一步只读 `cfg.classes`。背景图用 `split.max_background` 限制，只作用于 train。
-- 命令：`odp data check [--light]`、`odp registry list / scaffold / check`。
+- 命令：`pitchside data check [--light]`、`pitchside registry list / scaffold / check`。
 
 ### 训练与模型归档（D5）
 
@@ -166,7 +166,7 @@ pitchside_ads.models
 
 - 训练读取数据集版本只通过 `data.core`；`models` 只依赖基础层。由 `tests/test_architecture.py` 检查。
 - 训练运行目录：`config.yaml`、`metrics.csv`、`data/`（导出目录的硬链接副本）、`framework/`（框架的原始产物）、`model.json`。
-- 命令：`odp train check / run / rerun / ui`、`odp model list / show / alias`。
+- 命令：`pitchside train check / run / rerun / ui`、`pitchside model list / show / alias`。
 - ADR：[0020](adr/0020-train-recipe.md)、[0021](adr/0021-trainers-and-preflight.md)、[0022](adr/0022-local-mlflow.md)、[0023](adr/0023-model-is-a-run.md)。
 
 ### 评估（D6）
@@ -182,7 +182,7 @@ pitchside_ads.eval
 ├── service.py      评估流程：预测边算边写，可比较指纹
 ├── compare.py      只比较可比较指纹相同的评估
 ├── analysis.py     错误分析；每类推理阈值
-└── errors.py       odp eval errors：统计与样例图
+└── errors.py       pitchside eval errors：统计与样例图
 pitchside_ads.common
 ├── runs.py         新增来源追溯 lineage、latest_run
 └── draw.py         在图片上画框和中文标签
@@ -190,7 +190,7 @@ pitchside_ads.common
 
 - 评估运行目录：`config.yaml`（评估参数）、`predictions.jsonl`、`metrics.json`、`errors/`。
 - 评估不依赖训练模块，由架构测试检查；指标与 pycocotools 的对照测试在 `tests/eval/test_against_pycocotools.py`。
-- 命令：`odp eval run / compare / errors`、`odp runs show --lineage`、`odp runs latest`。
+- 命令：`pitchside eval run / compare / errors`、`pitchside runs show --lineage`、`pitchside runs latest`。
 - ADR：[0024](adr/0024-coco-metrics.md)、[0025](adr/0025-eval-gate-and-comparable.md)、[0026](adr/0026-predictors-and-error-analysis.md)。
 
 ### 模型导出与加速后端（D7）
@@ -207,7 +207,7 @@ pitchside_ads.models
 
 - 导出结果放在训练运行的 `exports/`，记进模型说明的 `exports`；导出后核对，结果写进导出记录。
 - 可选依赖组：`export`（导出）、`onnx`（只运行 ONNX）、`tensorrt`（有 NVIDIA 显卡时）。
-- 命令：`odp model export`、`odp model bench`；评估时 `--predictor onnx` 换后端。
+- 命令：`pitchside model export`、`pitchside model bench`；评估时 `--predictor onnx` 换后端。
 - ONNX 后端不导入 PyTorch、Ultralytics，由架构测试检查。
 - ADR：[0027](adr/0027-model-export.md)、[0028](adr/0028-onnx-backend-without-torch.md)。
 
@@ -229,7 +229,7 @@ pitchside_ads.infer
 - 推理运行目录：`config.yaml`（实际用的后端与阈值）、`perf.jsonl`（分段计时）、`detections.jsonl`、`frames/` 或 `output.mp4`。
 - 可选依赖组 `infer`：OpenCV（视频、摄像头、网络流、保存视频、窗口显示）。
 - 推理只依赖基础层、`data.core` 与模型归档，由架构测试检查。
-- 命令：`odp infer run <配置> [--threads/--serial]`。
+- 命令：`pitchside infer run <配置> [--threads/--serial]`。
 - ADR：[0029](adr/0029-frame-sources-and-outputs.md)、[0030](adr/0030-inference-pipeline.md)。
 
 ### 应用：Rust 桌面端
@@ -239,10 +239,10 @@ pitchside_ads.infer
 ### 应用：Web 端（D9）
 
 ```
-apps/api/                     uv 工作区的成员（发布名 odp-api，命令 odp-api）
+apps/api/                     uv 工作区的成员（发布名 pitchside-api，命令 pitchside-api）
 ├── pyproject.toml            依赖 pitchside-ads（工作区）、FastAPI、uvicorn、python-multipart
-├── src/odp_api/
-│   ├── app.py                启动：参数、日志、应用；odp-api openapi 生成接口文档
+├── src/pitchside_api/
+│   ├── app.py                启动：参数、日志、应用；pitchside-api openapi 生成接口文档
 │   ├── routes.py             接口：取参数、调用、组装响应
 │   ├── detector.py           检测器：模型只加载一次，预测加锁串行
 │   ├── records.py            存原图 → 检测 → 存画好的图 → 写历史（单图与批量共用）
@@ -272,20 +272,20 @@ apps/web/                     Node 项目（Vite + Vue 3 + TypeScript），不�
 deploy/Dockerfile     一份文件、多个目标；构建上下文是仓库根目录
   uv                  固定版本的 uv（只拷二进制）
   web-build           Node：npm ci、npm run build → dist/
-  base                python:3.12-slim：tzdata、Noto CJK 字体、账号 odp；TZ、ODP_FONT、ODP_HOME=/workspace
+  base                python:3.12-slim：tzdata、Noto CJK 字体、账号 pitchside；TZ、PITCHSIDE_FONT、PITCHSIDE_HOME=/workspace
   py-build            base + uv：先拷依赖声明（依赖层），再拷代码
-  api-build           uv sync --locked --no-editable --package odp-api（不装 PySide6）
+  api-build           uv sync --locked --no-editable --package pitchside-api（不装 PySide6）
   cli-build           uv sync --locked --no-editable（只装核心库，可选组由构建参数决定）
-  test                uv sync --locked --all-packages；以 odp 账号跑三道检查（与持续集成 apps 任务相同）
-  cli                 base + /opt/venv + OpenCV 的系统库；入口 odp
-  web（默认）          base + /opt/venv + dist/；odp-api 单进程，监听 0.0.0.0:8000；健康检查 /api/v1/health
-compose.yaml          web（端口默认只绑宿主机 127.0.0.1、自动重启）与 cli（profile，只在 run 时用），共用 ODP_WORKSPACE
+  test                uv sync --locked --all-packages；以 pitchside 账号跑三道检查（与持续集成 apps 任务相同）
+  cli                 base + /opt/venv + OpenCV 的系统库；入口 pitchside
+  web（默认）          base + /opt/venv + dist/；pitchside-api 单进程，监听 0.0.0.0:8000；健康检查 /api/v1/health
+compose.yaml          web（端口默认只绑宿主机 127.0.0.1、自动重启）与 cli（profile，只在 run 时用），共用 PITCHSIDE_WORKSPACE
 deploy/compose.gpu.yaml  叠加文件：cli 装训练框架、申请 GPU
 deploy/smoke.py       冒烟测试（只用标准库）
 ```
 
 - 镜像里没有工作区：工作区目录挂到 `/workspace`，区域表、受保护区域等规则照旧（ADR 0005、0012）。
-- 核心库的改动：`common.run` 设置了 `ODP_CODE_COMMIT`、`ODP_CODE_LOCK` 时以它们为准记录代码版本（镜像里没有 `.git`）。
-- Web 端新增 `odp-api backup`、`odp-api restore`（`odp_api/backup.py`）；接口与接口文档不变。`odp-api` 声明了自己的 `onnx` 组。
+- 核心库的改动：`common.run` 设置了 `PITCHSIDE_CODE_COMMIT`、`PITCHSIDE_CODE_LOCK` 时以它们为准记录代码版本（镜像里没有 `.git`）。
+- Web 端新增 `pitchside-api backup`、`pitchside-api restore`（`pitchside_api/backup.py`）；接口与接口文档不变。`pitchside-api` 声明了自己的 `onnx` 组。
 - 测试：`tests/test_deploy_files.py`（部署文件的一致性，不需要 Docker）；持续集成新增 `docker` 任务（test 目标、镜像构建、冒烟测试、备份与恢复演练）。
 - ADR：[0034](adr/0034-single-host-containers.md)。

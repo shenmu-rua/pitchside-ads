@@ -15,13 +15,15 @@
 
 ## 本地启动
 
+从旧版升级时，先停止本机服务并备份工作区。外部工作区的标记文件和元数据目录应分别改名为 `pitchside-workspace.yaml` 和 `.pitchside/`。启动脚本、权限配置和部署参数请按 [升级说明](docs/adr/0044-pitchside-names.md) 更新。
+
 在仓库根目录使用 Python 3.12、uv 和 Node 22 LTS。桌面端单独使用 Rust stable 和 Cargo，首次构建见[桌面指南](apps/desktop/README.md)。Windows PowerShell 示例：
 
 ```powershell
 uv sync --locked --all-packages --extra train --extra infer --extra onnx
-uv run --no-sync odp init
-uv run --no-sync odp registry doctor
-uv run --no-sync odp registry list
+uv run --no-sync pitchside init
+uv run --no-sync pitchside registry doctor
+uv run --no-sync pitchside registry list
 uv run --no-sync python scripts/smoke.py
 ```
 
@@ -30,10 +32,10 @@ uv run --no-sync python scripts/smoke.py
 分别在独立终端启动所需服务。依赖安装后使用 --no-sync 保留训练和推理可选组。
 
 ```powershell
-uv run --no-sync odp train ui
+uv run --no-sync pitchside train ui
 npm --prefix apps/web ci
 npm --prefix apps/web run build
-uv run --no-sync odp-api --web apps/web/dist --alarm-class board
+uv run --no-sync pitchside-api --web apps/web/dist --alarm-class board
 # 可选桌面调试端
 ./scripts/desktop.ps1 run
 ```

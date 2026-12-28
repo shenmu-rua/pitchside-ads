@@ -1707,21 +1707,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "odp-desktop"
-version = "0.1.0"
-dependencies = [
- "base64",
- "eframe",
- "getrandom",
- "image",
- "serde",
- "serde_json",
- "sha2",
- "ureq",
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1815,6 +1800,21 @@ name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+
+[[package]]
+name = "pitchside-desktop"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "eframe",
+ "getrandom",
+ "image",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ureq",
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "pkg-config"

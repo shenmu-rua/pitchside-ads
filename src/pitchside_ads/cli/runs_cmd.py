@@ -1,4 +1,4 @@
-"""odp runs：查看运行记录。"""
+"""pitchside runs：查看运行记录。"""
 
 import json
 
@@ -97,7 +97,8 @@ def latest_cmd(dataset: str, stage: str) -> None:
     info = latest_run(dataset=dataset, stage=stage)
     if info is None:
         raise RunNotFoundError(
-            f"数据集 {dataset} 还没有成功的 {stage} 运行", hint="用 odp runs list 查看全部运行"
+            f"数据集 {dataset} 还没有成功的 {stage} 运行",
+            hint="用 pitchside runs list 查看全部运行",
         )
     click.echo(info["ref"])
 

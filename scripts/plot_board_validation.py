@@ -14,7 +14,7 @@ import compare_board_masks as pairs
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 from verify_football_eval import _check, _same
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.paths import get_workspace
 from pitchside_ads.eval import board_masks
@@ -361,7 +361,15 @@ def main(through, reference, candidate, hflip, seed, font, bold, output):
         result.save(stream, format="PNG", dpi=(220, 220))
         with output.open("xb") as f:
             f.write(stream.getbuffer())
-    except (OdpError, OSError, KeyError, ValueError, IndexError, TypeError, ImportError) as exc:
+    except (
+        PitchsideError,
+        OSError,
+        KeyError,
+        ValueError,
+        IndexError,
+        TypeError,
+        ImportError,
+    ) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(
         f"{len(groups)} 组，原图全局 IoU 均值 {scores[reference]['mean']:.5f}% → {scores[candidate]['mean']:.5f}%。已写入 {output}"

@@ -1,10 +1,10 @@
-"""根命令 odp。
+"""根命令 pitchside。
 
 命令行只负责三件事：解析参数、调用功能、输出结果（ADR 0003）。业务逻辑写在各自的模块里，
 这样同一个功能既能被命令行调用，也能被测试和将来的其他界面直接调用。
 
 错误与退出码在这里统一处理（ADR 0004）：
-- OdpError：只显示“错误：……”和“提示：……”，退出码 1；
+- PitchsideError：只显示“错误：……”和“提示：……”，退出码 1；
 - 命令用法错误：由 click 显示用法说明，退出码 2；
 - Ctrl+C：退出码 130；
 - 其他异常是程序缺陷，原样抛出，保留完整堆栈。
@@ -16,7 +16,7 @@ import sys
 import click
 
 from pitchside_ads import __version__
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.logs import setup_logging
 
 # 子命令登记表：命令名 -> "模块:对象"。
@@ -36,8 +36,8 @@ LAZY_COMMANDS: dict[str, str] = {
 }
 
 
-class OdpGroup(click.Group):
-    """odp 的命令组：按需导入子命令，统一处理错误和退出码。"""
+class PitchsideGroup(click.Group):
+    """pitchside 的命令组：按需导入子命令，统一处理错误和退出码。"""
 
     def list_commands(self, ctx: click.Context) -> list[str]:
         """列出全部子命令：直接注册的，加上登记表里的。"""
@@ -60,7 +60,7 @@ class OdpGroup(click.Group):
         kwargs.pop("standalone_mode", None)
         try:
             result = super().main(*args, standalone_mode=False, **kwargs)
-        except OdpError as exc:
+        except PitchsideError as exc:
             show_error(exc)
             sys.exit(exc.exit_code)
         except click.ClickException as exc:  # 用法错误：参数写错、命令不存在……
@@ -78,23 +78,23 @@ def _broken_command(name: str, exc: Exception) -> click.Command:
 
     @click.command(name=name, help=f"（不可用：{exc}）")
     def broken() -> None:
-        raise OdpError(
+        raise PitchsideError(
             f"子命令 {name} 加载失败：{exc}", hint="这是程序缺陷，请把这条信息反馈给开发者"
         )
 
     return broken
 
 
-def show_error(exc: OdpError) -> None:
+def show_error(exc: PitchsideError) -> None:
     """把用户能处理的错误写到标准错误：一行说明，一行提示。"""
     click.echo(click.style("错误：", fg="red", bold=True) + exc.message, err=True)
     if exc.hint:
         click.echo(click.style("提示：", fg="cyan") + exc.hint, err=True)
 
 
-@click.group(cls=OdpGroup, context_settings={"help_option_names": ["-h", "--help"]})
+@click.group(cls=PitchsideGroup, context_settings={"help_option_names": ["-h", "--help"]})
 @click.version_option(
-    __version__, "-V", "--version", prog_name="odp", message="%(prog)s %(version)s"
+    __version__, "-V", "--version", prog_name="pitchside", message="%(prog)s %(version)s"
 )
 @click.option("-v", "--verbose", count=True, help="显示更多过程信息（可叠加，如 -vv）。")
 @click.option("-q", "--quiet", is_flag=True, help="只显示警告和错误。")

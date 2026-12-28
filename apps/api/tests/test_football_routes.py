@@ -12,15 +12,15 @@ from zipfile import ZipFile
 import pytest
 from fastapi.testclient import TestClient
 
-from odp_api import football_routes, football_services
-from odp_api.app import create_app, openapi_document
-from odp_api.config import ApiConfig
+from pitchside_api import football_routes, football_services
+from pitchside_api.app import create_app, openapi_document
+from pitchside_api.config import ApiConfig
 
 ROOT = "/api/v1/football"
 
 
 def test_openapi_has_video_contract(tmp_path, monkeypatch):
-    monkeypatch.setenv("ODP_HOME", str(tmp_path / "missing"))
+    monkeypatch.setenv("PITCHSIDE_HOME", str(tmp_path / "missing"))
     schema = openapi_document()
     paths = schema["paths"]
     assert "multipart/form-data" in paths[ROOT + "/jobs"]["post"]["requestBody"]["content"]
@@ -58,8 +58,8 @@ def test_no_models_no_disclosure(client):
 
 def test_roles_before_upload_and_independent_identities(client, monkeypatch):
     key = secrets.token_urlsafe(28)
-    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
-    monkeypatch.setenv("ODP_FOOTBALL_READ_KEY", key)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_READ_KEY", key)
     headers = {"X-API-Key": key}
     assert client.get(ROOT + "/catalog").status_code == 401
     r = client.get(ROOT + "/catalog", headers=headers)
@@ -234,8 +234,8 @@ def _video(tmp_path):
 def test_analysis_report_auth_and_approval_format(client, monkeypatch):
     path = ROOT + "/jobs/" + "0" * 32 + "/analysis-report"
     for role in ("operate", "admin"):
-        monkeypatch.setenv("ODP_FOOTBALL_" + role.upper() + "_KEY", role * 5)
-    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
+        monkeypatch.setenv("PITCHSIDE_FOOTBALL_" + role.upper() + "_KEY", role * 5)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_AUTH_ENABLED", "1")
     assert client.post(path, content=b"?").status_code == 401
     client.headers.update({"X-API-Key": "operate" * 5})
     assert client.post(path, content=b"?").status_code == 403
@@ -278,11 +278,11 @@ def test_analysis_report_video_is_private_versioned_and_read_only(client, tmp_pa
         ).encode()
 
     monkeypatch.setattr(football_services, "_send_json", provider)
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_ENABLED", "1")
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_KEY", key)
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_MODEL", "demo-llm")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_ENABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_KEY", key)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_MODEL", "demo-llm")
     base = "https://reports.example.invalid"
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_URL", base + "/v1/chat/completions")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_URL", base + "/v1/chat/completions")
     data = {"expected_revision": 1, "expected_seq": 0}
     preview = client.post(endpoint, json=data)
     assert preview.status_code == 200, preview.text
@@ -296,7 +296,7 @@ def test_analysis_report_video_is_private_versioned_and_read_only(client, tmp_pa
     for field in ("expected_revision", "expected_seq"):
         assert client.post(endpoint, json={**approved, field: 2}).status_code == 409
     with monkeypatch.context() as m:
-        m.setenv("ODP_FOOTBALL_LLM_URL", base + "/v2/chat/completions")
+        m.setenv("PITCHSIDE_FOOTBALL_LLM_URL", base + "/v2/chat/completions")
         assert client.post(endpoint, json=approved).status_code == 409
     assert sent == []
     result = client.post(endpoint, json=approved)
@@ -337,7 +337,7 @@ def test_video_replay_and_publication(workspace, tmp_path, monkeypatch):
     roles = {"ISSUER": "investigator", "A": "buyer", "B": "seller"}
     keys = {role: secrets.token_urlsafe(32) for role in roles}
     for role, name in roles.items():
-        prefix = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+        prefix = f"PITCHSIDE_FOOTBALL_ACCEPTANCE_{role}_"
         monkeypatch.setenv(prefix + "ID", name)
         monkeypatch.setenv(prefix + "TOKEN_SHA256", hashlib.sha256(keys[role].encode()).hexdigest())
     with TestClient(create_app()) as client:
@@ -575,8 +575,8 @@ def test_revision_cannot_race_a_change_in_contract(client, tmp_path, monkeypatch
 
 def test_preview_requires_operator_before_reading_body(client, monkeypatch):
     key = secrets.token_urlsafe(30)
-    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
-    monkeypatch.setenv("ODP_FOOTBALL_READ_KEY", key)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_READ_KEY", key)
     url = ROOT + "/jobs/" + "0" * 32 + "/revisions/preview"
     assert client.post(url, content=b"broken").status_code == 401
     assert client.post(url, content=b"broken", headers={"X-API-Key": key}).status_code == 403
@@ -584,8 +584,8 @@ def test_preview_requires_operator_before_reading_body(client, monkeypatch):
 
 def test_private_lookup_accepts_read_role_before_parsing_and_never_echoes(client, monkeypatch):
     key = secrets.token_urlsafe(32)
-    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
-    monkeypatch.setenv("ODP_FOOTBALL_READ_KEY", key)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_READ_KEY", key)
     read = {"X-API-Key": key}
     endpoints = {
         ROOT + "/trace": {"by": "contract_id", "value": "empty-2026"},

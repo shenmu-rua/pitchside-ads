@@ -1,7 +1,7 @@
-"""Web 后端测试的夹具。没装 Web 后端（uv sync --all-packages 或 --package odp-api）时，这个目录的测试不收集。
+"""Web 后端测试的夹具。没装 Web 后端（uv sync --all-packages 或 --package pitchside-api）时，这个目录的测试不收集。
 
 不能用 pytest.importorskip：在 conftest 里跳过会让整个测试会话报错，核心库的测试也跑不了（和桌面端同样的做法）。
-每个测试一个临时工作区（ODP_HOME 指向临时目录）；模型用 demo 预测器，不需要显卡和训练框架。
+每个测试一个临时工作区（PITCHSIDE_HOME 指向临时目录）；模型用 demo 预测器，不需要显卡和训练框架。
 """
 
 import importlib.util
@@ -19,7 +19,7 @@ from pitchside_ads.models.prediction import Detection
 from pitchside_ads.models.predictor import PREDICTORS
 
 INSTALLED = all(
-    importlib.util.find_spec(name) is not None for name in ("fastapi", "httpx", "odp_api")
+    importlib.util.find_spec(name) is not None for name in ("fastapi", "httpx", "pitchside_api")
 )
 if not INSTALLED:
     collect_ignore_glob = ["test_*.py"]
@@ -176,7 +176,7 @@ def client(workspace):
     """启动好的后端（lifespan 已执行）。需要模型的测试先调用 make_model，再用这个夹具。"""
     from fastapi.testclient import TestClient
 
-    from odp_api.app import create_app
+    from pitchside_api.app import create_app
 
     with TestClient(create_app()) as test_client:
         yield test_client

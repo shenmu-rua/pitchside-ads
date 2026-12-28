@@ -1,7 +1,7 @@
 """在图片上画框和文字：错误样例图、以后的推理结果图都用它。
 
 中文标签需要中文字体。Pillow 自带的默认字体没有中文，会画成方框，所以按常见的位置找一个系统字体
-（Windows 的微软雅黑、macOS 的苹方、Linux 的 Noto CJK 或文泉驿），也可以用环境变量 ODP_FONT 指定。
+（Windows 的微软雅黑、macOS 的苹方、Linux 的 Noto CJK 或文泉驿），也可以用环境变量 PITCHSIDE_FONT 指定。
 都找不到时退回默认字体，由调用者决定标签写什么（比如改用英文类别名）。
 """
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-ENV_FONT = "ODP_FONT"
+ENV_FONT = "PITCHSIDE_FONT"
 FONT_CANDIDATES = (
     "C:/Windows/Fonts/msyh.ttc",
     "C:/Windows/Fonts/simhei.ttf",
@@ -36,7 +36,7 @@ class DrawBox:
 
 
 def find_font() -> Path | None:
-    """找一个能显示中文的字体：先看环境变量 ODP_FONT，再按常见位置找；找不到时返回 None。"""
+    """找一个能显示中文的字体：先看环境变量 PITCHSIDE_FONT，再按常见位置找；找不到时返回 None。"""
     candidates = [os.environ.get(ENV_FONT, ""), *FONT_CANDIDATES]
     return next((Path(c) for c in candidates if c and Path(c).is_file()), None)
 

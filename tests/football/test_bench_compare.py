@@ -15,7 +15,7 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_yaml, write_json, write_yaml
 from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
 from pitchside_ads.common.paths import runs_dir
@@ -191,7 +191,7 @@ def test_failed_prechecks_stop_before_measurement(boards, val, scripts, monkeypa
     monkeypatch.setattr(bench_profile, "hardware", pytest.fail)
     monkeypatch.setattr(bench, "benchmark_football", pytest.fail)
     monkeypatch.setattr(scripts.compare, "verify_validation", pytest.fail)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         scripts.capture.measure(model, val["ref"])
     assert not (runs_dir() / "board-fixture" / "football-bench").exists()
 
@@ -415,7 +415,7 @@ def test_reject_tampered_resource_archives(scripts, profile, problem):
     write_json(metric, profile)
     meta["summary"]["metrics_sha256"] = hash_file(metric)
     write_json(folder / "run.json", meta)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         scripts.compare.read(profile["ref"])
 
 

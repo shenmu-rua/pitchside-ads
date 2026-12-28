@@ -9,8 +9,8 @@ services:
   cli:
     build:
       args:
-        ODP_CLI_EXTRAS: "train export onnx infer"
-    image: odplatform-cli-gpu:${ODP_VERSION:-dev}
+        PITCHSIDE_CLI_EXTRAS: "train export onnx infer"
+    image: pitchside-cli-gpu:${PITCHSIDE_VERSION:-dev}
     deploy:
       resources:
         reservations:

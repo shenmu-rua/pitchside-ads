@@ -4,7 +4,7 @@ import importlib.util
 
 from fastapi.testclient import TestClient
 
-from odp_api.app import API_PREFIX, create_app
+from pitchside_api.app import API_PREFIX, create_app
 
 NEW, OLD, BARE = "20261214-120000-cccc", "20261214-100000-aaaa", "20261214-110000-bbbb"
 
@@ -36,7 +36,7 @@ def test_startup_loads_newest_model_with_thresholds_once(workspace, make_model):
         assert current["alarm_class"] == "head" and current["alarm_class_known"]
         for _ in range(3):
             client.get(f"{API_PREFIX}/models")
-        assert client.app.state.odp.detector.loads == 1
+        assert client.app.state.pitchside.detector.loads == 1
 
 
 def test_list_shows_why_a_model_cannot_be_chosen(workspace, make_model):
@@ -128,7 +128,7 @@ def test_no_model_at_all(workspace):
 
 def test_alarm_class_option_is_remembered(workspace, make_model):
     """启动参数改了告警类别会被记住；不在模型类别表里时 alarm_class_known 为假。"""
-    from odp_api.config import ApiConfig
+    from pitchside_api.config import ApiConfig
 
     make_model(OLD)
     with TestClient(create_app(ApiConfig(alarm_class="person"))) as client:

@@ -4,7 +4,7 @@ use crate::{
     style::*,
 };
 use eframe::egui::{self, Align, Context, Layout, Ui, vec2};
-use odp_desktop::{
+use pitchside_desktop::{
     client::{Client, Result},
     wire::*,
 };
@@ -143,15 +143,15 @@ enum Event {
     Updated(Result<Box<Job>>),
     Saved(String, Result<Option<(PathBuf, bool)>>),
     Rendered(Result<String>),
-    Analysis(u64, Result<Box<odp_desktop::analysis::Report>>),
+    Analysis(u64, Result<Box<pitchside_desktop::analysis::Report>>),
     Settings(u64, Result<model_settings::Reply>),
     DraftSaved(u64, Result<Option<PathBuf>>),
-    Proof(Result<odp_desktop::publication::Proof>),
+    Proof(Result<pitchside_desktop::publication::Proof>),
     Write(Result<String>),
     Correction(Result<Box<revisions::Readback>>),
     Revised(Result<String>),
-    Inquired(Result<odp_desktop::lookup::Answer>),
-    Traced(Result<odp_desktop::lookup::Matches>),
+    Inquired(Result<pitchside_desktop::lookup::Answer>),
+    Traced(Result<pitchside_desktop::lookup::Matches>),
 }
 struct Envelope {
     epoch: u64,
@@ -395,12 +395,12 @@ impl Desktop {
         ) else {
             return;
         };
-        let stamp = odp_desktop::agreement::Stamp::of(a);
+        let stamp = pitchside_desktop::agreement::Stamp::of(a);
         self.working = true;
         self.tools.set_busy(true);
         self.worker(ctx, move || Event::Inquired(c.inquire(&stamp, &question)));
     }
-    fn trace(&mut self, ctx: &Context, query: odp_desktop::lookup::Query) {
+    fn trace(&mut self, ctx: &Context, query: pitchside_desktop::lookup::Query) {
         if self.working {
             return;
         }
@@ -874,7 +874,7 @@ impl Desktop {
                     if self.connection.health.is_none() {
                         ui.label("在项目目录启动服务");
                         ui.monospace(format!(
-                            "uv run --no-sync odp-api --port {} --alarm-class board",
+                            "uv run --no-sync pitchside-api --port {} --alarm-class board",
                             self.connection.port
                         ));
                     }

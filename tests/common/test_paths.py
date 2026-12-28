@@ -1,4 +1,4 @@
-"""工作区定位与 odp init。"""
+"""工作区定位与 pitchside init。"""
 
 import os
 import subprocess
@@ -11,13 +11,13 @@ from pitchside_ads.common import paths
 from pitchside_ads.common.errors import ConfigError, InvalidNameError, WorkspaceError
 
 
-def test_odp_home_takes_priority(workspace):
-    """设置了 ODP_HOME，就用它指向的目录。"""
+def test_pitchside_home_takes_priority(workspace):
+    """设置了 PITCHSIDE_HOME，就用它指向的目录。"""
     assert paths.get_workspace() == workspace.resolve()
 
 
-def test_odp_home_without_marker_is_an_error(tmp_path, monkeypatch):
-    """ODP_HOME 指向的目录没有标记文件：直接报错，并给出提示。"""
+def test_pitchside_home_without_marker_is_an_error(tmp_path, monkeypatch):
+    """PITCHSIDE_HOME 指向的目录没有标记文件：直接报错，并给出提示。"""
     monkeypatch.setenv(paths.ENV_HOME, str(tmp_path))
     with pytest.raises(WorkspaceError) as info:
         paths.get_workspace()
@@ -63,7 +63,7 @@ def test_init_does_not_touch_existing(workspace):
 
 
 def test_import_does_not_search(tmp_path):
-    """导入时不查找：即使 ODP_HOME 指向无效目录，import 也不会报错。"""
+    """导入时不查找：即使 PITCHSIDE_HOME 指向无效目录，import 也不会报错。"""
     env = {**os.environ, paths.ENV_HOME: str(tmp_path / "nowhere")}
     subprocess.run([sys.executable, "-c", "import pitchside_ads.common.paths"], env=env, check=True)
 
@@ -74,19 +74,19 @@ REPO = Path(__file__).resolve().parents[2]  # 仓库根目录：tests/common/ �
 
 def test_init_upgrades_an_old_workspace(workspace):
     """旧工作区（缺少新登记的区域）再执行一次 init：只补缺少的，已有内容不动。"""
-    (workspace / ".odp").rmdir()  # 模拟 D0 时建立的工作区：还没有 .odp/
+    (workspace / ".pitchside").rmdir()  # 模拟 D0 时建立的工作区：还没有 .pitchside/
     keep = workspace / "runs" / "helmet" / "note.txt"
     keep.parent.mkdir(parents=True)
     keep.write_text("旧内容", encoding="utf-8")
     _, created = paths.init_workspace(workspace)
-    assert created == [".odp/"]
+    assert created == [".pitchside/"]
     assert keep.read_text(encoding="utf-8") == "旧内容"
 
 
 def test_area_dir_returns_registered_area(workspace):
     """area_dir 返回登记过的区域目录；runs_dir 就是 area_dir("runs")。"""
     assert paths.area_dir("runs") == workspace / "runs"
-    assert paths.area_dir(".odp") == workspace / ".odp"
+    assert paths.area_dir(".pitchside") == workspace / ".pitchside"
     assert paths.runs_dir() == paths.area_dir("runs")
 
 
@@ -125,12 +125,12 @@ def test_workspace_root_and_outside_are_protected(workspace, tmp_path):
 
 
 def test_marker_and_meta_are_protected(workspace):
-    """标记文件、平台元数据目录 .odp 及其内部都受保护。"""
+    """标记文件、平台元数据目录 .pitchside 及其内部都受保护。"""
     assert (
         paths.protected_reason(workspace / paths.MARKER) == f"是受保护的 {paths.MARKER}，或在它里面"
     )
-    assert paths.is_protected(workspace / ".odp")
-    assert paths.is_protected(workspace / ".odp" / "trash" / "something")
+    assert paths.is_protected(workspace / ".pitchside")
+    assert paths.is_protected(workspace / ".pitchside" / "trash" / "something")
 
 
 def test_git_repository_is_protected(workspace):

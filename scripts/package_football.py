@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.football.bundle import pack
 
@@ -27,7 +27,7 @@ def main(model, calibration, output, choice):
     """将 MODEL 打包为独立校准卡、权重、验证参数和校验清单。"""
     try:
         result = pack(model, calibration, output, choice=choice)
-    except (OdpError, OSError, ValueError, ImportError) as exc:
+    except (PitchsideError, OSError, ValueError, ImportError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(canonical_json(result))
 

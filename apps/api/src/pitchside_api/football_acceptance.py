@@ -15,7 +15,7 @@ from decimal import Decimal, localcontext
 from fractions import Fraction
 from urllib.parse import unquote
 
-from odp_api.football_store import (
+from pitchside_api.football_store import (
     FootballStore,
     StoreConflict,
     StoreError,
@@ -185,7 +185,7 @@ def _credentials():
     entries = {}
     try:
         for role in ("ISSUER", "A", "B"):
-            prefix = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+            prefix = f"PITCHSIDE_FOOTBALL_ACCEPTANCE_{role}_"
             actor = _field(os.environ[prefix + "ID"])
             digest = os.environ[prefix + "TOKEN_SHA256"].lower()
             if not _DIGEST.fullmatch(digest):

@@ -11,12 +11,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from odp_api import football_inquiry as inquiry
-from odp_api.errors import ApiError
-from odp_api.football_acceptance import AcceptanceService
-from odp_api.football_inquiry import FootballInquiry
-from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 from pitchside_ads.football.exposure import Candidate, Observation, Review, Rules, compute
+from pitchside_api import football_inquiry as inquiry
+from pitchside_api.errors import ApiError
+from pitchside_api.football_acceptance import AcceptanceService
+from pitchside_api.football_inquiry import FootballInquiry
+from pitchside_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 
 JOB = "a" * 32
 OTHER = "b" * 32
@@ -95,7 +95,7 @@ def _case(tmp_path, **params):
 @pytest.fixture(autouse=True)
 def identities(monkeypatch):
     for role, name in PEOPLE.items():
-        prefix = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+        prefix = f"PITCHSIDE_FOOTBALL_ACCEPTANCE_{role}_"
         monkeypatch.setenv(prefix + "ID", name)
         monkeypatch.setenv(prefix + "TOKEN_SHA256", hashlib.sha256(KEYS[role].encode()).hexdigest())
 

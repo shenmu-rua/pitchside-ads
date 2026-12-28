@@ -11,7 +11,7 @@ from contextlib import closing
 from itertools import groupby
 from operator import itemgetter
 
-from odp_api.football_acceptance import (
+from pitchside_api.football_acceptance import (
     _bundle,
     _decision_state,
     _digest_or_none,
@@ -23,7 +23,7 @@ from odp_api.football_acceptance import (
     _view,
     verify_export,
 )
-from odp_api.football_store import SCHEMA_VERSION, FootballStore, StoreError, _version
+from pitchside_api.football_store import SCHEMA_VERSION, FootballStore, StoreError, _version
 
 _PREFIX = "fba1-"
 _SELECTORS = {

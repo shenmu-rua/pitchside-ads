@@ -3,7 +3,7 @@
 import click
 from verify_football_eval import verify
 
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.eval.board_errors import BoardErrors
 from pitchside_ads.eval.gate import GateError
@@ -44,7 +44,15 @@ def main(ref, part, masks_fp, predictions_sha256):
     """复核完整 mask-eval 引用 REF，输出汇总、分场景和逐帧误差。只读，不推理。"""
     try:
         result = analyze(ref, part=part, masks_fp=masks_fp, predictions_sha256=predictions_sha256)
-    except (OdpError, OSError, KeyError, TypeError, ValueError, IndexError, ImportError) as exc:
+    except (
+        PitchsideError,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        IndexError,
+        ImportError,
+    ) as exc:
         message = "，".join(exc.problems) if isinstance(exc, GateError) else str(exc)
         click.echo(canonical_json({"ok": False, "ref": ref, "error": message}))
         raise click.exceptions.Exit(ExitCode.USER_ERROR) from exc

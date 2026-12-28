@@ -9,13 +9,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.models.catalog import find_model
 
 THRESHOLD_PART = "val"
 
 
-class ThresholdSourceError(OdpError):
+class ThresholdSourceError(PitchsideError):
     """这次评估不能用来定推理阈值。"""
 
 
@@ -29,8 +29,8 @@ def check_threshold_source(metrics: Mapping[str, Any]) -> None:
         ThresholdSourceError: 用的不是验证集，或者不是训练所用的数据集版本。
     """
     hint = (
-        f"先执行 odp eval run {metrics.get('model', '<模型>')} --part {THRESHOLD_PART}，"
-        "再对那次评估执行 odp eval errors <评估> --apply-thresholds；测试集只用来报告最终指标"
+        f"先执行 pitchside eval run {metrics.get('model', '<模型>')} --part {THRESHOLD_PART}，"
+        "再对那次评估执行 pitchside eval errors <评估> --apply-thresholds；测试集只用来报告最终指标"
     )
     part = metrics.get("part")
     if part != THRESHOLD_PART:

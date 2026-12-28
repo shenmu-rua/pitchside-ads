@@ -1,4 +1,4 @@
-"""odp reset 命令：默认 dry-run，范围必须明确。"""
+"""pitchside reset 命令：默认 dry-run，范围必须明确。"""
 
 from click.testing import CliRunner
 
@@ -7,7 +7,7 @@ from pitchside_ads.common.fileio import read_jsonl
 
 
 def reset(*args):
-    """执行 odp reset，返回结果。"""
+    """执行 pitchside reset，返回结果。"""
     return CliRunner().invoke(cli, ["reset", *args])
 
 
@@ -81,7 +81,7 @@ def test_reset_yes_moves_into_trash(workspace, make_run):
     assert result.exit_code == 0
     assert "已移入回收区" in result.stdout
     assert not (workspace / "runs" / "helmet").exists()
-    assert len(list((workspace / ".odp" / "trash").iterdir())) == 1
+    assert len(list((workspace / ".pitchside" / "trash").iterdir())) == 1
 
 
 def test_reset_is_not_a_run(workspace, make_run):
@@ -90,8 +90,8 @@ def test_reset_is_not_a_run(workspace, make_run):
     make_run(None, stage="check")
     reset("--all", "--yes")
     assert list((workspace / "runs").iterdir()) == []
-    [record] = read_jsonl(workspace / ".odp" / "history.jsonl")
-    assert record["command"] == "odp reset --all --yes"
+    [record] = read_jsonl(workspace / ".pitchside" / "history.jsonl")
+    assert record["command"] == "pitchside reset --all --yes"
 
 
 # ---------------------------------------------------------------- 第 7 步：失败时说人话

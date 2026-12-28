@@ -51,7 +51,7 @@ def test_each_kind_of_mistake_by_hand():
 
 
 def test_eval_errors_draws_sample_images(trained_model):
-    """odp eval errors：输出统计表，样例图和 summary.json 写进评估运行的 errors/ 目录。"""
+    """pitchside eval errors：输出统计表，样例图和 summary.json 写进评估运行的 errors/ 目录。"""
     runner = CliRunner()
     assert (
         runner.invoke(cli, ["eval", "run", trained_model.card.ref, "--part", "train"]).exit_code
@@ -67,7 +67,7 @@ def test_eval_errors_draws_sample_images(trained_model):
 
 
 def test_without_a_chinese_font_labels_fall_back(tmp_path, monkeypatch):
-    """找不到中文字体：照样能画，调用者改用类别名；ODP_FONT 可以指定字体文件。"""
+    """找不到中文字体：照样能画，调用者改用类别名；PITCHSIDE_FONT 可以指定字体文件。"""
     monkeypatch.setattr(draw, "FONT_CANDIDATES", ())
     monkeypatch.delenv(draw.ENV_FONT, raising=False)
     assert draw.find_font() is None
@@ -97,7 +97,7 @@ def test_threshold_is_the_most_precise_point_with_enough_recall():
 
 
 def test_apply_thresholds_writes_them_into_the_model_card(trained_model):
-    """--apply-thresholds：每类阈值写进模型说明，并记下来自哪一次评估；odp model show 能看到。"""
+    """--apply-thresholds：每类阈值写进模型说明，并记下来自哪一次评估；pitchside model show 能看到。"""
     runner = CliRunner()
     assert (
         runner.invoke(cli, ["eval", "run", trained_model.card.ref, "--part", "val"]).exit_code == 0

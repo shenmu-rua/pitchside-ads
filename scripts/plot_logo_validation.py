@@ -7,7 +7,7 @@ from diagnose_logo import _validated
 from verify_football_eval import _check, _run
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
 from pitchside_ads.common.paths import run_dir, runs_dir
@@ -110,7 +110,7 @@ def main(groups, baseline, target):
         with diagnostics_to_stderr():
             sha = run(groups, baseline, target)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         ValueError,
         KeyError,

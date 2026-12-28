@@ -257,7 +257,7 @@ class TrackingStub:
                 artifact_uri=self.artifacts.as_uri(),
             ),
             data=SimpleNamespace(
-                tags={"odp." + k: str(v) for k, v in metadata.items()},
+                tags={"pitchside." + k: str(v) for k, v in metadata.items()},
                 params={k: str(v) for k, v in _flatten(self.config).items()},
             ),
         )

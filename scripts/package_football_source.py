@@ -34,8 +34,7 @@ _SECRET = re.compile(
 )
 _ALLOWED_PREFIXES = (
     "src/pitchside_ads/",
-    "src/odplatform/",  # 兼容更名前的提交和已交付的源码包
-    "apps/api/src/odp_api/",
+    "apps/api/src/pitchside_api/",
 )
 _ALLOWED_FILES = frozenset(
     {
@@ -46,7 +45,7 @@ _ALLOWED_FILES = frozenset(
         "README.md",
         "pyproject.toml",
         "uv.lock",
-        "odp-workspace.yaml",
+        "pitchside-workspace.yaml",
         "apps/api/README.md",
         "apps/api/pyproject.toml",
         "docs/engineering-audit.md",
@@ -145,6 +144,9 @@ def _entries(repo: Path, commit: str) -> list[tuple[str, str]]:
         entries.append((path, oid))
     if "scripts/package_football_source.py" not in seen:
         raise DeliveryError("source delivery script is missing from the selected commit")
+    for prefix in _ALLOWED_PREFIXES:
+        if f"{prefix}__init__.py" not in seen:
+            raise DeliveryError(f"missing {prefix} in selected commit, use its matching builder")
     return sorted(entries)
 
 

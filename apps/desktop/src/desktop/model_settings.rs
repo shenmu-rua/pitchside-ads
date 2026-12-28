@@ -1,6 +1,6 @@
 //! Local admin settings. Editing, testing, saving and approving a report are separate actions.
 use super::*;
-use odp_desktop::llm::{Input, Origin, Probe, Settings};
+use pitchside_desktop::llm::{Input, Origin, Probe, Settings};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Op {

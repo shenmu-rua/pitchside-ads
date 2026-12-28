@@ -2,14 +2,14 @@
 
 只属于某一个文件的错误，就定义在那个文件里；属于整个模块的约定、会由几个文件抛出的错误，放在这里，
 免得一个文件为了拿到一个错误类型，去导入另一个毫不相干的文件。
-都继承 OdpError：命令行统一显示“错误：……”“提示：……”，退出码 1（ADR 0004）。
+都继承 PitchsideError：命令行统一显示“错误：……”“提示：……”，退出码 1（ADR 0004）。
 它们不放进基础层的 common/errors.py：基础层不能知道上层有哪些功能。
 """
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 
 
-class ProtectedPathError(OdpError):
+class ProtectedPathError(PitchsideError):
     """清理或恢复的范围里出现了受保护的路径，操作被拒绝。
 
     受保护路径是整个模块的安全约定（AGENTS.md 第 16 条）：任何移动或删除之前都要检查，
@@ -17,5 +17,5 @@ class ProtectedPathError(OdpError):
     """
 
 
-class TrashError(OdpError):
+class TrashError(PitchsideError):
     """操作回收区的过程中出错，比如文件正被别的程序占用、没有权限。"""

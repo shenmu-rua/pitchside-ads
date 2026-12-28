@@ -1,4 +1,4 @@
-"""一致性（FR-W14 / AC-6）：同一张图、同一个模型和阈值，Web 端的检测结果与 odp infer run 完全一致，画好的图也逐像素相同。
+"""一致性（FR-W14 / AC-6）：同一张图、同一个模型和阈值，Web 端的检测结果与 pitchside infer run 完全一致，画好的图也逐像素相同。
 
 Web 端不写检测逻辑，两边走的是同一个核心库：这条测试守住这一点。
 用 demo 预测器：它读图片旁边的标注，再加上漏检、框偏、认错类别、背景误报等确定的“错误”，结果里有各种框，比较才有意义。
@@ -12,18 +12,18 @@ from datetime import date
 from click.testing import CliRunner
 from PIL import Image, ImageChops
 
-from odp_api import records
-from odp_api.app import API_PREFIX
 from pitchside_ads.cli import cli
 from pitchside_ads.common.fileio import read_jsonl
 from pitchside_ads.common.runs import list_runs
+from pitchside_api import records
+from pitchside_api.app import API_PREFIX
 
 
 def test_web_and_command_line_agree(workspace, make_model, monkeypatch):
-    """6 张带标注的图：Web 端每张的检测结果与 odp infer run 逐框相同；画好的图逐像素相同。"""
+    """6 张带标注的图：Web 端每张的检测结果与 pitchside infer run 逐框相同；画好的图逐像素相同。"""
     from fastapi.testclient import TestClient
 
-    from odp_api.app import create_app
+    from pitchside_api.app import create_app
 
     make_model(thresholds={"helmet": 0.3, "head": 0.3})
     ids = iter(f"same{i:012d}" for i in itertools.count())

@@ -2,7 +2,7 @@
 //! construct a write command. The existing report remains in view throughout.
 use super::{overview::pair, *};
 use egui::{ScrollArea, TextEdit};
-use odp_desktop::{
+use pitchside_desktop::{
     agreement::Stamp,
     reconciliation::{Cue, Entry, Totals, cues, history},
     revision::{Action, Draft, Edit, Inputs, Prepared, Preview, RULE_FIELDS, Rate},
@@ -268,7 +268,7 @@ impl Desk {
     pub(super) fn locate(
         &mut self,
         id: &str,
-        timeline: &odp_desktop::timeline::Timeline,
+        timeline: &pitchside_desktop::timeline::Timeline,
         d: &Detail,
         a: &Acceptance,
     ) -> Result<()> {

@@ -9,12 +9,12 @@
 
 ## 决定
 - 代码放在 `src/pitchside_ads/`，以可编辑模式（editable install）装进 `.venv`。
-- 发行名为 `pitchside-ads`，导入名和包目录为 `pitchside_ads`。命令名 `odp` 在 `[project.scripts]` 中单独定义。
+- 发行名为 `pitchside-ads`，导入名和包目录为 `pitchside_ads`。命令名 `pitchside` 在 `[project.scripts]` 中单独定义。
 - 测试 `test_package_is_imported_from_src` 保证这一约定不被破坏。
 
 ## 备选方案
 - 平铺布局：少一层目录，但会掩盖打包错误。
-- 导入名取短名 `odp`：三个名字不一致，还要额外配置打包工具。
+- 导入名取短名 `pitchside`：三个名字不一致，还要额外配置打包工具。
 
 ## 后果
 - 新增模块不需要修改打包配置；import 语句稍长。

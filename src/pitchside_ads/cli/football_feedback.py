@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.football.feedback import collect_feedback
 
 
@@ -24,7 +24,7 @@ def main(reports, approval, target, all_frames):
     """复核排除项进入待标池，不会自动写人工标签。"""
     try:
         result = collect_feedback(reports, approval, target, all_frames=all_frames)
-    except (OdpError, OSError) as exc:
+    except (PitchsideError, OSError) as exc:
         raise click.ClickException(str(exc)) from None
     click.echo(f"待标图片 {result['samples']} 张，排除记录 {result['events']} 条")
     click.echo(f"pool_sha256={result['pool_sha256']}")

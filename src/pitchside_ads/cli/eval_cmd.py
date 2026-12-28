@@ -1,4 +1,4 @@
-"""odp eval：评估模型（ADR 0024～0026）。命令行只解析参数、调用评估、输出结果。"""
+"""pitchside eval：评估模型（ADR 0024～0026）。命令行只解析参数、调用评估、输出结果。"""
 
 import click
 
@@ -62,7 +62,7 @@ def run_cmd(model, data, part, allow_other_data, predictor, conf, iou, imgsz, ba
     config = {"model": target.model.card.ref, "dataset": f"{target.version.dataset}@{target.version.version}",
               "part": part, "predictor": predictor or target.model.card.predictor, "params": params.resolved(target)}  # fmt: skip
     command = (
-        f"odp eval run {model}"
+        f"pitchside eval run {model}"
         + (f" --data {data}" if data else "")
         + (f" --part {part}" if part != "test" else "")
     )
@@ -81,7 +81,7 @@ def compare_cmd(dataset: str | None, all_groups: bool) -> None:
     """比较评估：只把可比较指纹相同的评估放在同一张表里。"""
     groups = group_by_comparable(list_evaluations(dataset))
     if not groups:
-        click.echo("还没有完成的评估：用 odp eval run 评估一个模型")
+        click.echo("还没有完成的评估：用 pitchside eval run 评估一个模型")
         return
     for group in groups if all_groups else groups[:1]:
         first = group[0].metrics
@@ -138,7 +138,9 @@ def errors_cmd(
             + "，".join(f"{k} {v} 次" for k, v in summary["confused"].items())
         )
     if not summary["font"]:
-        click.echo("注意：没有找到中文字体，样例图上用类别名；可以用环境变量 ODP_FONT 指定字体文件")
+        click.echo(
+            "注意：没有找到中文字体，样例图上用类别名；可以用环境变量 PITCHSIDE_FONT 指定字体文件"
+        )
     click.echo(f"样例图与统计：{_rel(folder)}/（置信度 ≥ {conf}）")
     metrics, _, samples, predictions, _ = load_evaluation(ref)
     chosen = choose_thresholds(

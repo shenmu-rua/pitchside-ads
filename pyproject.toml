@@ -15,7 +15,7 @@ dependencies = [
     "pyyaml>=6.0.4",
 ]
 
-# 命令入口：安装后，虚拟环境里会多出一个 odp 命令，它调用 pitchside_ads.cli 模块里的 cli
+# 命令入口：安装后，虚拟环境里会多出一个 pitchside 命令，它调用 pitchside_ads.cli 模块里的 cli
 # 可选依赖组：训练框架会连带装上几个 GB 的 PyTorch，只在需要真实训练时安装：uv sync --extra train
 [project.optional-dependencies]
 train = ["ultralytics>=8.4", "mlflow>=3.1"]
@@ -30,7 +30,7 @@ infer = ["opencv-python>=4.10"]
 tensorrt = ["ultralytics>=8.4", "tensorrt>=10.0; sys_platform != 'darwin'"]
 
 [project.scripts]
-odp = "pitchside_ads.cli:cli"
+pitchside = "pitchside_ads.cli:cli"
 
 # 开发依赖：只在开发、测试时需要，部署时 uv sync --no-dev 不安装它们
 [dependency-groups]
@@ -82,7 +82,7 @@ ignore = [
 ban-relative-imports = "all"  # from . 和 from .. 都不许写，一律写 from pitchside_ads.xxx import ...
 
 [tool.ruff.lint.isort]
-known-first-party = ["pitchside_ads", "odp_api"]
+known-first-party = ["pitchside_ads", "pitchside_api"]
 
 # ---------------------------------------------------------------------
 # pytest：测试（uv run pytest）

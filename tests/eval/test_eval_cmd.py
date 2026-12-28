@@ -1,4 +1,4 @@
-"""odp eval run：默认在训练时版本的测试集上评估；核对不通过时逐条列出问题。"""
+"""pitchside eval run：默认在训练时版本的测试集上评估；核对不通过时逐条列出问题。"""
 
 from click.testing import CliRunner
 

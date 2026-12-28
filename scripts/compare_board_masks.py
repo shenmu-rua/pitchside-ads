@@ -9,7 +9,7 @@ from PIL import Image
 from verify_football_eval import _check, _run, _same, _sweep
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.common.run import CONFIG_FILE
@@ -186,7 +186,7 @@ def main(baseline, candidate, factor_b, both, draws, seed):
             else:
                 result = compare(baseline, candidate, draws=draws, seed=seed)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         TypeError,

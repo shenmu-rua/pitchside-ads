@@ -8,22 +8,22 @@ param(
 $ErrorActionPreference = "Stop"
 $code = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 $homeDir = (Resolve-Path -LiteralPath $Workspace).Path
-if (-not (Test-Path -LiteralPath (Join-Path $homeDir "odp-workspace.yaml") -PathType Leaf)) {
-    throw "Missing odp-workspace.yaml in the selected workspace."
+if (-not (Test-Path -LiteralPath (Join-Path $homeDir "pitchside-workspace.yaml") -PathType Leaf)) {
+    throw "Missing pitchside-workspace.yaml in the selected workspace."
 }
-$api = Join-Path $code ".venv/Scripts/odp-api.exe"
+$api = Join-Path $code ".venv/Scripts/pitchside-api.exe"
 if (-not (Test-Path -LiteralPath $api -PathType Leaf)) {
     throw "Initialize the API environment with uv sync --locked --all-packages --extra infer --extra train."
 }
 $saved = @{}
-foreach ($name in "ODP_HOME","ODP_FOOTBALL_LLM_ENABLED","ODP_FOOTBALL_LLM_URL","ODP_FOOTBALL_LLM_MODEL","ODP_FOOTBALL_LLM_KEY","PYTHONPATH") {
+foreach ($name in "PITCHSIDE_HOME","PITCHSIDE_FOOTBALL_LLM_ENABLED","PITCHSIDE_FOOTBALL_LLM_URL","PITCHSIDE_FOOTBALL_LLM_MODEL","PITCHSIDE_FOOTBALL_LLM_KEY","PYTHONPATH") {
     $saved[$name] = [Environment]::GetEnvironmentVariable($name)
 }
 $secret = $null
 Push-Location -LiteralPath $code
 try {
-    $env:ODP_HOME = $homeDir
-    $env:ODP_FOOTBALL_LLM_ENABLED = "0"
+    $env:PITCHSIDE_HOME = $homeDir
+    $env:PITCHSIDE_FOOTBALL_LLM_ENABLED = "0"
     if ($Cuda) {
         # Only the code checkout can supply Python packages. Never load code from -Workspace.
         $overlay = Join-Path $code "cache/cu126"
@@ -38,11 +38,11 @@ try {
         & $api --help
     } else {
         if ($WithLlm) {
-            $env:ODP_FOOTBALL_LLM_URL = Read-Host "Full HTTPS Chat Completions URL"
-            $env:ODP_FOOTBALL_LLM_MODEL = Read-Host "Model ID"
+            $env:PITCHSIDE_FOOTBALL_LLM_URL = Read-Host "Full HTTPS Chat Completions URL"
+            $env:PITCHSIDE_FOOTBALL_LLM_MODEL = Read-Host "Model ID"
             $secret = Read-Host "Provider API key" -AsSecureString
-            $env:ODP_FOOTBALL_LLM_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
-            $env:ODP_FOOTBALL_LLM_ENABLED = "1"
+            $env:PITCHSIDE_FOOTBALL_LLM_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+            $env:PITCHSIDE_FOOTBALL_LLM_ENABLED = "1"
         }
         & $api --host 127.0.0.1 --port $Port --alarm-class board
     }

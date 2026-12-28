@@ -5,9 +5,9 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from odp_api import routes
-from odp_api.app import API_PREFIX, create_app
-from odp_api.db import SCHEMA_VERSION, Database, DatabaseError
+from pitchside_api import routes
+from pitchside_api.app import API_PREFIX, create_app
+from pitchside_api.db import SCHEMA_VERSION, Database, DatabaseError
 
 
 def test_unknown_path_and_bad_parameters_are_json(client):
@@ -39,7 +39,7 @@ def test_unexpected_error_hides_the_stack(workspace, monkeypatch, caplog):
 
 def test_error_responses_are_documented():
     """接口文档里写明出错时的响应格式：前端据此生成出错的类型。"""
-    from odp_api.app import openapi_document
+    from pitchside_api.app import openapi_document
 
     doc = openapi_document()
     put = doc["paths"]["/api/v1/models/current"]["put"]["responses"]

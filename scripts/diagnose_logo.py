@@ -6,7 +6,7 @@ import click
 from verify_football_eval import _check, _run, verify
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of
 from pitchside_ads.eval.football_selection import SEEDS
@@ -88,7 +88,7 @@ def main(refs):
         with diagnostics_to_stderr():
             result = run(refs)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         ValueError,
         KeyError,

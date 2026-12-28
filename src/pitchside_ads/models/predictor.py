@@ -17,7 +17,7 @@ from typing import Any, Protocol
 
 from PIL import Image
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.registry import Registry, import_all
 from pitchside_ads.models.catalog import ModelEntry
 from pitchside_ads.models.prediction import Detection
@@ -25,7 +25,7 @@ from pitchside_ads.models.prediction import Detection
 PREDICTORS = Registry("预测器")
 
 
-class PredictorUnavailableError(OdpError):
+class PredictorUnavailableError(PitchsideError):
     """模型没有写明预测器，或者预测器需要的库没有安装。"""
 
 

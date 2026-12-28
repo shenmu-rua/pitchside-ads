@@ -1,6 +1,6 @@
 use super::*;
 use egui::{Color32, ScrollArea};
-use odp_desktop::timeline::timecode;
+use pitchside_desktop::timeline::timecode;
 
 impl Desktop {
     pub(super) fn library_ui(&mut self, ui: &mut Ui) {

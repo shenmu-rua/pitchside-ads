@@ -45,9 +45,9 @@ def test_empty_trash_deletes_for_good(workspace, make_run):
     """清空：批次被永久删除，返回释放的字节数，历史记下删除了哪些批次。"""
     make_run("helmet")
     batch = move_to_trash(build_plan(dataset="helmet"), command="test")
-    freed = empty_trash(plan_empty(0), command="odp trash empty --older-than 0 --yes")
+    freed = empty_trash(plan_empty(0), command="pitchside trash empty --older-than 0 --yes")
     assert freed == batch.size
-    assert list((workspace / ".odp" / "trash").iterdir()) == []
+    assert list((workspace / ".pitchside" / "trash").iterdir()) == []
     record = read_jsonl(paths.history_file())[-1]
     assert record["action"] == "empty"
     assert record["trash_ids"] == [batch.id]
@@ -55,7 +55,7 @@ def test_empty_trash_deletes_for_good(workspace, make_run):
 
 def test_leftover_from_interrupted_empty_is_cleaned(workspace, make_run):
     """上次删到一半留下的 .deleting 目录：不算回收区里的一批，下次清空时一并删除。"""
-    leftover = workspace / ".odp" / "trash" / f"20261214-090000-dead{DELETING}"
+    leftover = workspace / ".pitchside" / "trash" / f"20261214-090000-dead{DELETING}"
     (leftover / "files").mkdir(parents=True)
     (leftover / "files" / "half.bin").write_bytes(b"0" * 10)
     assert trash.list_trash() == []
@@ -75,4 +75,4 @@ def test_read_only_content_can_be_emptied(workspace, make_run):
     folder.chmod(stat.S_IREAD | stat.S_IEXEC)  # Linux、macOS：只读目录里的文件删不掉
     move_to_trash(build_plan(dataset="helmet"), command="test")
     empty_trash(plan_empty(0), command="test")
-    assert list((workspace / ".odp" / "trash").iterdir()) == []
+    assert list((workspace / ".pitchside" / "trash").iterdir()) == []

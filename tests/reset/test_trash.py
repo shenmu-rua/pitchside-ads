@@ -15,13 +15,13 @@ def test_create_batch_writes_manifest_before_anything_moves(workspace, make_run)
     """建批次时清单就写到了磁盘：状态 moving，每一项 pending，原位置的内容一点没动。"""
     make_run("helmet")
     plan = build_plan(dataset="helmet")
-    batch = trash.create_batch(plan, command="odp reset --dataset helmet --yes")
-    assert batch.dir.parent == workspace / ".odp" / "trash"
+    batch = trash.create_batch(plan, command="pitchside reset --dataset helmet --yes")
+    assert batch.dir.parent == workspace / ".pitchside" / "trash"
     info = read_json(batch.dir / trash.MANIFEST)
     assert info["id"] == batch.id
     assert info["status"] == "moving"
     assert info["scope"] == "dataset:helmet"
-    assert info["command"] == "odp reset --dataset helmet --yes"
+    assert info["command"] == "pitchside reset --dataset helmet --yes"
     assert [(i["rel"], i["state"]) for i in info["items"]] == [("runs/helmet", "pending")]
     assert info["items"][0]["files"] == plan.files
     assert (workspace / "runs" / "helmet").is_dir()
@@ -46,11 +46,11 @@ def test_move_entry_renames_and_never_overwrites(workspace, make_run):
     """搬动只是改名：还是原来那个文件（编号不变），没有复制数据；目标已经存在时报错，两边都不动。"""
     weights = make_run("helmet") / "weights" / "best.pt"
     inode = weights.stat().st_ino
-    target = workspace / ".odp" / "moved.pt"
+    target = workspace / ".pitchside" / "moved.pt"
     trash.move_entry(weights, target)
     assert not weights.exists()
     assert target.stat().st_ino == inode
-    other = workspace / ".odp" / "other.pt"
+    other = workspace / ".pitchside" / "other.pt"
     other.write_bytes(b"x")
     with pytest.raises(FileExistsError):
         trash.move_entry(other, target)
@@ -105,10 +105,10 @@ def test_list_trash_skips_unreadable_and_foreign_entries(workspace, make_run, fi
     """清单写坏了的批次跳过并警告；名字不是编号的目录不认。"""
     make_run("helmet")
     good = move_to_trash(build_plan(dataset="helmet"), command="test")
-    broken = workspace / ".odp" / "trash" / "20261214-090000-dead"
+    broken = workspace / ".pitchside" / "trash" / "20261214-090000-dead"
     broken.mkdir()
     (broken / trash.MANIFEST).write_text("{ 写坏了", encoding="utf-8")
-    (workspace / ".odp" / "trash" / "notes").mkdir()
+    (workspace / ".pitchside" / "trash" / "notes").mkdir()
     with caplog.at_level(logging.WARNING):
         batches = trash.list_trash()
     assert [b.id for b in batches] == [good.id]

@@ -1,4 +1,4 @@
-"""odp infer run：推理是一次运行；输出分段耗时表；没有阈值时报错并提示先选阈值。"""
+"""pitchside infer run：推理是一次运行；输出分段耗时表；没有阈值时报错并提示先选阈值。"""
 
 from click.testing import CliRunner
 

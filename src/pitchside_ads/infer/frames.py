@@ -21,12 +21,12 @@ from typing import Any
 
 from PIL import Image
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.paths import get_workspace
 from pitchside_ads.common.registry import Registry, import_all
 
 FRAME_SOURCES = Registry("帧源")
-STOP_SIGNAL: ContextVar[threading.Event | None] = ContextVar("odp_infer_stop", default=None)
+STOP_SIGNAL: ContextVar[threading.Event | None] = ContextVar("pitchside_infer_stop", default=None)
 
 
 def stop_signal() -> threading.Event:
@@ -38,7 +38,7 @@ def stop_signal() -> threading.Event:
     return STOP_SIGNAL.get() or threading.Event()
 
 
-class FrameSourceError(OdpError):
+class FrameSourceError(PitchsideError):
     """帧源打不开：文件不存在、文件夹里没有图片、摄像头打不开……"""
 
 

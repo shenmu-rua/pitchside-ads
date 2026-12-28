@@ -41,8 +41,8 @@ $flags = @("football-board-sn-refine", "--set", "trainer.params.parent=$parent",
     "--set", "trainer.params.parent_sha256=$digest", "--set", "framework.seed=$seed",
     "--set", "framework.phase=true", "--set", "framework.imgsz=1920",
     "--set", "framework.fragment_gain=2.0")
-uv run --no-sync odp train check @flags
-if ($LASTEXITCODE -eq 0) { uv run --no-sync odp train run @flags }
+uv run --no-sync pitchside train check @flags
+if ($LASTEXITCODE -eq 0) { uv run --no-sync pitchside train run @flags }
 ```
 
 实际验证先移除上下各 4 像素的补边，再对原图概率进行阈值比较。训练时最大纵向平移从 1536 组相当于原图的 86.4 像素变为 87.04 像素。

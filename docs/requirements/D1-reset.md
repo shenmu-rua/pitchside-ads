@@ -30,8 +30,8 @@
 
 ## 3. 范围
 
-**包含**：区域表与受保护路径；`odp init` 按区域表补齐工作区；`odp reset`；
-回收区命令 `odp trash list / restore / empty`；操作历史 `.odp/history.jsonl`；第一个功能模块及对应的架构规则。
+**包含**：区域表与受保护路径；`pitchside init` 按区域表补齐工作区；`pitchside reset`；
+回收区命令 `pitchside trash list / restore / empty`；操作历史 `.pitchside/history.jsonl`；第一个功能模块及对应的架构规则。
 
 **不包含**：数据、缓存、模型等生成区（D2 起由各阶段自己登记）；按时间或数量自动清理；
 跨磁盘的回收区；查看操作历史的命令。
@@ -47,16 +47,16 @@
 | 编号 | 级别 | 需求 | SRS |
 | --- | --- | --- | --- |
 | FR-1 | 必须 | 区域表 `paths.AREAS` 登记每个区域的路径、能否清理、是否按数据集分目录、用途；没有登记的区域不能通过 `area_dir()` 取得 | FR-RST-01 |
-| FR-2 | 必须 | `odp init` 按区域表创建缺少的区域（包括平台元数据目录 `.odp/`），已存在的内容不修改；旧工作区再执行一次即可补齐 | FR-RST-01、FR-BASE-12 |
+| FR-2 | 必须 | `pitchside init` 按区域表创建缺少的区域（包括平台元数据目录 `.pitchside/`），已存在的内容不修改；旧工作区再执行一次即可补齐 | FR-RST-01、FR-BASE-12 |
 | FR-3 | 必须 | 可清理的区域必须写进 `.gitignore`，由测试检查 | FR-RST-07 |
-| FR-4 | 必须 | 受保护路径独立于区域表判断：工作区根目录、工作区之外、标记文件、`.odp/`、代码仓库（`.git`）以及它们的内部与上级，清理和恢复都不许碰。原始数据、人写配置、预训练权重、应用私有数据在各自阶段登记区域时一并加入 | FR-RST-02 |
-| FR-5 | 必须 | `odp reset --dataset <名称>` 或 `odp reset --all` 默认 dry-run：列出将要处理的每一项及其文件数、大小，不改动任何文件 | FR-RST-03 |
-| FR-6 | 必须 | 加 `--yes` 才执行：逐项移入回收区 `.odp/trash/<编号>/`，移动任何内容之前先写清单；区域目录本身保留 | FR-RST-04 |
+| FR-4 | 必须 | 受保护路径独立于区域表判断：工作区根目录、工作区之外、标记文件、`.pitchside/`、代码仓库（`.git`）以及它们的内部与上级，清理和恢复都不许碰。原始数据、人写配置、预训练权重、应用私有数据在各自阶段登记区域时一并加入 | FR-RST-02 |
+| FR-5 | 必须 | `pitchside reset --dataset <名称>` 或 `pitchside reset --all` 默认 dry-run：列出将要处理的每一项及其文件数、大小，不改动任何文件 | FR-RST-03 |
+| FR-6 | 必须 | 加 `--yes` 才执行：逐项移入回收区 `.pitchside/trash/<编号>/`，移动任何内容之前先写清单；区域目录本身保留 | FR-RST-04 |
 | FR-7 | 必须 | 执行中途出错或按 Ctrl+C：已经移走的内容按清单放回原处，并说明原因；进程被强制结束时，清单保留“未完成”状态，事后可以恢复 | FR-RST-04 |
-| FR-8 | 必须 | `odp trash list` 列出回收区里的每一批，新的在前 | FR-RST-05 |
-| FR-9 | 必须 | `odp trash restore <编号>` 恢复一批：原位置不存在就整体放回；原位置已有新内容时逐项合并，同名文件不覆盖，留在回收区并报告 | FR-RST-05 |
-| FR-10 | 必须 | `odp trash empty --older-than <天数>` 默认 dry-run，加 `--yes` 才永久删除；只读文件也能删除 | FR-RST-05、NFR-SAFE-01 |
-| FR-11 | 必须 | 清理、恢复、清空各追加一条记录到 `.odp/history.jsonl`；这些操作不记录为运行 | FR-RST-06 |
+| FR-8 | 必须 | `pitchside trash list` 列出回收区里的每一批，新的在前 | FR-RST-05 |
+| FR-9 | 必须 | `pitchside trash restore <编号>` 恢复一批：原位置不存在就整体放回；原位置已有新内容时逐项合并，同名文件不覆盖，留在回收区并报告 | FR-RST-05 |
+| FR-10 | 必须 | `pitchside trash empty --older-than <天数>` 默认 dry-run，加 `--yes` 才永久删除；只读文件也能删除 | FR-RST-05、NFR-SAFE-01 |
+| FR-11 | 必须 | 清理、恢复、清空各追加一条记录到 `.pitchside/history.jsonl`；这些操作不记录为运行 | FR-RST-06 |
 | FR-12 | 必须 | 清理功能放在功能模块 `pitchside_ads.reset`，只依赖基础层；架构测试检查功能模块不依赖命令行 | FR-BASE-03、NFR-MAINT-02 |
 
 ## 6. 非功能需求
@@ -73,14 +73,14 @@
 
 | 编号 | 前提 | 操作 | 预期 |
 | --- | --- | --- | --- |
-| AC-1 | `ODP_HOME` 指向一个空目录 | `uv run odp init` | 创建 `odp-workspace.yaml`、`runs/`、`.odp/` |
-| AC-2 | D0 建立的旧工作区（没有 `.odp/`） | `uv run odp init` | 只新建 `.odp/`，`runs/` 里的内容不变 |
-| AC-3 | helmet、vest 两个数据集各有运行记录 | `uv run odp reset --dataset helmet` | 列出 `runs/helmet/` 及其文件数、大小；没有任何文件被改动 |
-| AC-4 | 同 AC-3 | `uv run odp reset --dataset helmet --yes` | `runs/helmet/` 移入回收区，`runs/vest/` 不变；`odp trash list` 能看到这一批 |
-| AC-5 | 已完成 AC-4 | `uv run odp trash restore <编号>` | `runs/helmet/` 回到原处，回收区里不再有这一批 |
-| AC-6 | 清理后又产生了新的 helmet 运行 | `uv run odp trash restore <编号>` | 新旧运行并存，没有文件被覆盖 |
-| AC-7 | 回收区里有内容 | `uv run odp trash empty --older-than 0` | 只列出将要删除的内容；加 `--yes` 后回收区清空 |
-| AC-8 | 已完成上面的操作 | 查看 `.odp/history.jsonl` | 每次清理、恢复、清空各有一行记录 |
+| AC-1 | `PITCHSIDE_HOME` 指向一个空目录 | `uv run pitchside init` | 创建 `pitchside-workspace.yaml`、`runs/`、`.pitchside/` |
+| AC-2 | D0 建立的旧工作区（没有 `.pitchside/`） | `uv run pitchside init` | 只新建 `.pitchside/`，`runs/` 里的内容不变 |
+| AC-3 | helmet、vest 两个数据集各有运行记录 | `uv run pitchside reset --dataset helmet` | 列出 `runs/helmet/` 及其文件数、大小；没有任何文件被改动 |
+| AC-4 | 同 AC-3 | `uv run pitchside reset --dataset helmet --yes` | `runs/helmet/` 移入回收区，`runs/vest/` 不变；`pitchside trash list` 能看到这一批 |
+| AC-5 | 已完成 AC-4 | `uv run pitchside trash restore <编号>` | `runs/helmet/` 回到原处，回收区里不再有这一批 |
+| AC-6 | 清理后又产生了新的 helmet 运行 | `uv run pitchside trash restore <编号>` | 新旧运行并存，没有文件被覆盖 |
+| AC-7 | 回收区里有内容 | `uv run pitchside trash empty --older-than 0` | 只列出将要删除的内容；加 `--yes` 后回收区清空 |
+| AC-8 | 已完成上面的操作 | 查看 `.pitchside/history.jsonl` | 每次清理、恢复、清空各有一行记录 |
 | AC-9 | 全部完成 | `ruff format --check`、`ruff check`、`pytest`；`git log --oneline` | 全部通过；每条提交符合格式，最新提交有标签 `d1` |
 
 ## 8. 完成定义

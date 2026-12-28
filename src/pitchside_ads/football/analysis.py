@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 from PIL import Image, ImageDraw
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import atomic_write_bytes
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.football.bundle import new_output
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from pitchside_ads.football.plugins.brand_dino import BrandDino
 
 
-class AnalysisCancelled(OdpError):
+class AnalysisCancelled(PitchsideError):
     """停止后不发布帧和报告。"""
 
 

@@ -6,7 +6,7 @@
 2. 只移动、不删除：在同一块磁盘上，移动只是改个名字，瞬间完成、不复制数据，也随时可以移回去。
 
 中途出错或按了 Ctrl+C，已经移走的内容按清单放回原处（回滚），清理要么全部完成，要么像没发生过。
-进程被强制结束时来不及回滚，清单会停在 "moving" 状态，事后用 odp trash restore 按清单放回。
+进程被强制结束时来不及回滚，清单会停在 "moving" 状态，事后用 pitchside trash restore 按清单放回。
 
 回收区里一批的样子（目录、清单、怎么搬）在 trash.py；这里只管按什么顺序做、出了错怎么收拾。
 """
@@ -33,7 +33,7 @@ def move_to_trash(
 
     Args:
         plan: build_plan 得到的计划，不能为空。
-        command: 触发这次清理的命令，记进清单和操作历史，例如 "odp reset --dataset helmet --yes"。
+        command: 触发这次清理的命令，记进清单和操作历史，例如 "pitchside reset --dataset helmet --yes"。
         validate: 可选的调用方预检。持有维护锁后、移动前再检查一次操作条件。
 
     Returns:
@@ -83,7 +83,7 @@ def move_to_trash(
             raise TrashError(
                 f"移动 {current} 时出错（{exc}），回滚时也有内容没能放回",
                 hint=f"已移走的内容留在回收区 {batch.id}（{trash.MANIFEST} 记着每一项原来的位置），"
-                f"排除故障后执行 odp trash restore {batch.id} 放回",
+                f"排除故障后执行 pitchside trash restore {batch.id} 放回",
             ) from exc
         if isinstance(exc, OSError):  # 文件被占用、没有权限、跨磁盘……用户能处理的问题
             raise TrashError(

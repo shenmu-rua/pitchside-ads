@@ -1,11 +1,11 @@
 # 单个足球任务的本机查询
 
-G64 与 G66 共用 `odp_api.football_inquiry.FootballInquiry`。它读取已打开工作区的单个任务，只提供有本机记录支持的答复。服务不调用模型、外部接口或网络，不访问问题中指定的文件，不执行操作，不保存问题。
+G64 与 G66 共用 `pitchside_api.football_inquiry.FootballInquiry`。它读取已打开工作区的单个任务，只提供有本机记录支持的答复。服务不调用模型、外部接口或网络，不访问问题中指定的文件，不执行操作，不保存问题。
 
 ## 接入
 
 ```python
-from odp_api.football_inquiry import FootballInquiry
+from pitchside_api.football_inquiry import FootballInquiry
 
 inquiry = FootballInquiry(jobs)
 answer = inquiry.ask(

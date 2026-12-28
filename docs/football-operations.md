@@ -3,7 +3,7 @@
 本功能读取足球业务库中的任务、审计和质检摘要。服务没有后台线程、定时计划或内置外发通道。分析任务无需调用通知和日报服务，通知故障不会改变已提交的任务结果。所有接口都是同步方法，调用方应在工作线程执行。
 
 ```python
-from odp_api.football_operations import FootballOperations
+from pitchside_api.football_operations import FootballOperations
 
 ops = FootballOperations(jobs)
 inbox = ops.notices(limit=50, offset=0, unread_only=True)

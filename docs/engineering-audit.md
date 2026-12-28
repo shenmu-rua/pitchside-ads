@@ -8,11 +8,11 @@
 
 | 阶段 | 工程实现 | 可重复检查与边界 |
 | --- | --- | --- |
-| D0 公共底座 | common 统一工作区、异常、日志、计时、运行记录与组件发现，uv 锁定依赖 | tests/common、tests/test_architecture.py 和 `odp registry doctor` 检查分层与十张注册表。模块导入失败回滚该次注册。缺少可选依赖单独提示 |
+| D0 公共底座 | common 统一工作区、异常、日志、计时、运行记录与组件发现，uv 锁定依赖 | tests/common、tests/test_architecture.py 和 `pitchside registry doctor` 检查分层与十张注册表。模块导入失败回滚该次注册。缺少可选依赖单独提示 |
 | D1 工作区管理 | reset 计划、回收、恢复与路径保护 | tests/reset 覆盖越界、误删与恢复。软链接用例在 Linux 容器核对 |
 | D2 格式转换 | data/core、data/convert 保留统一样本、类别与几何信息 | tests/data 核对读写和任务传递。正式数据仍需人工抽检轮廓及四角点 |
 | D3 划分 | data/split 按组分配，冻结测试集时整组保留，组内增删触发冲突 | tests/data/test_audit.py 覆盖组完整性。两套正式数据的比赛对应关系仍需建档 |
-| D4 质检与发布 | data/pipeline.py、data/reports.py 保留问题、处置、前后数量和分布，发布版本携带质检指纹 | `odp data verify football-smoke --deep` 后执行 `odp data report football-smoke`。修改处置文件、配置或导出数据后应能检出 |
+| D4 质检与发布 | data/pipeline.py、data/reports.py 保留问题、处置、前后数量和分布，发布版本携带质检指纹 | `pitchside data verify football-smoke --deep` 后执行 `pitchside data report football-smoke`。修改处置文件、配置或导出数据后应能检出 |
 | D5 训练与追踪 | train 预检、独立副本、权重摘要、重跑检查、逐轮指标、MLflow、模型卡与别名 | tests/train/test_audit.py 覆盖追踪异常、权重变更和任务冲突。scripts/smoke.py 使用真实 MLflow 存储与模拟训练器 |
 | D6 评估 | eval 核对数据、划分、几何口径和模拟标记，验证集负责阈值选择 | tests/eval 覆盖错误分析、血缘、可比性、阈值写回限制。通用 AP 仅对应水平外接框。board_masks 和 logo_obb 分别处理原图并集与四角点 |
 | D7 部署模型 | models 提供导出、核对和基准测试入口，按声明的任务能力拒绝不支持的导出 | tests/models、tests/train/test_audit.py。未验收真实分割、OBB 的导出、一致性或 GPU 性能 |
@@ -31,7 +31,7 @@ uv run --no-sync python scripts/smoke.py
 
 - 脚本使用保留的 football-smoke 工作区数据和 football-demo 别名。核对各数据配置、深度校验、两份报告、训练预检及模拟模型任务。每一步核对本次新建的运行记录。
 - 在 `runs/football-smoke/report/<编号>/` 阅读 distribution.md、quality.md。对应 JSON 保留逐项统计和质检明细。中心位置网格只表示标注的空间分布。
-- 在训练 run.json 中按 mlflow_run 回查 MLflow。要求状态 FINISHED、标签 odp.ref 和数据指纹相符，参数、每轮 precision、metrics.csv、config.yaml 和 model.json 均可读取。追踪降级时保留本地证据，冒烟验收失败。
+- 在训练 run.json 中按 mlflow_run 回查 MLflow。要求状态 FINISHED、标签 pitchside.ref 和数据指纹相符，参数、每轮 precision、metrics.csv、config.yaml 和 model.json 均可读取。追踪降级时保留本地证据，冒烟验收失败。
 - 检查本次验证集评估写回的阈值来源和四行离线输出。模拟预测器会查阅标注，所有分数仅用于检查程序。CI 的 tracking 作业留存合成运行记录、指标和 Markdown 报告。
 
 ## 真实训练和专项评估

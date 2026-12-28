@@ -23,13 +23,13 @@ from fastapi.routing import APIRoute
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from odp_api import football_schemas as spec
-from odp_api import football_services as services
-from odp_api.errors import ERROR_RESPONSES, ApiError
-from odp_api.football_inquiry import FootballInquiry
-from odp_api.football_jobs import FootballJobs
-from odp_api.football_services import assist_report, authorize, require_role, service_status
-from odp_api.football_trace import trace_acceptance
+from pitchside_api import football_schemas as spec
+from pitchside_api import football_services as services
+from pitchside_api.errors import ERROR_RESPONSES, ApiError
+from pitchside_api.football_inquiry import FootballInquiry
+from pitchside_api.football_jobs import FootballJobs
+from pitchside_api.football_services import assist_report, authorize, require_role, service_status
+from pitchside_api.football_trace import trace_acceptance
 
 _BYTES = {
     "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}

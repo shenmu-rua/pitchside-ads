@@ -1,6 +1,6 @@
 # 桌面端与足球任务接口
 
-Rust 客户端固定连接本机回环地址。端口读取 ODP_API_PORT，默认 8000。只接受 /api/v1/football 下的固定路由、受限任务编号及分隔明确的数值参数。任何重定向均被拒绝。桌面不能读取服务端的运行目录、数据库和模型权重。背景线程负责网络、文件与解码。状态刷新失败后保留明确错误，写操作不静默重试。
+Rust 客户端固定连接本机回环地址。端口读取 PITCHSIDE_API_PORT，默认 8000。只接受 /api/v1/football 下的固定路由、受限任务编号及分隔明确的数值参数。任何重定向均被拒绝。桌面不能读取服务端的运行目录、数据库和模型权重。背景线程负责网络、文件与解码。状态刷新失败后保留明确错误，写操作不静默重试。
 
 录像上传从文件句柄按登记长度读取，外层只携带 options 和 file。文件字段使用固定短名和经过检查的扩展名，不向服务发送本机路径。对每次上传使用随机表单边界。标题由操作者确认，可不同于文件名。直播传递别名，原始地址只由服务端保存。单图用于定位诊断。
 
@@ -14,7 +14,7 @@ Rust 客户端固定连接本机回环地址。端口读取 ODP_API_PORT，默�
 
 ## 显式短片验收
 
-只对独立工作区、已许可的短录像运行。该示例使用无密钥的本地服务。明确设置测试端口 ODP_API_PORT 并在 apps/desktop 目录运行下列命令之一。read 只读取既有任务，submit 会新建一项分析。路径须换成本机绝对路径，ZIP 目标必须尚不存在。
+只对独立工作区、已许可的短录像运行。该示例使用无密钥的本地服务。明确设置测试端口 PITCHSIDE_API_PORT 并在 apps/desktop 目录运行下列命令之一。read 只读取既有任务，submit 会新建一项分析。路径须换成本机绝对路径，ZIP 目标必须尚不存在。
 
 ```text
 cargo run --locked --example verify_clip -- read 任务编号 新ZIP路径
@@ -36,7 +36,7 @@ cargo run --locked --example verify_clip -- submit 录像路径 栏面验证编�
 ```powershell
 ./scripts/desktop.ps1 check
 ./scripts/desktop.ps1 build
-uv run --no-sync python apps/api/tests/desktop_render_check.py "$env:TEMP/odp-review-check-01"
+uv run --no-sync python apps/api/tests/desktop_render_check.py "$env:TEMP/pitchside-review-check-01"
 ```
 
 脚本生成带 TEST 字样的合成短片与固定四角候选，在临时工作区和回环随机端口上创建单个任务。程序只读渲染 1440 × 900 和 860 × 570 两组窗口，输出 PNG 来自本应用帧缓冲。脚本检查逻辑尺寸、图像比例、窗口稳定性、空白与完全重复页面，以及任务前后是否一致。检查结束后关闭服务，临时业务库随工作目录释放。图像检查不能替代人工核对文字裁切、焦点和交互。

@@ -116,7 +116,7 @@
 
 | 术语 | 定义 |
 | --- | --- |
-| 工作区 | 平台所有文件的根目录，由标记文件 `odp-workspace.yaml` 识别 |
+| 工作区 | 平台所有文件的根目录，由标记文件 `pitchside-workspace.yaml` 识别 |
 | 区域 | 工作区内按用途划分的目录，分为人写区、原始区、生成区、受保护区 |
 | 生成区 | 存放程序生成物、可清理可重建的区域，必须在区域表中登记 |
 | dry-run | 演练模式：命令只列出将要执行的操作及影响范围，不做任何修改；确认后加 `--yes` 才真正执行 |
@@ -174,7 +174,7 @@
 | --- | --- | --- | --- |
 | 产品方（带队老师） | 提出需求、验收 | 范围清晰、可验收 | 文档、评审 |
 | 开发团队（4～6 名学生） | 设计与实现，角色轮值（架构、开发、测试） | 规则清楚、改动安全 | 仓库 |
-| 算法工程师 | 准备数据、训练、评估 | 可复现、可比较、可追溯 | 命令行 `odp` |
+| 算法工程师 | 准备数据、训练、评估 | 可复现、可比较、可追溯 | 命令行 `pitchside` |
 | 数据标注员 | 提供标注数据 | 用习惯的工具和格式交付 | 标注文件 |
 | 现场安全员 | 在工地实时查看告警 | 打开就能用、断网可用、低延迟 | 桌面端 |
 | 项目经理 | 查看检测记录与统计 | 浏览器访问、历史可查 | Web 端 |
@@ -196,7 +196,7 @@
 | 编号 | 约束 |
 | --- | --- |
 | C-01 | 依赖只能通过 `uv add` / `uv remove` 管理，`uv.lock` 必须提交；禁止 `pip install` |
-| C-02 | 代码采用 src 布局，发行名为 `pitchside-ads`，包名为 `pitchside_ads`，唯一命令入口为 `odp` |
+| C-02 | 代码采用 src 布局，发行名为 `pitchside-ads`，包名为 `pitchside_ads`，唯一命令入口为 `pitchside` |
 | C-03 | 模块依赖只能向下：入口与应用 → 功能模块 → 基础层；由自动化测试检查 |
 | C-04 | 人写的配置文件程序只读不写 |
 | C-05 | 原始数据只读，任何处理生成新文件 |
@@ -271,7 +271,7 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | --- | --- |
 | 参与者 | 算法工程师 |
 | 前置条件 | 工作区已初始化；`configs/datasets/helmet.yaml` 存在且通过校验；原始数据位于 `data/raw/helmet/` |
-| 触发 | 执行 `odp data prepare helmet` |
+| 触发 | 执行 `pitchside data prepare helmet` |
 | 主流程 | 1. 计算原始指纹与处理指纹；2. 若同一处理指纹的版本已存在且核对通过，直接复用并结束；3. 读取原始标注为统一表示；4. 执行前置质检；5. 按配置清洗；6. 按配置的划分方法划分；7. 导出训练格式并生成 `data.yaml`；8. 执行后置质检；9. 写入 `dataset.json`、`split.json`、`report.json`；10. 输出版本编号 |
 | 备选流程 | 4a/8a. 存在“错误”级别问题：不生成版本，输出报告位置，退出码为 1。6a. 配置了冻结测试集：沿用指定版本的测试集划分 |
 | 后置条件 | `data/processed/helmet/<版本>/` 存在且完整；本次运行记录在 `runs/helmet/data/<运行编号>/` |
@@ -283,10 +283,10 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | --- | --- |
 | 参与者 | 算法工程师 |
 | 前置条件 | 配方 `configs/train/helmet-yolo11n.yaml` 存在；引用的数据集版本存在；预训练权重位于 `models/pretrained/` |
-| 触发 | 执行 `odp train run helmet-yolo11n [--set 键=值 …]` |
+| 触发 | 执行 `pitchside train run helmet-yolo11n [--set 键=值 …]` |
 | 主流程 | 1. 读取配方并合并三层参数；2. 核对数据集版本指纹；3. 训练器预检，一次列出全部问题；4. 开始运行记录，写入输入、覆盖项、代码版本；5. 开启 MLflow 记录（如配置）；6. 训练，每轮写入 `metrics.csv`；7. 写入模型说明 `model.json`；8. 补全运行结局 |
 | 备选流程 | 3a. 预检失败：不开始训练、不留运行记录，退出码 1。5a. MLflow 不可用：告警后继续训练。6a. 用户中断：运行状态记为 interrupted |
-| 后置条件 | `runs/helmet/train/<运行编号>/` 下有配置、日志、每轮指标、权重、模型说明；`odp model list` 可见该模型 |
+| 后置条件 | `runs/helmet/train/<运行编号>/` 下有配置、日志、每轮指标、权重、模型说明；`pitchside model list` 可见该模型 |
 | 相关需求 | FR-TRAIN-01～09、FR-MODEL-01～06 |
 
 #### UC-13 现场实时检测
@@ -312,20 +312,20 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | 编号 | 需求 | 优先级 | 验收要点 |
 | --- | --- | --- | --- |
 | FR-BASE-01 | 使用 uv 管理 Python 3.12、依赖与锁文件；`uv.lock` 提交进仓库 | M | 新电脑克隆后 `uv sync` 得到一致环境 |
-| FR-BASE-02 | src 布局，发行名为 `pitchside-ads`，包名为 `pitchside_ads`；版本号只在 `pyproject.toml` 中定义一次 | M | `uv run odp --version` 与 `python -m pitchside_ads --version` 输出一致 |
-| FR-BASE-03 | 唯一命令入口 `odp`，功能以子命令提供；命令行只负责解析参数、调用功能、输出结果 | M | 架构测试通过；功能函数可在测试中直接调用 |
-| FR-BASE-04 | 通过标记文件 `odp-workspace.yaml` 定位工作区：环境变量 `ODP_HOME` 优先，否则从代码位置向上查找；导入时不查找 | M | 无工作区时 `odp --help` 可用；`ODP_HOME` 指向无标记目录时报错 |
+| FR-BASE-02 | src 布局，发行名为 `pitchside-ads`，包名为 `pitchside_ads`；版本号只在 `pyproject.toml` 中定义一次 | M | `uv run pitchside --version` 与 `python -m pitchside_ads --version` 输出一致 |
+| FR-BASE-03 | 唯一命令入口 `pitchside`，功能以子命令提供；命令行只负责解析参数、调用功能、输出结果 | M | 架构测试通过；功能函数可在测试中直接调用 |
+| FR-BASE-04 | 通过标记文件 `pitchside-workspace.yaml` 定位工作区：环境变量 `PITCHSIDE_HOME` 优先，否则从代码位置向上查找；导入时不查找 | M | 无工作区时 `pitchside --help` 可用；`PITCHSIDE_HOME` 指向无标记目录时报错 |
 | FR-BASE-05 | 全部路径由 `common/paths.py` 提供，业务代码不拼接工作区路径 | M | 代码评审与检查 |
-| FR-BASE-06 | 用户可处理的错误统一为 `OdpError` 子类，包含说明与提示；退出码 0/1/2/130 | M | 配置错误只显示“错误、提示”，不显示堆栈 |
-| FR-BASE-07 | 会成为目录名的名称只允许小写字母、数字、`-`、`_`，以字母或数字开头，1～64 字符，非 Windows 保留名；不合法时拒绝，不自动改名 | M | `odp data new "安全帽 v2"` 返回错误与提示 |
+| FR-BASE-06 | 用户可处理的错误统一为 `PitchsideError` 子类，包含说明与提示；退出码 0/1/2/130 | M | 配置错误只显示“错误、提示”，不显示堆栈 |
+| FR-BASE-07 | 会成为目录名的名称只允许小写字母、数字、`-`、`_`，以字母或数字开头，1～64 字符，非 Windows 保留名；不合法时拒绝，不自动改名 | M | `pitchside data new "安全帽 v2"` 返回错误与提示 |
 | FR-BASE-08 | 运行编号采用“时间 + 4 位随机十六进制” | M | 同一秒内连续创建两次运行不冲突 |
 | FR-BASE-09 | 文件读写统一出口：整文件原子写入、JSON Lines 追加、带 BOM 的 CSV、YAML 1.2 严格读取（重复键报错并给出行号） | M | 写入中途中断不留下半个文件；`lr: 1e-3` 读为小数 |
-| FR-BASE-10 | 日志只在命令行入口配置一次：终端走标准错误、`-v`/`-q` 调级别；文件记录完整信息；命令结果走标准输出 | M | `odp runs list > a.txt` 中不含日志 |
+| FR-BASE-10 | 日志只在命令行入口配置一次：终端走标准错误、`-v`/`-q` 调级别；文件记录完整信息；命令结果走标准输出 | M | `pitchside runs list > a.txt` 中不含日志 |
 | FR-BASE-11 | 每次运行一个目录 `runs/<数据集>/<阶段>/<运行编号>/`，含 `run.json`、`run.log`、实际配置与产物；`run.json` 在成功、失败、中断时都补全结局，并记录代码版本与环境 | M | 人为中断后 `run.json` 状态为 interrupted |
-| FR-BASE-12 | 提供 `odp init`（创建或补齐工作区）与 `odp runs list / show` | M | 命令可用，支持 `--json` 输出 |
+| FR-BASE-12 | 提供 `pitchside init`（创建或补齐工作区）与 `pitchside runs list / show` | M | 命令可用，支持 `--json` 输出 |
 | FR-BASE-13 | 提供计时工具 `timer`、`timed`、`benchmark`；运行内计时写入 `perf.jsonl` 并在结束时汇总进 `run.json` | M | 汇总字段存在且按名称聚合 |
 | FR-BASE-14 | 仓库包含 README、AGENTS.md、CHANGELOG、`docs/requirements/`、`docs/adr/`、`docs/architecture.md`；提交信息格式为“类型(范围): 说明” | M | 文件存在；提交历史符合格式 |
-| FR-BASE-15 | 测试只在临时工作区中运行，不触碰真实工作区 | M | 测试夹具通过 `ODP_HOME` 指向临时目录 |
+| FR-BASE-15 | 测试只在临时工作区中运行，不触碰真实工作区 | M | 测试夹具通过 `PITCHSIDE_HOME` 指向临时目录 |
 
 ### 4.2 项目重置（RST，D1）
 
@@ -333,10 +333,10 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | --- | --- | --- | --- |
 | FR-RST-01 | 区域表登记每个区域及其是否可清理；清理只作用于登记为生成区的目录（白名单） | M | 未登记目录不会被清理 |
 | FR-RST-02 | 受保护路径（原始数据、人写配置、标记文件、平台元数据、应用私有数据）作为第二道防线，任何情况下不被清理 | M | 人为篡改白名单后仍无法清理受保护路径 |
-| FR-RST-03 | `odp reset --dataset <名称>` / `--all` 默认以 dry-run 模式运行，只列出目录、文件数与大小；加 `--yes` 才真正执行 | M | dry-run 前后文件不变 |
-| FR-RST-04 | 执行时逐项移入 `.odp/trash/<编号>/`，移动前先写清单；中途失败或中断可按清单恢复 | M | 中断后执行恢复，文件回到原位 |
-| FR-RST-05 | `odp trash list / restore / empty`；恢复时与之后产生的新内容合并，不覆盖；`empty` 支持 `--older-than` | M | 恢复不覆盖新文件 |
-| FR-RST-06 | 所有清理、恢复、清空操作写入 `.odp/history.jsonl` | M | 每次操作一行记录 |
+| FR-RST-03 | `pitchside reset --dataset <名称>` / `--all` 默认以 dry-run 模式运行，只列出目录、文件数与大小；加 `--yes` 才真正执行 | M | dry-run 前后文件不变 |
+| FR-RST-04 | 执行时逐项移入 `.pitchside/trash/<编号>/`，移动前先写清单；中途失败或中断可按清单恢复 | M | 中断后执行恢复，文件回到原位 |
+| FR-RST-05 | `pitchside trash list / restore / empty`；恢复时与之后产生的新内容合并，不覆盖；`empty` 支持 `--older-than` | M | 恢复不覆盖新文件 |
+| FR-RST-06 | 所有清理、恢复、清空操作写入 `.pitchside/history.jsonl` | M | 每次操作一行记录 |
 | FR-RST-07 | 新增生成物位置必须先在区域表登记并加入 `.gitignore` | M | 写入 AGENTS.md；代码评审检查 |
 
 ### 4.3 数据转换（CONV，D2）
@@ -348,8 +348,8 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | FR-CONV-03 | 标注状态分为已标注、无目标、未标注；缺少标注文件的含义由配置决定 | M | 配置切换后统计结果相应变化 |
 | FR-CONV-04 | 读取器支持 VOC、COCO、YOLO、LabelMe；写出器支持 YOLO、COCO、VOC；一种格式一个文件 | M | 四种读取、三种写出可用 |
 | FR-CONV-05 | 提供注册表：名字检查、重名时报出两处定义位置、查不到时列出可选项并提示最相近的名字 | M | `format: cocoo` 提示“是不是想写 coco” |
-| FR-CONV-06 | 数据集配置 `configs/datasets/<名称>.yaml` 由人编写、进 git、程序只读；`odp data new` 生成初稿且不覆盖已有文件 | M | 重复执行不覆盖 |
-| FR-CONV-07 | `odp data convert <名称> --to <格式>` 读取并写出 | M | 输出可被目标格式的工具读取 |
+| FR-CONV-06 | 数据集配置 `configs/datasets/<名称>.yaml` 由人编写、进 git、程序只读；`pitchside data new` 生成初稿且不覆盖已有文件 | M | 重复执行不覆盖 |
+| FR-CONV-07 | `pitchside data convert <名称> --to <格式>` 读取并写出 | M | 输出可被目标格式的工具读取 |
 | FR-CONV-08 | 每种格式具备往返测试：读入、写出、再读入，内容一致 | M | 测试通过 |
 | FR-CONV-09 | 支持分割、旋转框、关键点标注的读写 | S | 四种任务的往返测试通过；导出训练数据、训练与评估仍只做检测 |
 
@@ -368,7 +368,7 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | FR-SPLIT-09 | 计算分层指纹：原始、数据集、划分、处理；指纹带方案版本 | M | 修改任一张原始图片后原始指纹变化 |
 | FR-SPLIT-10 | 版本目录以处理指纹前 12 位命名；输入与配置不变时直接复用 | M | 重复执行 prepare 不重复处理 |
 | FR-SPLIT-11 | `dataset.json` 记录来源配置、各层指纹、划分方法与参数、计数、生成它的运行 | M | 字段齐全 |
-| FR-SPLIT-12 | `odp data prepare / list / verify`；`verify --deep` 逐文件核对 | M | 篡改文件后 verify 报错 |
+| FR-SPLIT-12 | `pitchside data prepare / list / verify`；`verify --deep` 逐文件核对 | M | 篡改文件后 verify 报错 |
 | FR-SPLIT-13 | 在划分阶段对少数类过采样 | W | 过采样属于训练阶段，只作用于训练集 |
 | FR-SPLIT-14 | 数据自带的划分默认沿用，没有沿用时告警；同一张原图的几个增强版本可以分在同一份，被拆开时告警 | M | 初稿写着 preset；告警说明原测试集里有几张进了训练集 |
 
@@ -377,9 +377,9 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | 编号 | 需求 | 优先级 | 验收要点 |
 | --- | --- | --- | --- |
 | FR-QC-01 | 设前置质检（划分前，样本级）与后置质检（导出后，划分级）两道关口 | M | 坏样本不进入划分 |
-| FR-QC-02 | 检查项以注册表项提供，一项一个文件；每项声明代价（轻、重）与所在关口 | M | `odp registry list checks` 显示代价与关口 |
+| FR-QC-02 | 检查项以注册表项提供，一项一个文件；每项声明代价（轻、重）与所在关口 | M | `pitchside registry list checks` 显示代价与关口 |
 | FR-QC-03 | 数据集配置的 `checks` 段决定启用哪些检查及参数；停用必须写原因，报告列出跳过项及原因 | M | 不写原因的停用被拒绝 |
-| FR-QC-04 | 执行顺序先轻后重；轻检查发现致命问题时不执行重检查；`odp data check --light` 只执行轻检查 | M | 三万张图的轻检查在 5 秒内完成（参考机） |
+| FR-QC-04 | 执行顺序先轻后重；轻检查发现致命问题时不执行重检查；`pitchside data check --light` 只执行轻检查 | M | 三万张图的轻检查在 5 秒内完成（参考机） |
 | FR-QC-05 | 内置检查项至少包括：boxes、classes、labels、readable、duplicates（含跨划分）、coverage、yaml_valid | M | 演示数据集中植入的问题全部被发现 |
 | FR-QC-06 | 文件哈希缓存：文件大小与修改时间未变时复用哈希；缓存位于 `cache/` | M | 第二次完整检查耗时显著下降 |
 | FR-QC-07 | 多个重检查共享一次读图 | S | 每张图只解码一次 |
@@ -394,15 +394,15 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 
 | 编号 | 需求 | 优先级 | 验收要点 |
 | --- | --- | --- | --- |
-| FR-TRAIN-01 | 训练只通过配方 `configs/train/<名称>.yaml` 与 `odp train` 进行 | M | — |
+| FR-TRAIN-01 | 训练只通过配方 `configs/train/<名称>.yaml` 与 `pitchside train` 进行 | M | — |
 | FR-TRAIN-02 | 配方分为 dataset、trainer、framework、tracking 四段；framework 段原样交给训练框架，平台不重复声明其参数 | M | 平台代码中无框架参数清单 |
 | FR-TRAIN-03 | 参数三层合并：框架默认值 → 配方 → `--set`；覆盖项逐条记录（键、原值、新值、来源） | M | `run.json` 含覆盖项列表 |
 | FR-TRAIN-04 | 运行目录保存实际生效的完整配置 `config.yaml`；`run.json` 输入记录数据集版本、数据集指纹、配方指纹 | M | 字段齐全 |
 | FR-TRAIN-05 | 训练器以注册表项提供：ultralytics（可选依赖组 train）、demo（不训练，产出同结构产物） | M | 无 ultralytics 环境下用 demo 走通全流程 |
-| FR-TRAIN-06 | 训练器提供预检（preflight），训练前一次列出全部可发现的问题；`odp train check` 只做预检 | M | 错误参数在训练开始前被报告 |
+| FR-TRAIN-06 | 训练器提供预检（preflight），训练前一次列出全部可发现的问题；`pitchside train check` 只做预检 | M | 错误参数在训练开始前被报告 |
 | FR-TRAIN-07 | 每轮一行写入 `metrics.csv`：各项损失、精确率、召回率、mAP50、mAP50-95、学习率、耗时 | M | 可用 Excel 直接打开 |
 | FR-TRAIN-08 | 本地 MLflow 记录（存储于工作区 `mlflow/`）；平台运行记录与 MLflow 互相引用；MLflow 失败只告警不影响训练 | S | 断开 MLflow 后训练正常完成 |
-| FR-TRAIN-09 | `odp train rerun <运行>` 按实际配置复现，数据集锁定到当时的版本编号 | M | 复现运行的输入与原运行一致 |
+| FR-TRAIN-09 | `pitchside train rerun <运行>` 按实际配置复现，数据集锁定到当时的版本编号 | M | 复现运行的输入与原运行一致 |
 | FR-TRAIN-10 | 训练阶段支持对训练集的类别不均衡处理（过采样或类别权重） | C | 仅作用于训练集 |
 | FR-TRAIN-11 | 多机分布式训练 | W | 见 NG-02 |
 
@@ -414,10 +414,10 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | FR-MODEL-02 | 训练产出的模型即成功的训练运行；权重留在运行目录，不复制到其他位置 | M | — |
 | FR-MODEL-03 | 每个模型有模型说明 `model.json`：引用、显示名、架构、任务、类别表、输入尺寸、数据集版本与指纹、指标摘要、权重路径与 md5、MLflow 编号 | M | 字段齐全 |
 | FR-MODEL-04 | 模型身份为运行引用；显示名自动生成；可另设别名 | M | 按引用或别名均可查到 |
-| FR-MODEL-05 | `odp model list` 只读模型说明、不加载权重，支持按指标排序与按数据集筛选；`odp model show` 核对权重 md5 | M | 50 个模型列表 1 秒内返回（参考机） |
+| FR-MODEL-05 | `pitchside model list` 只读模型说明、不加载权重，支持按指标排序与按数据集筛选；`pitchside model show` 核对权重 md5 | M | 50 个模型列表 1 秒内返回（参考机） |
 | FR-MODEL-06 | 预测器以注册表项提供（D6 起）：ultralytics、demo；D7 增加 onnx、tensorrt | M | 切换后端只改配置 |
-| FR-MODEL-07 | `odp model export` 导出 ONNX、编译 TensorRT 引擎，结果放入训练运行的 `exports/`，模型说明记录显卡型号与 TensorRT 版本 | S | 换显卡后提示需重新编译 |
-| FR-MODEL-08 | `odp model bench` 用 benchmark 比较各后端速度 | S | 输出耗时分布 |
+| FR-MODEL-07 | `pitchside model export` 导出 ONNX、编译 TensorRT 引擎，结果放入训练运行的 `exports/`，模型说明记录显卡型号与 TensorRT 版本 | S | 换显卡后提示需重新编译 |
+| FR-MODEL-08 | `pitchside model bench` 用 benchmark 比较各后端速度 | S | 输出耗时分布 |
 
 ### 4.8 评估（EVAL，D6）
 
@@ -429,9 +429,9 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | FR-EVAL-04 | 平台按 COCO 定义计算 mAP50、mAP50-95、各类 AP、按目标大小分组、混淆矩阵 | M | — |
 | FR-EVAL-05 | 指标三层验证：手算样例单元测试；与 pycocotools 差值不超过 0.001；与训练框架自带验证对照并写明差异来源 | M | 对照测试通过 |
 | FR-EVAL-06 | 评估参数（默认置信度 0.001）与推理阈值分开设置 | M | — |
-| FR-EVAL-07 | 每次评估记录可比较指纹；`odp eval compare` 只比较可比较指纹相同的评估，其余列出数量与原因 | M | 不同测试集的评估不出现在同一张表 |
-| FR-EVAL-08 | 运行查询支持沿 inputs 追溯来源：`odp runs show <编号> --lineage`；支持按数据集与阶段列出；提供“某数据集最近一次成功的运行”查询 | M | 一条命令显示完整来源链 |
-| FR-EVAL-09 | `odp eval errors`：漏检；误检分为重复、类别、定位、背景；按类别与大小统计；输出错误样例图 | S | 样例图中文类别名正常显示 |
+| FR-EVAL-07 | 每次评估记录可比较指纹；`pitchside eval compare` 只比较可比较指纹相同的评估，其余列出数量与原因 | M | 不同测试集的评估不出现在同一张表 |
+| FR-EVAL-08 | 运行查询支持沿 inputs 追溯来源：`pitchside runs show <编号> --lineage`；支持按数据集与阶段列出；提供“某数据集最近一次成功的运行”查询 | M | 一条命令显示完整来源链 |
+| FR-EVAL-09 | `pitchside eval errors`：漏检；误检分为重复、类别、定位、背景；按类别与大小统计；输出错误样例图 | S | 样例图中文类别名正常显示 |
 | FR-EVAL-10 | `--apply-thresholds` 将每类推理阈值写入模型说明 | S | 推理读取到写入的阈值 |
 
 ### 4.9 推理（INFER，D8）
@@ -508,9 +508,9 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 
 | 区域 | 内容 | 类别 | 进 git | 可清理 | 出现阶段 |
 | --- | --- | --- | --- | --- | --- |
-| `odp-workspace.yaml` | 标记文件兼工作区配置 | 人写 | 是 | 否 | D0 |
+| `pitchside-workspace.yaml` | 标记文件兼工作区配置 | 人写 | 是 | 否 | D0 |
 | `runs/` | 运行记录与产物 | 生成区 | 否 | 是 | D0 |
-| `.odp/` | 操作历史、回收区 | 受保护 | 否 | 否 | D1 |
+| `.pitchside/` | 操作历史、回收区 | 受保护 | 否 | 否 | D1 |
 | `configs/` | 数据集配置、训练配方、推理配置 | 人写 | 是 | 否 | D2 |
 | `data/raw/` | 原始数据 | 原始（受保护） | 否 | 否 | D2 |
 | `data/processed/` | 数据集版本 | 生成区 | 否 | 是 | D2 |
@@ -550,8 +550,8 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | 数据 | 保留策略 |
 | --- | --- |
 | 原始数据、人写配置、预训练权重 | 平台永不删除 |
-| 生成区内容 | 用户通过 `odp reset` 清理，默认进入回收区 |
-| 回收区 | 用户通过 `odp trash empty --older-than <天数>` 永久删除 |
+| 生成区内容 | 用户通过 `pitchside reset` 清理，默认进入回收区 |
+| 回收区 | 用户通过 `pitchside trash empty --older-than <天数>` 永久删除 |
 | 操作历史 | 永久保留 |
 
 ---
@@ -562,7 +562,7 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 
 | 编号 | 约定 |
 | --- | --- |
-| IF-CLI-01 | 唯一入口 `odp`，子命令分组：`init`、`runs`、`reset`、`trash`、`data`、`registry`、`train`、`model`、`eval`、`infer` |
+| IF-CLI-01 | 唯一入口 `pitchside`，子命令分组：`init`、`runs`、`reset`、`trash`、`data`、`registry`、`train`、`model`、`eval`、`infer` |
 | IF-CLI-02 | 命令结果写标准输出，过程信息写标准错误；查询类命令支持 `--json` |
 | IF-CLI-03 | 破坏性命令默认 dry-run，`--yes` 才真正执行 |
 | IF-CLI-04 | 退出码：0 成功；1 用户可处理的错误；2 用法错误；130 用户中断 |
@@ -577,7 +577,7 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | IF-PLG-02 | 可配置参数写在函数签名 `*` 之后，带类型标注与默认值；配置据此校验并生成模板 |
 | IF-PLG-03 | 可选第三方依赖在函数内部导入并以 `requires` 声明；缺失时仅该项不可用，并提示安装方式 |
 | IF-PLG-04 | 平台外部插件通过工作区配置的 `plugins` 列表加载，每个插件单独隔离导入 |
-| IF-PLG-05 | `odp registry list / scaffold / check` 用于查看注册项、生成配置模板、核对配置与代码 |
+| IF-PLG-05 | `pitchside registry list / scaffold / check` 用于查看注册项、生成配置模板、核对配置与代码 |
 
 ### 7.3 外部系统
 
@@ -604,17 +604,17 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 
 | 阶段 | 名称 | 交付内容 | 关键命令 | 对应需求 | 版本 |
 | --- | --- | --- | --- | --- | --- |
-| D0 | 底层工具 | 仓库与环境、工作区、错误、命名、读写、日志、运行记录、计时、架构测试、开发规则 | `odp init`、`odp runs` | FR-BASE | 0.1.0 |
-| D1 | 项目重置 | 区域表、dry-run、回收区、操作历史 | `odp reset`、`odp trash` | FR-RST | 0.1.x |
-| D2 | 数据转换 | 统一表示、格式读写、注册表 v1、数据集配置 | `odp data new / convert` | FR-CONV | 0.2.0 |
-| D3 | 数据划分 | 五种划分、data.yaml 生成、分层指纹、版本目录、注册表 v2 | `odp data prepare / list / verify` | FR-SPLIT | 0.2.x |
-| D4 | 数据质检 | 两道关口、轻重分离、缓存、只读快照、聚合执行、注册表 v3 | `odp data check` | FR-QC | 0.2.x |
-| D5 | 训练与归档 | 配方、预检、训练器、每轮记录、MLflow、模型说明 | `odp train`、`odp model list / show` | FR-TRAIN、FR-MODEL | 0.3.0 |
-| D6 | 评估 | 评估关口、COCO 指标与对照、可比较指纹、来源追溯、错误分析 | `odp eval run / compare / errors` | FR-EVAL | 0.4.0 |
-| D7 | 模型导出 | 导出 ONNX、编译 TensorRT 引擎，作为预测器的新后端；导出后核对；测速 | `odp model export / bench` | FR-MODEL-06～08 | 0.5.0 |
-| D8 | 推理 | 帧源、美化、多线程流水线；阈值来自模型说明，后端可切换 | `odp infer run` | FR-INFER | 0.6.0 |
-| D9 | 桌面端与 Web | 桌面端、Web 后端与前端、Monorepo 与 uv 工作区 | `odp-desktop`、`odp-api` | FR-APP | 1.0.0 |
-| D10 | 单机容器化交付 | Web 与命令行镜像、编排、镜像测试与冒烟测试、备份恢复 | `docker compose`、`odp-api backup / restore` | FR-DEPLOY | 0.9.0 |
+| D0 | 底层工具 | 仓库与环境、工作区、错误、命名、读写、日志、运行记录、计时、架构测试、开发规则 | `pitchside init`、`pitchside runs` | FR-BASE | 0.1.0 |
+| D1 | 项目重置 | 区域表、dry-run、回收区、操作历史 | `pitchside reset`、`pitchside trash` | FR-RST | 0.1.x |
+| D2 | 数据转换 | 统一表示、格式读写、注册表 v1、数据集配置 | `pitchside data new / convert` | FR-CONV | 0.2.0 |
+| D3 | 数据划分 | 五种划分、data.yaml 生成、分层指纹、版本目录、注册表 v2 | `pitchside data prepare / list / verify` | FR-SPLIT | 0.2.x |
+| D4 | 数据质检 | 两道关口、轻重分离、缓存、只读快照、聚合执行、注册表 v3 | `pitchside data check` | FR-QC | 0.2.x |
+| D5 | 训练与归档 | 配方、预检、训练器、每轮记录、MLflow、模型说明 | `pitchside train`、`pitchside model list / show` | FR-TRAIN、FR-MODEL | 0.3.0 |
+| D6 | 评估 | 评估关口、COCO 指标与对照、可比较指纹、来源追溯、错误分析 | `pitchside eval run / compare / errors` | FR-EVAL | 0.4.0 |
+| D7 | 模型导出 | 导出 ONNX、编译 TensorRT 引擎，作为预测器的新后端；导出后核对；测速 | `pitchside model export / bench` | FR-MODEL-06～08 | 0.5.0 |
+| D8 | 推理 | 帧源、美化、多线程流水线；阈值来自模型说明，后端可切换 | `pitchside infer run` | FR-INFER | 0.6.0 |
+| D9 | 桌面端与 Web | 桌面端、Web 后端与前端、Monorepo 与 uv 工作区 | `pitchside-desktop`、`pitchside-api` | FR-APP | 1.0.0 |
+| D10 | 单机容器化交付 | Web 与命令行镜像、编排、镜像测试与冒烟测试、备份恢复 | `docker compose`、`pitchside-api backup / restore` | FR-DEPLOY | 0.9.0 |
 
 每个阶段的交付以 git 标签标记（`d0` … `d8`），并在 CHANGELOG 中记录。
 
@@ -673,7 +673,7 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | FR-RST | D1 | 0012 | tests/reset/ |
 | FR-CONV | D2 | 0013、0014 | tests/data/test_readers.py（含四种格式一致）、tests/data/test_round_trip.py（往返测试）、tests/data/test_convert.py、tests/common/test_registry.py |
 | FR-SPLIT | D3 | 0015、0016、0017 | tests/data/test_split.py（新增数据后老样本不换划分）、tests/data/test_export.py、tests/data/test_version.py、tests/data/test_prepare.py、tests/common/test_fingerprint.py |
-| FR-QC | D4 | 0018、0019 | tests/data/test_validate.py（快照、执行器、缓存、清洗）、tests/data/test_checks.py、tests/data/test_prepare.py（两道关口、odp data check）、tests/data/test_registry_cmd.py、tests/common/test_registry.py、tests/data/test_detect.py（只检测一部分类别）、tests/data/test_background.py（限制背景图） |
+| FR-QC | D4 | 0018、0019 | tests/data/test_validate.py（快照、执行器、缓存、清洗）、tests/data/test_checks.py、tests/data/test_prepare.py（两道关口、pitchside data check）、tests/data/test_registry_cmd.py、tests/common/test_registry.py、tests/data/test_detect.py（只检测一部分类别）、tests/data/test_background.py（限制背景图） |
 | FR-TRAIN | D5 | 0020、0021、0022 | tests/train/ |
 | FR-MODEL | D5～D7 | 0023、0026、0027、0028 | tests/models/（导出与新后端：test_exports、test_exporter、test_onnx_export、test_yolo_io、test_onnx_predictor、test_export_check、test_tensorrt、test_bench） |
 | FR-EVAL | D6 | 0024、0025、0026 | tests/eval/（含与 pycocotools 对照的 test_against_pycocotools.py、来源追溯的 test_lineage.py）、tests/models/test_predictors.py |

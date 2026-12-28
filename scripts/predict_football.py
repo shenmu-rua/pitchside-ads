@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import click
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.football.single import predict_image
 
@@ -55,7 +55,7 @@ def main(bundle, image, output, choice, device):
     try:
         with diagnostics_to_stderr(), _offline_backend():
             result = predict_image(bundle, image, output, device=device, choice=choice)
-    except (OdpError, OSError, ValueError, ImportError, RuntimeError) as exc:
+    except (PitchsideError, OSError, ValueError, ImportError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(canonical_json(result))
 

@@ -4,14 +4,14 @@ from pathlib import Path
 
 import click
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.data.convert.annotation_round import compare, propose, review
 
 _FOLDER = click.Path(exists=True, file_okay=False, path_type=Path)
 _FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
 _OUTPUT = click.Path(path_type=Path)
 _ERRORS = (
-    OdpError,
+    PitchsideError,
     OSError,
     TypeError,
     ValueError,

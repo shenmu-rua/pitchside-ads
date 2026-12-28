@@ -6,7 +6,7 @@ import click
 from verify_football_eval import _check, _run, _same
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
 from pitchside_ads.common.paths import runs_dir
@@ -140,7 +140,7 @@ def main(ref, formal):
         with diagnostics_to_stderr():
             result = verify(ref, formal=formal)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         ValueError,

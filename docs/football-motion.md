@@ -71,7 +71,7 @@ uv run --no-sync python scripts/compare_football_tracks.py --bundle $bundle --ma
 
 ```powershell
 uv run --no-sync pytest -q tests/football/test_track_comparison.py tests/football/test_tracks.py
-uv run --no-sync odp registry list football
+uv run --no-sync pitchside registry list football
 ```
 
 合成回归包含同品牌交叉、变采样间隔、反向急停、旋转四角、歧义、漏检重获和签认包只读核验。两标志交叉样例中全候选静态方案切换两次，匀速方案零次。单目标急停返向样例中静态方案零次，匀速方案一次。匀速假设不适合所有镜头，长间隔、缩放、急转及遮挡均可能导致误配。稠密候选的歧义复查会增加求解次数，完整逐帧报告会占用内存。这是离线诊断，未进行实播验收、阈值校准或实时性能测试。

@@ -11,7 +11,7 @@
 
 ## 接入和复现
 
-仅用于已授权的独立开发数据。用 `uv run odp data new myboards --format csv` 生成配置，核对目录、任务、类别及划分后再转换。可选读取器为 `csv`、`dota`、`label_studio`，新增写出器为 `csv` 和 `dota`。复现命令为 `uv run pytest tests/data/test_football_formats.py tests/data/test_round_trip.py tests/data/test_registry_cmd.py tests/data/test_convert.py`。
+仅用于已授权的独立开发数据。用 `uv run pitchside data new myboards --format csv` 生成配置，核对目录、任务、类别及划分后再转换。可选读取器为 `csv`、`dota`、`label_studio`，新增写出器为 `csv` 和 `dota`。复现命令为 `uv run pytest tests/data/test_football_formats.py tests/data/test_round_trip.py tests/data/test_registry_cmd.py tests/data/test_convert.py`。
 
 ### CSV
 
@@ -19,7 +19,7 @@ UTF-8，写出带 BOM。表头为 `image,label,x1,y1,x2,y2`，单位为显示方
 
 ### DOTA
 
-`images/比赛/帧.jpg` 对应 `labelTxt/比赛/帧.txt`，支持 `imagesource:` 和 `gsd:` 文件头。每行依次写八个绝对像素坐标、无空白的类别名和 0/1 难例。四角须沿周界依次给出，支持非矩形凸四边形。拒绝未映射的忽略标记（例如 2），避免悄悄计成普通目标或负样本。空文本是无目标，缺文本按 missing_label 处理。多轮廓须先裁决，crowd 和关键点不写入并计数。由水平框生成的四角，另在 `odp-dota-hbb.json` 里记录行号及标注内容指纹。外部工具忽略这个文件即可，若修改了文本须先复核该索引，删除索引再导入会将所有行视为原生四角。原生 DOTA 只读标注，不把图源与地面采样距离纳入训练样本。
+`images/比赛/帧.jpg` 对应 `labelTxt/比赛/帧.txt`，支持 `imagesource:` 和 `gsd:` 文件头。每行依次写八个绝对像素坐标、无空白的类别名和 0/1 难例。四角须沿周界依次给出，支持非矩形凸四边形。拒绝未映射的忽略标记（例如 2），避免悄悄计成普通目标或负样本。空文本是无目标，缺文本按 missing_label 处理。多轮廓须先裁决，crowd 和关键点不写入并计数。由水平框生成的四角，另在 `pitchside-dota-hbb.json` 里记录行号及标注内容指纹。外部工具忽略这个文件即可，若修改了文本须先复核该索引，删除索引再导入会将所有行视为原生四角。原生 DOTA 只读标注，不把图源与地面采样距离纳入训练样本。
 
 ### Label Studio
 

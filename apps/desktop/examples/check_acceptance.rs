@@ -1,6 +1,6 @@
 //! Invoked via apps/api/tests/desktop_live_check.py with a freshly seeded test service.
 //! It has no caller-specified job. All writes target the generated fixture it uploads.
-use odp_desktop::{
+use pitchside_desktop::{
     agreement::{Form, Intent, Party, Stamp, Terms},
     client::{Client, Result},
     lookup::{Lookup, Query, Vote},

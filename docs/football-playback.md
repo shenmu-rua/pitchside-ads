@@ -7,7 +7,7 @@
 每个进程给同一 `FootballJobs` 保留一个 `FootballPlayback(jobs)`，在工作线程执行同步方法。退出前先关闭回放服务。
 
 ```python
-from odp_api.football_playback import FootballPlayback
+from pitchside_api.football_playback import FootballPlayback
 
 replay = FootballPlayback(jobs)
 try:

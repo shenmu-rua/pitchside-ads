@@ -4,7 +4,7 @@
 - 预测器不保证线程安全，所以预测和绘制放在一把锁里，同一时间只有一张图在里面（单图接口和批量任务都一样）；
 - 切换模型时，新模型在锁外加载：加载的几秒里旧模型照常检测，加载好了再在锁里换上；
 - 一张图怎样检测，完全交给核心库：predict_frame（按每类阈值过滤）、render_frame（中文标签、统一配色）。
-  这里不调用预测器、不过滤阈值、不画框，所以同一张图和 odp infer run 的结果完全一致（FR-W14）。
+  这里不调用预测器、不过滤阈值、不画框，所以同一张图和 pitchside infer run 的结果完全一致（FR-W14）。
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from odp_api.errors import ApiError
 from pitchside_ads.infer.config import parse_infer_config
 from pitchside_ads.infer.frames import Frame
 from pitchside_ads.infer.service import InferPlan, plan_inference, predict_frame, render_frame
 from pitchside_ads.infer.sources.files import load_image
 from pitchside_ads.models.prediction import Detection
+from pitchside_api.errors import ApiError
 
 NO_MODEL_HINT = "先训练一个模型并在验证集上选好阈值，再在“模型”页选为当前模型"
 

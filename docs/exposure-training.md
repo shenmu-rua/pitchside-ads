@@ -47,12 +47,12 @@
 ```powershell
 uv run --no-sync python scripts/import_exposure.py cache/sources/exposure
 uv run --no-sync python scripts/import_exposure.py cache/sources/exposure --verify
-uv run --no-sync odp data check football-logo-ee
-uv run --no-sync odp data prepare football-logo-ee
-uv run --no-sync odp data verify football-logo-ee 2f4c5d36ca44 --deep
-uv run --no-sync odp data report football-logo-ee 2f4c5d36ca44
-uv run --no-sync odp train check football-logo-ee
-uv run --no-sync odp train run football-logo-ee
+uv run --no-sync pitchside data check football-logo-ee
+uv run --no-sync pitchside data prepare football-logo-ee
+uv run --no-sync pitchside data verify football-logo-ee 2f4c5d36ca44 --deep
+uv run --no-sync pitchside data report football-logo-ee 2f4c5d36ca44
+uv run --no-sync pitchside train check football-logo-ee
+uv run --no-sync pitchside train run football-logo-ee
 # 另两次预检和训练分别加 --set framework.seed=137 与 --set framework.seed=2026
 $model = 'football-logo-ee/train/<训练编号>'
 uv run --no-sync python scripts/verify_training.py $model

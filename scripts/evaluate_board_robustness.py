@@ -5,7 +5,7 @@ from __future__ import annotations
 import click
 from verify_football_eval import verify
 
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.eval import board_robustness as robustness
 from pitchside_ads.eval.gate import GateError
@@ -37,7 +37,7 @@ def main(ref, quick, full):
     try:
         result = evaluate(ref, "quick" if quick else "full")
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         TypeError,

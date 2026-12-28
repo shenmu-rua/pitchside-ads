@@ -1,4 +1,4 @@
-"""odp infer：按推理配置推理（ADR 0029、0030）。命令行只解析参数、调用推理流程、输出结果。"""
+"""pitchside infer：按推理配置推理（ADR 0029、0030）。命令行只解析参数、调用推理流程、输出结果。"""
 
 from dataclasses import replace
 

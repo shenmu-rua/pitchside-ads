@@ -13,7 +13,7 @@
 
 ## 调用与边界
 
-调用 `odp_api.football_trace.trace_acceptance(store, ...)`，传入服务已经持有的 `FootballStore`。受控本机调用层应校验读取权限，拒绝未知输入字段，禁止记录请求体或将输入附在 URL 上。查询不会创建验收服务、读取账户配置、恢复任务、提交签认、生成文件或联网。
+调用 `pitchside_api.football_trace.trace_acceptance(store, ...)`，传入服务已经持有的 `FootballStore`。受控本机调用层应校验读取权限，拒绝未知输入字段，禁止记录请求体或将输入附在 URL 上。查询不会创建验收服务、读取账户配置、恢复任务、提交签认、生成文件或联网。
 
 | 输入 | 规则 |
 | --- | --- |

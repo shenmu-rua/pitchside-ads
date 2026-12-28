@@ -33,6 +33,6 @@
 uv run --no-sync python -m pitchside_ads.cli.football_merge data/raw/cup --audit runs/cup-merge-01.json
 ```
 
-数据集配置选择 `source.format: football_merge`、`source.missing_label: unlabeled`、`split.method: preset`，类别与合并表一致。使用常规 `odp data check`、`prepare`、`verify --deep`、`report` 发布和复核版本，追加 `--split <已发布版本的 split.json>` 并换用新审计路径，核对全部样本身份和分区。合并清单不允许任意删样重分。若质检需要清洗，应在新来源版本上显式处理并重新审计。未核对前不能据此训练。
+数据集配置选择 `source.format: football_merge`、`source.missing_label: unlabeled`、`split.method: preset`，类别与合并表一致。使用常规 `pitchside data check`、`prepare`、`verify --deep`、`report` 发布和复核版本，追加 `--split <已发布版本的 split.json>` 并换用新审计路径，核对全部样本身份和分区。合并清单不允许任意删样重分。若质检需要清洗，应在新来源版本上显式处理并重新审计。未核对前不能据此训练。
 
 输出身份保留分区、比赛、来源和来源内身份。审计记录包含登记指纹、各来源原始内容指纹、全量样本指纹、各类计数和逐帧映射。相同图像即便重新命名或无损改封装也拒绝合并，先由人工裁决再建立新输入。此处按显示方向 RGB 像素核对精确重复，缩放和有损重编码还需平台 `near_duplicates` 检查及人工复核。只写入新审计文件，原始目录保持只读。

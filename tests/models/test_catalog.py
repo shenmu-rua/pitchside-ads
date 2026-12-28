@@ -68,7 +68,7 @@ def test_verify_weights_notices_a_replaced_file(make_model, workspace):
 
 
 def test_model_commands(make_model):
-    """odp model list / alias / show：列表按指标排序；show 核对权重，被替换时退出码 1。"""
+    """pitchside model list / alias / show：列表按指标排序；show 核对权重，被替换时退出码 1。"""
     make_model("20261214-100000-aaaa", mAP50=0.7, **{"mAP50-95": 0.4})
     card = make_model("20261214-110000-bbbb", mAP50=0.9, **{"mAP50-95": 0.5})
     runner = CliRunner()

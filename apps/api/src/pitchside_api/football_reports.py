@@ -11,12 +11,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from odp_api.config import MB
-from odp_api.errors import ApiError
-from odp_api.football_acceptance import AcceptanceService
-from odp_api.football_inputs import job_dir, local, regular, source_file, verified
-from odp_api.football_services import analysis_draft
-from odp_api.football_store import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.export import check_portable
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
+from pitchside_ads.football.registry import STAGES
+from pitchside_api.config import MB
+from pitchside_api.errors import ApiError
+from pitchside_api.football_acceptance import AcceptanceService
+from pitchside_api.football_inputs import job_dir, local, regular, source_file, verified
+from pitchside_api.football_services import analysis_draft
+from pitchside_api.football_store import (
     FootballStore,
     StoreConflict,
     StoreError,
@@ -27,10 +31,6 @@ from odp_api.football_store import (
     _now,
     _safe,
 )
-from pitchside_ads.common.errors import ConfigError
-from pitchside_ads.football.export import check_portable
-from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
-from pitchside_ads.football.registry import STAGES
 
 MAX_MANIFEST = 64 * MB
 MAX_REPORT = 56 * MB

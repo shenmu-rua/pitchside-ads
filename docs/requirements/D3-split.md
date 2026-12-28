@@ -29,7 +29,7 @@
 
 **包含**：通用指纹；划分结果；注册表第二版；hash、random、group、stratified、preset 五种划分方法；沿用数据自带的划分；各份各类计数与小类告警；
 导出 YOLO 训练格式并生成 `data.yaml`；分层指纹；数据集版本（目录、`dataset.json`、复用、核对）；`data/pipeline.py`；
-`odp data prepare / list / verify`；冻结测试集。
+`pitchside data prepare / list / verify`；冻结测试集。
 
 **不包含**：数据质检与清洗（D4，本阶段暂时假设数据是干净的）；文件哈希缓存（D4）；过采样（属于训练阶段，SRS FR-SPLIT-13 本期不做）。
 
@@ -54,10 +54,10 @@
 | FR-9 | 必须 | 分层指纹：原始、数据集、划分、处理；处理指纹由原始指纹、处理设置和处理逻辑的版本号算出 | FR-SPLIT-09 |
 | FR-10 | 必须 | 版本目录 `data/processed/<数据集>/<处理指纹前 12 位>/`，写完整后才出现；输入与设置不变时直接复用 | FR-SPLIT-10 |
 | FR-11 | 必须 | `dataset.json` 记录数据集、版本、各层指纹、处理设置、划分方法与参数、计数、告警、生成它的运行、处理逻辑版本 | FR-SPLIT-11 |
-| FR-12 | 必须 | `odp data prepare` 记录为一次运行；`odp data list` 列出版本；`odp data verify` 核对版本，`--deep` 逐个文件重算指纹 | FR-SPLIT-12 |
+| FR-12 | 必须 | `pitchside data prepare` 记录为一次运行；`pitchside data list` 列出版本；`pitchside data verify` 核对版本，`--deep` 逐个文件重算指纹 | FR-SPLIT-12 |
 | FR-13 | 应当 | 冻结测试集：`freeze_from` 指定一个已有版本，新版本沿用它的测试集 | FR-SPLIT-06 |
 | FR-14 | 必须 | 串联各步骤的流程放在 `data/pipeline.py`：它依赖功能子包，任何子包都不依赖它，由架构测试检查 | 2.5 约束 |
-| FR-15 | 必须 | 数据自带的划分（样本身份里的 train、valid、test 目录）可以用 preset 沿用，`odp data new` 发现自带划分时初稿默认写上；没有沿用时告警，说清原来测试集里有几张进了训练集。Roboflow 同一张原图的几个增强版本（文件名里有 `.rf.`）可以按原图分组，被分进不同的份时告警 | FR-SPLIT-14 |
+| FR-15 | 必须 | 数据自带的划分（样本身份里的 train、valid、test 目录）可以用 preset 沿用，`pitchside data new` 发现自带划分时初稿默认写上；没有沿用时告警，说清原来测试集里有几张进了训练集。Roboflow 同一张原图的几个增强版本（文件名里有 `.rf.`）可以按原图分组，被分进不同的份时告警 | FR-SPLIT-14 |
 
 ## 6. 数据接口约定
 
@@ -86,15 +86,15 @@ split:
 
 | 编号 | 前提 | 操作 | 预期 |
 | --- | --- | --- | --- |
-| AC-1 | 演示数据与配置已就位 | `uv run odp data prepare helmet` | 生成版本，输出版本编号、各份图片数与各类目标数、告警；记录一次运行 |
+| AC-1 | 演示数据与配置已就位 | `uv run pitchside data prepare helmet` | 生成版本，输出版本编号、各份图片数与各类目标数、告警；记录一次运行 |
 | AC-2 | 已完成 AC-1 | 再执行一次 | 提示复用已有版本，不重新处理 |
 | AC-3 | 已完成 AC-1 | 修改划分比例后执行 | 生成新的版本，旧版本保留 |
 | AC-4 | 演示数据 | 用 hash 划分，先划分 80 张，再加入其余样本后重新划分 | 原来 80 张的去向全部不变；random 划分则有大量变化 |
-| AC-5 | 已完成 AC-1 | 修改版本目录里的一个导出文件后 `uv run odp data verify helmet --deep` | 报告问题，退出码 1 |
-| AC-6 | 配置里把参数写成 `ratio` | `uv run odp data prepare helmet` | 错误提示“是不是想写 ratios”，退出码 1 |
+| AC-5 | 已完成 AC-1 | 修改版本目录里的一个导出文件后 `uv run pitchside data verify helmet --deep` | 报告问题，退出码 1 |
+| AC-6 | 配置里把参数写成 `ratio` | `uv run pitchside data prepare helmet` | 错误提示“是不是想写 ratios”，退出码 1 |
 | AC-7 | 已有一个版本 | 配置 `freeze_from` 为它后执行 prepare | 新版本的测试集与它完全一致 |
 | AC-8 | 全部完成 | `ruff format --check`、`ruff check`、`pytest`；`git log --oneline d2..d3` | 全部通过；每条提交符合格式，最新提交有标签 `d3` |
-| AC-9 | 带 train、valid、test 目录的数据 | `uv run odp data new`、`uv run odp data prepare` | 初稿写着 `split: {method: preset}`，三份和原来一致；删掉这一行再执行，告警说明原来 test 里有几张进了 train |
+| AC-9 | 带 train、valid、test 目录的数据 | `uv run pitchside data new`、`uv run pitchside data prepare` | 初稿写着 `split: {method: preset}`，三份和原来一致；删掉这一行再执行，告警说明原来 test 里有几张进了 train |
 
 ## 9. 完成定义
 

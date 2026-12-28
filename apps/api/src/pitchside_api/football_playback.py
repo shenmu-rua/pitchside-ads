@@ -10,18 +10,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from odp_api.errors import ApiError
-from odp_api.football_inputs import VIDEO_EXT, regular, verified
-from odp_api.football_store import StoreError
 from pitchside_ads.football.playback import (
     PlaybackError,
     PlaybackFrame,
     PlaybackSource,
     validate_target,
 )
+from pitchside_api.errors import ApiError
+from pitchside_api.football_inputs import VIDEO_EXT, regular, verified
+from pitchside_api.football_store import StoreError
 
 if TYPE_CHECKING:
-    from odp_api.football_jobs import FootballJobs
+    from pitchside_api.football_jobs import FootballJobs
 
 _CACHE = 8
 _SHA = re.compile("[0-9a-f]{64}")

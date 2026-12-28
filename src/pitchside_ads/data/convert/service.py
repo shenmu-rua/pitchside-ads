@@ -1,4 +1,4 @@
-"""转换服务：读取 → 统一表示 → 写出（odp data convert），以及生成数据集配置初稿（odp data new）。
+"""转换服务：读取 → 统一表示 → 写出（pitchside data convert），以及生成数据集配置初稿（pitchside data new）。
 
 转换结果写在 data/processed/<数据集>/ 下：样本清单 manifest.jsonl，目标格式在 convert/<格式>/。
 命令行只负责解析参数和输出，读哪个目录、用哪个读取器和写出器、结果放哪里，都在这里。
@@ -158,7 +158,7 @@ def convert_dataset(cfg: DatasetConfig, target: str) -> ConvertResult:
 
 
 CONFIG_TEMPLATE = """\
-# 数据集 {name} 的配置：由 odp data new 生成的初稿，确认无误后提交进 git。
+# 数据集 {name} 的配置：由 pitchside data new 生成的初稿，确认无误后提交进 git。
 # 这是人写的文件：程序只读，不会改写它。
 name: {name}
 {task_line}source:

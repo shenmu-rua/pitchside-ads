@@ -7,7 +7,7 @@ import stat
 from contextlib import contextmanager
 from pathlib import Path
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.paths import (
     ENV_HOME,
     MARKER,
@@ -18,7 +18,7 @@ from pitchside_ads.common.paths import (
 )
 
 
-class MaintenanceError(OdpError):
+class MaintenanceError(PitchsideError):
     """工作区正在维护、材料不一致，或不满足安全操作条件。"""
 
 
@@ -48,7 +48,7 @@ def workspace() -> Path:
     root = get_workspace()
     require(not str(root).startswith(("//", "\\\\")), "只允许本地工作区")
     checked(root / MARKER)
-    for path in (area_dir(".odp"), trash_dir(), history_file()):
+    for path in (area_dir(".pitchside"), trash_dir(), history_file()):
         checked(path, missing=True)
     return root
 
@@ -86,7 +86,7 @@ def checked(path: Path, *, missing=False, shared=False):
 def exclusive():
     """只有实际写入才创建锁文件。Windows 和 POSIX 锁均在句柄关闭时释放。"""
     workspace()
-    path = area_dir(".odp") / "maintenance.lock"
+    path = area_dir(".pitchside") / "maintenance.lock"
     checked(path, missing=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a+b") as lock:

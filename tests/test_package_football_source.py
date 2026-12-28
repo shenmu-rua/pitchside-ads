@@ -18,6 +18,14 @@ def test_normal_path_rejects_escape() -> None:
         source._normal_path("../secret.txt")
 
 
+def test_incomplete_source_tree_cannot_be_packaged(tmp_path, monkeypatch):
+    paths = ("scripts/package_football_source.py", "src/pitchside_ads/__init__.py")
+    tree = "".join(f"100644 blob {'a' * 40}\t{path}\0" for path in paths)
+    monkeypatch.setattr(source, "_git", lambda *_: tree.encode())
+    with pytest.raises(source.DeliveryError, match="pitchside_api"):
+        source._entries(tmp_path, "b" * 40)
+
+
 @pytest.mark.parametrize(
     "name", ["var/private/football-llm.dpapi", ".env", "var/football/football.sqlite3"]
 )

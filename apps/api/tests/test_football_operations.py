@@ -10,11 +10,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from odp_api import football_operations as ops
-from odp_api import football_recovery as recovery
-from odp_api.football_acceptance import AcceptanceService
-from odp_api.football_operations import FootballOperations
-from odp_api.football_store import (
+from pitchside_api import football_operations as ops
+from pitchside_api import football_recovery as recovery
+from pitchside_api.football_acceptance import AcceptanceService
+from pitchside_api.football_operations import FootballOperations
+from pitchside_api.football_store import (
     SCHEMA_VERSION,
     FootballStore,
     StoreError,

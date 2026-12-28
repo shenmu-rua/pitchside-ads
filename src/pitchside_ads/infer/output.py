@@ -16,7 +16,7 @@ from typing import Any, Protocol
 
 from PIL import Image
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.registry import Registry, import_all
 from pitchside_ads.infer.frames import Frame
 from pitchside_ads.models.prediction import Detection
@@ -24,7 +24,7 @@ from pitchside_ads.models.prediction import Detection
 OUTPUTS = Registry("输出")
 
 
-class OutputError(OdpError):
+class OutputError(PitchsideError):
     """输出用不了：依赖没装、文件写不了……"""
 
 

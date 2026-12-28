@@ -1,6 +1,6 @@
 //! Detail pages operate on the selected report revision. No score is invented for an inactive stage.
 use super::*;
-use odp_desktop::timeline::Sample;
+use pitchside_desktop::timeline::Sample;
 
 fn label(v: &Value) -> &str {
     v.as_str().unwrap_or("—")

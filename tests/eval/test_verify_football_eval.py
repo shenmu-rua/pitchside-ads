@@ -9,7 +9,7 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import (
     read_json,
     read_jsonl,
@@ -175,7 +175,7 @@ def test_tampering_is_rejected(boards, masks, case):
         )
     if case not in {"summary", "lineage"}:
         _save(folder, val)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         verify(val["ref"])
 
 

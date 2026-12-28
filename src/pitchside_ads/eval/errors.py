@@ -1,4 +1,4 @@
-"""odp eval errors 的工作：读一次评估的预测，做错误分析，画出错误最多的样例图（ADR 0026）。"""
+"""pitchside eval errors 的工作：读一次评估的预测，做错误分析，画出错误最多的样例图（ADR 0026）。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from pitchside_ads.common.draw import DrawBox, draw_boxes, find_font
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, write_json
 from pitchside_ads.common.paths import get_workspace
 from pitchside_ads.common.runs import find_run
@@ -26,7 +26,7 @@ from pitchside_ads.models.prediction import Detection
 ERRORS_DIR = "errors"
 
 
-class NotAnEvaluationError(OdpError):
+class NotAnEvaluationError(PitchsideError):
     """给的运行不是一次完成了的评估。"""
 
 
@@ -43,7 +43,8 @@ def load_evaluation(
     folder = get_workspace() / record["dir"]
     if record.get("stage") != "eval" or not (folder / METRICS).is_file():
         raise NotAnEvaluationError(
-            f"{record['ref']} 不是一次完成了的评估", hint="用 odp runs list --stage eval 查看评估"
+            f"{record['ref']} 不是一次完成了的评估",
+            hint="用 pitchside runs list --stage eval 查看评估",
         )
     metrics = read_json(folder / METRICS)
     name, _, ref_version = metrics["dataset"].partition("@")
@@ -110,7 +111,7 @@ def _display_names(dataset: str, classes: list[str]) -> dict[str, str]:
         return {c: c for c in classes}
     try:
         display = load_dataset_config(dataset).display_names
-    except OdpError:
+    except PitchsideError:
         display = {}
     return {c: display.get(c, c) for c in classes}
 

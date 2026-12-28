@@ -76,7 +76,7 @@ def find_run(key: str) -> dict[str, Any]:
     if not matches:
         raise RunNotFoundError(
             f"找不到运行“{key}”",
-            hint="用 odp runs list 查看全部运行；可以写完整引用、运行编号或编号的前几位",
+            hint="用 pitchside runs list 查看全部运行；可以写完整引用、运行编号或编号的前几位",
         )
     examples = "、".join(r["ref"] for r in matches[:3])
     raise RunNotFoundError(

@@ -52,7 +52,7 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 | 编号 | 级别 | 需求 | SRS |
 | --- | --- | --- | --- |
 | FR-W1 | M | **前置改动（核心库）**：登记区域 `var/`（不可清理、不按数据集分）并加进 `.gitignore`；与桌面端 FR-D1 相同，已经做过就跳过 | FR-APP-05 |
-| FR-W2 | M | **前置改动（仓库）**：根目录 `pyproject.toml` 有 `[tool.uv.workspace]`；`apps/api` 是成员（发布名 `odp-api`，包名 `odp_api`，命令 `odp-api`），共用一份 `uv.lock`；FastAPI 等依赖只在 `apps/api/pyproject.toml` 里；`uv sync --package odp-api` 不安装 PySide6 | IF-APP-04 |
+| FR-W2 | M | **前置改动（仓库）**：根目录 `pyproject.toml` 有 `[tool.uv.workspace]`；`apps/api` 是成员（发布名 `pitchside-api`，包名 `pitchside_api`，命令 `pitchside-api`），共用一份 `uv.lock`；FastAPI 等依赖只在 `apps/api/pyproject.toml` 里；`uv sync --package pitchside-api` 不安装 PySide6 | IF-APP-04 |
 | FR-W3 | M | 后端启动时加载“当前模型”（上次选择的；没有时取 `list_models()` 里第一个阈值齐全的），用核心库准备好推理（`plan_inference`），之后每次检测复用它，不重复加载 | FR-APP-02 |
 | FR-W4 | M | 单图检测：上传一张图（jpg、png，不超过 10 MB），返回检测结果（类别、显示名、置信度、框）、是否违规、画好框的图片地址；同时写一条历史记录 | FR-APP-02 |
 | FR-W5 | M | 批量检测：上传多张图或一个 zip（不超过 500 张），立即返回任务编号；后台按顺序检测，可以查询进度（总数、已完成、失败数）和结果；每张图各写一条历史记录，标明所属任务 | FR-APP-02 |
@@ -60,12 +60,12 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 | FR-W7 | M | 历史记录保存检测当时的模型引用、显示名、后端和每类阈值；之后切换模型不改变已有记录 | FR-APP-06 |
 | FR-W8 | M | 统计：按天（可选按周）统计检测张数、违规张数、违规率，可以按模型筛选；时间范围默认最近 30 天 | FR-APP-02 |
 | FR-W9 | M | 模型：列出全部模型（只读模型说明，不加载权重；显示名、别名、数据集、mAP50、阈值是否齐全、是否当前模型）；切换当前模型（阈值不齐的模型不能选，返回原因） | FR-APP-02 |
-| FR-W10 | M | 接口路径以 `/api/v1/` 开头；接口文档（OpenAPI）由 FastAPI 自动生成；错误响应是 JSON，包含 `message` 和 `hint`；核心库的 `OdpError` 统一转换成这种格式 | IF-APP-01～03 |
+| FR-W10 | M | 接口路径以 `/api/v1/` 开头；接口文档（OpenAPI）由 FastAPI 自动生成；错误响应是 JSON，包含 `message` 和 `hint`；核心库的 `PitchsideError` 统一转换成这种格式 | IF-APP-01～03 |
 | FR-W11 | M | 前端只通过接口访问数据，不读工作区里的文件；TypeScript 类型由接口文档自动生成（例如 `openapi-typescript`），生成的文件提交进仓库；类型检查是持续集成的一步 | FR-APP-03、IF-APP-02 |
 | FR-W12 | M | 前端页面：检测（拖拽上传单图，显示画好的图和结果列表）、批量（上传、进度、结果）、历史（筛选、分页、详情）、统计（折线或柱状图）、模型（列表、当前模型、切换） | FR-APP-02 |
 | FR-W13 | M | 数据放在 `var/api/`：数据库 `var/api/app.db`（SQLite），上传的原图和画好的图按日期分目录保存在 `var/api/images/`；文件名由程序生成（不用上传时的文件名） | FR-APP-05 |
-| FR-W14 | M | 一致性：同一张图、同一个模型和阈值，Web 端的检测结果与 `odp infer run` 完全一致（写成测试） | FR-APP-04 |
-| FR-W15 | M | 架构测试：核心库不导入 `odp_api`；`odp_api` 只导入第 6 节列出的核心库模块，不导入 `pitchside_ads.cli`、`odp_desktop`、PySide6，不直接导入任何预测器的实现 | IF-APP-04 |
+| FR-W14 | M | 一致性：同一张图、同一个模型和阈值，Web 端的检测结果与 `pitchside infer run` 完全一致（写成测试） | FR-APP-04 |
+| FR-W15 | M | 架构测试：核心库不导入 `pitchside_api`；`pitchside_api` 只导入第 6 节列出的核心库模块，不导入 `pitchside_ads.cli`、`pitchside_desktop`、PySide6，不直接导入任何预测器的实现 | IF-APP-04 |
 | FR-W16 | S | 统计与历史页面可以导出 CSV | — |
 | FR-W17 | C | 端到端测试（Playwright）覆盖“上传一张图、看到结果、在历史里找到它” | — |
 
@@ -76,7 +76,7 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 | 用途 | 核心库接口 |
 | --- | --- |
 | 工作区与 var/ | `pitchside_ads.common.paths`：`get_workspace()`、`area_dir("var")` |
-| 错误 | `pitchside_ads.common.errors.OdpError`（`message`、`hint`） |
+| 错误 | `pitchside_ads.common.errors.PitchsideError`（`message`、`hint`） |
 | 模型 | `pitchside_ads.models.catalog`：`list_models()`、`find_model(name)`；`ModelEntry.card` 的字段 |
 | 准备推理 | `pitchside_ads.infer.config.parse_infer_config(…)`（帧源随便写一个，后端不用它读帧）；`pitchside_ads.infer.service.plan_inference(config)` |
 | 单张图检测 | 先把上传的原图存进 `var/api/images/`，再用 `pitchside_ads.infer.frames.Frame(image, 0, 0.0, 文件名, path=保存的路径)` 包装（图像用下一行的 `load_image` 读入），调用 `pitchside_ads.infer.service.predict_frame(plan, frame)` 与 `render_frame(plan, frame, detections)`。带上 path，预测器拿到的输入与命令行的图片帧源完全相同，FR-W14 才能成立。`plan.thresholds` 就是要写进历史的阈值 |
@@ -139,12 +139,12 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 | 性能 | 参考机上单图检测（不含上传时间）不超过 1 秒；模型列表 1 秒内返回（NFR-PERF-02） |
 | 可靠 | 批量任务中某张图坏了只记为失败，其余继续；后端重启后已完成的记录不丢；进行中的任务标为失败并可以重新提交 |
 | 安全 | 默认只监听 127.0.0.1；上传大小和数量有上限；只接受 Pillow 能打开的图片；文件名由程序生成，防止路径穿越 |
-| 可移植 | 后端在 Windows、Linux 上都能运行；只装 `odp-api` 时不安装 PySide6 |
+| 可移植 | 后端在 Windows、Linux 上都能运行；只装 `pitchside-api` 时不安装 PySide6 |
 | 可测试 | 无显卡、未装训练框架的电脑上全部测试通过（用 demo 模型） |
 
 ## 11. 测试要求
 
-- 后端：`apps/api/tests/`，用 FastAPI 的 `TestClient`；夹具参考 `tests/infer/conftest.py` 的 `demo_model`、`labeled_images`；每个测试用临时工作区（`ODP_HOME` 指向临时目录，平台的 `workspace` 夹具就是这样做的）。根目录的 `uv run pytest` 也要跑到这些测试。
+- 后端：`apps/api/tests/`，用 FastAPI 的 `TestClient`；夹具参考 `tests/infer/conftest.py` 的 `demo_model`、`labeled_images`；每个测试用临时工作区（`PITCHSIDE_HOME` 指向临时目录，平台的 `workspace` 夹具就是这样做的）。根目录的 `uv run pytest` 也要跑到这些测试。
 - 至少覆盖：每个接口的正常与出错路径；错误响应的 `message`、`hint`；单图检测写历史；批量任务的进度与单张失败；
   切换模型后旧记录不变（FR-W7）；统计的计算（手算的小例子）；上传限制与非图片文件；FR-W14 的一致性；FR-W15 的架构测试。
 - 接口约定：持续集成里先生成接口文档和前端类型，再检查生成结果与仓库里的一致（`git diff --exit-code`），然后跑前端类型检查。
@@ -159,9 +159,9 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 | AC-3 | 有历史记录 | 切换模型后查看旧记录 | 旧记录的模型、阈值、判定不变 |
 | AC-4 | 一周的数据 | 打开统计 | 每天的检测张数与违规率正确（与数据库手算一致） |
 | AC-5 | 后端改了一个字段名 | 重新生成类型并做前端类型检查 | 类型检查报错，指出用到旧字段的位置 |
-| AC-6 | 同一张图 | Web 端与 `odp infer run` 各检测一次 | 检测结果完全一致 |
-| AC-7 | `odp reset --yes` | 清理工作区 | `var/api/` 下的数据库和图片都还在 |
-| AC-8 | 全部完成 | `uv sync --package odp-api`；`ruff format --check`、`ruff check`、`pytest`；前端类型检查与测试 | 全部通过；没有安装 PySide6 |
+| AC-6 | 同一张图 | Web 端与 `pitchside infer run` 各检测一次 | 检测结果完全一致 |
+| AC-7 | `pitchside reset --yes` | 清理工作区 | `var/api/` 下的数据库和图片都还在 |
+| AC-8 | 全部完成 | `uv sync --package pitchside-api`；`ruff format --check`、`ruff check`、`pytest`；前端类型检查与测试 | 全部通过；没有安装 PySide6 |
 
 ## 13. 实施计划：里程碑与编程智能体的使用
 
@@ -169,7 +169,7 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 
 | 里程碑 | 内容 | 怎么验收 |
 | --- | --- | --- |
-| M1 | FR-W1、W2：var/ 区域（如未做）、`apps/api` 骨架、uv 工作区、`/api/v1/health`、FR-W15 架构测试 | `uv run odp-api` 启动；health 返回版本；架构测试通过 |
+| M1 | FR-W1、W2：var/ 区域（如未做）、`apps/api` 骨架、uv 工作区、`/api/v1/health`、FR-W15 架构测试 | `uv run pitchside-api` 启动；health 返回版本；架构测试通过 |
 | M2 | FR-W3、W9、W10：检测器对象（加载一次、串行预测）、模型列表与切换、统一的错误响应 | 接口测试；切换到阈值不齐的模型返回 409 |
 | M3 | FR-W4、W7、W13、第 8 节的数据库：单图检测与历史写入 | 单图检测测试；var/api/ 下有库和图片 |
 | M4 | FR-W5：批量任务与进度 | 坏图不影响其余；进度正确 |
@@ -187,7 +187,7 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 1. 先给出接口与数据表设计、测试清单，等我确认后再写代码。
 2. 只用第 6 节列出的核心库接口；需要别的接口时先停下来问我。
 3. 所有检测经过同一个检测器对象，串行执行；不在请求处理函数里直接调用预测器。
-4. 错误一律返回 {message, hint}；核心库的 OdpError 统一转换。
+4. 错误一律返回 {message, hint}；核心库的 PitchsideError 统一转换。
 5. 每写完一部分就跑 uv run ruff format、uv run ruff check、uv run pytest，全部通过再继续。
 6. 不写 print，不用 pip，不手改 uv.lock。
 ```
@@ -196,12 +196,12 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 
 | 偏差 | 典型表现 | 怎么发现 |
 | --- | --- | --- |
-| 在后端重写推理 | `YOLO(...)`、`onnxruntime` 出现在 `odp_api` 里 | 架构测试；搜索代码 |
+| 在后端重写推理 | `YOLO(...)`、`onnxruntime` 出现在 `pitchside_api` 里 | 架构测试；搜索代码 |
 | 每次请求加载一次模型 | 请求处理函数里调用 `plan_inference` | 单图检测要好几秒 |
 | 并发调用预测器 | 多个请求同时进预测器，结果偶尔错乱 | 代码评审；并发测试 |
 | 历史只存模型名 | 切换模型后旧记录的判定变了 | AC-3 |
 | 前端手写类型 | `interface Record { … }` 手写在组件里 | 改字段后类型检查不报错 |
-| 数据放错地方 | 数据库放在 `runs/` 或代码目录里 | `odp reset` 之后历史没了 |
+| 数据放错地方 | 数据库放在 `runs/` 或代码目录里 | `pitchside reset` 之后历史没了 |
 | 用上传的文件名存文件 | `../../etc/passwd` 之类的名字 | 安全测试 |
 
 ## 14. 待定事项

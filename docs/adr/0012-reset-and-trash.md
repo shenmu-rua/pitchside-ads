@@ -9,14 +9,14 @@
 清理到一半出错，还会留下“删了一半”的状态，事后说不清删到了哪里。
 
 ## 决定
-- 区域表 `paths.AREAS` 登记工作区的每个区域：能否清理、是否按数据集分目录。`odp init` 按表建齐区域，
+- 区域表 `paths.AREAS` 登记工作区的每个区域：能否清理、是否按数据集分目录。`pitchside init` 按表建齐区域，
   清理只处理登记为可清理的区域（白名单）。新的生成区先登记、再加进 `.gitignore`，然后才能写入。
 - 受保护路径 `paths.PROTECTED` 与区域表分开维护，作为第二道防线：工作区根目录、工作区之外、标记文件、
-  `.odp/`、代码仓库（`.git`）。生成计划、执行移动、恢复之前各检查一次。
-- `odp reset --dataset <名称>` 或 `--all` 默认 dry-run，只列出将要处理的内容；加 `--yes` 才执行。
-- 执行时移入回收区 `.odp/trash/<编号>/`：先写清单，再逐项移动（同一磁盘内的改名）；出错或 Ctrl+C 时按清单回滚。
-  `odp trash list / restore / empty` 分别查看、恢复（与新内容合并，同名不覆盖）、永久删除（同样默认 dry-run）。
-- 清理、恢复、清空不是运行，不使用 `start_run`；记录追加到 `.odp/history.jsonl`。`.odp/` 永不清理。
+  `.pitchside/`、代码仓库（`.git`）。生成计划、执行移动、恢复之前各检查一次。
+- `pitchside reset --dataset <名称>` 或 `--all` 默认 dry-run，只列出将要处理的内容；加 `--yes` 才执行。
+- 执行时移入回收区 `.pitchside/trash/<编号>/`：先写清单，再逐项移动（同一磁盘内的改名）；出错或 Ctrl+C 时按清单回滚。
+  `pitchside trash list / restore / empty` 分别查看、恢复（与新内容合并，同名不覆盖）、永久删除（同样默认 dry-run）。
+- 清理、恢复、清空不是运行，不使用 `start_run`；记录追加到 `.pitchside/history.jsonl`。`.pitchside/` 永不清理。
 - 清理功能是第一个功能模块 `pitchside_ads.reset`，只依赖基础层。模块里按职责分文件，一个文件对应一个说得出名字的概念：
   `plan`（清理计划）、`trash`（回收区的一批：布局、清单、查看、查找、搬动）、`clean`（移入与回滚）、
   `restore`（恢复）、`empty`（清空）、`history`（操作历史）；属于整个模块的错误放在 `errors`。
@@ -38,6 +38,6 @@
 ## 后果
 - 每个阶段新增生成区都要在区域表登记一行。忘记登记的目录不会被清理（安全的失败方向）；
   可清理的区域没写进 `.gitignore`，测试会失败。
-- 回收区占用磁盘，需要定期执行 `odp trash empty`。
-- 进程被强制结束时来不及回滚，清单停在“未完成”，需要用户执行一次 `odp trash restore`。
+- 回收区占用磁盘，需要定期执行 `pitchside trash empty`。
+- 进程被强制结束时来不及回滚，清单停在“未完成”，需要用户执行一次 `pitchside trash restore`。
 - 以后给回收区加新的操作，新建一个文件，复用 `trash.py` 里的批次与清单，不往已有的文件里堆。

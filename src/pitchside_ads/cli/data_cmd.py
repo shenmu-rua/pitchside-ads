@@ -1,4 +1,4 @@
-"""odp data：管理数据集：配置初稿、格式转换（ADR 0013），准备数据集版本（ADR 0015～0017）。"""
+"""pitchside data：管理数据集：配置初稿、格式转换（ADR 0013），准备数据集版本（ADR 0015～0017）。"""
 
 import click
 
@@ -74,7 +74,9 @@ def new_cmd(name: str, fmt: str, source: str | None) -> None:
 def convert_cmd(name: str, target: str) -> None:
     """把数据集读成统一表示，写出样本清单和目标格式。"""
     cfg = load_dataset_config(name)
-    with start_run("data", dataset=name, command=f"odp data convert {name} --to {target}") as run:
+    with start_run(
+        "data", dataset=name, command=f"pitchside data convert {name} --to {target}"
+    ) as run:
         result = convert_dataset(cfg, target)
         run.summary.update(
             action="convert",
@@ -100,7 +102,7 @@ def convert_cmd(name: str, target: str) -> None:
 def prepare_cmd(name: str) -> None:
     """准备数据集版本：读取、划分、导出训练格式；输入和设置都没变时直接复用。"""
     cfg = load_dataset_config(name)
-    with start_run("data", dataset=name, command=f"odp data prepare {name}") as run:
+    with start_run("data", dataset=name, command=f"pitchside data prepare {name}") as run:
         try:
             result = prepare(cfg, run=run)
         except QualityError as exc:  # 先列出问题，再按统一的格式报错
@@ -153,7 +155,7 @@ def list_cmd(name: str) -> None:
     """列出数据集的全部版本，新的在前。"""
     versions = list_versions(name)
     if not versions:
-        click.echo(f"数据集 {name} 还没有版本：执行 odp data prepare {name} 生成")
+        click.echo(f"数据集 {name} 还没有版本：执行 pitchside data prepare {name} 生成")
         return
     rows = []
     for v in versions:
@@ -188,7 +190,7 @@ def _target_version(name, version):
         versions = list_versions(name)
         if not versions:
             raise VersionNotFoundError(
-                f"数据集 {name} 还没有任何版本", hint=f"先执行 odp data prepare {name}"
+                f"数据集 {name} 还没有任何版本", hint=f"先执行 pitchside data prepare {name}"
             )
         return versions[0]
     return find_version(name, version)
@@ -201,7 +203,7 @@ def report_cmd(name: str, version: str | None) -> None:
     """从已发布版本生成分布分析和质检处置报告，省略版本时使用最新版本。"""
     target = _target_version(name, version)
     with start_run(
-        "report", dataset=name, command=f"odp data report {name} {target.version}"
+        "report", dataset=name, command=f"pitchside data report {name} {target.version}"
     ) as run:
         generate_reports(target, run)
         click.echo(f"数据分布与质检报告：{_rel(run.dir)}")
@@ -219,7 +221,7 @@ def _verify(name, target, deep):
         click.echo(f"  - {problem}")
     raise VersionCheckError(
         f"版本 {target.version} 核对没有通过，发现 {len(problems)} 个问题",
-        hint=f"不要用这个版本训练；执行 odp data prepare {name} 生成新的版本",
+        hint=f"不要用这个版本训练；执行 pitchside data prepare {name} 生成新的版本",
     )
 
 
@@ -254,7 +256,7 @@ def issues_table(report: Report, limit: int = 20, handled=None) -> list[str]:
 def check_cmd(name: str, light_only: bool) -> None:
     """前置质检：列出问题和建议动作，不生成版本。有清洗处理不了的错误时退出码为 1。"""
     cfg = load_dataset_config(name)
-    command = f"odp data check {name}" + (" --light" if light_only else "")
+    command = f"pitchside data check {name}" + (" --light" if light_only else "")
     with start_run("data", dataset=name, command=command) as run:
         try:
             report = check_dataset(cfg, run=run, light_only=light_only)

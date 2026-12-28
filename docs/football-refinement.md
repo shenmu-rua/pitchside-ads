@@ -55,8 +55,8 @@
 $flags = @("football-board-sn-refine", "--set", "trainer.params.parent=$parent",
     "--set", "trainer.params.parent_sha256=$digest", "--set", "framework.seed=42",
     "--set", "framework.phase=true", "--set", "framework.imgsz=1536")
-uv run --no-sync odp train check @flags
-if ($LASTEXITCODE -eq 0) { uv run --no-sync odp train run @flags }
+uv run --no-sync pitchside train check @flags
+if ($LASTEXITCODE -eq 0) { uv run --no-sync pitchside train run @flags }
 ```
 
 - `tune` 使用默认配置。只加 `phase=true` 为 `phase`，只加 `imgsz=1536` 为 `large`。各选项均为 `framework` 字段。

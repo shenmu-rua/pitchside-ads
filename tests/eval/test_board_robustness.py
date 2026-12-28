@@ -11,7 +11,7 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, write_json
 from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
 from pitchside_ads.common.paths import runs_dir
@@ -305,7 +305,7 @@ def test_failed_replay_produces_no_scores(boards, validation, script, runner, is
             return original(image)
 
         runner.predict_masks = edit
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         script["evaluate"](validation["ref"], "full")
     (failed,) = (runs_dir() / "board-fixture" / robust.STAGE).iterdir()
     assert read_json(failed / "run.json")["status"] == "failed"
@@ -352,7 +352,7 @@ def test_reject_cross_partition_simulation_or_tamper(
     write_json(folder / "run.json", info)
     if issue != "stale":
         monkeypatch.setattr(robust, "check_gate", pytest.fail)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         script["evaluate"](validation["ref"], "quick")
     assert not runner.images and not runner.params
     assert not (runs_dir() / "board-fixture" / robust.STAGE).exists()

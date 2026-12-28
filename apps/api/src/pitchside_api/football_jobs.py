@@ -16,9 +16,14 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps
 
-from odp_api.config import MAX_IMAGE_BYTES, MAX_PIXELS, MB
-from odp_api.errors import ApiError
-from odp_api.football_inputs import (
+from pitchside_ads.common.fileio import atomic_write_bytes
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
+from pitchside_ads.football.exposure import Rate, Rules
+from pitchside_ads.football.media import MediaReader, open_media
+from pitchside_api.config import MAX_IMAGE_BYTES, MAX_PIXELS, MB
+from pitchside_api.errors import ApiError
+from pitchside_api.football_inputs import (
     IMAGE_EXT,
     VIDEO_EXT,
     Upload,
@@ -28,8 +33,8 @@ from odp_api.football_inputs import (
     stream_presets,
     upload,
 )
-from odp_api.football_models import FootballModels
-from odp_api.football_reports import (
+from pitchside_api.football_models import FootballModels
+from pitchside_api.football_reports import (
     MAX_MANIFEST,
     MAX_REPORT,
     FootballReports,
@@ -38,12 +43,7 @@ from odp_api.football_reports import (
     summarize,
     text,
 )
-from odp_api.football_store import StoreConflict, StoreError, _json, _safe
-from pitchside_ads.common.fileio import atomic_write_bytes
-from pitchside_ads.common.fingerprint import canonical_json
-from pitchside_ads.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
-from pitchside_ads.football.exposure import Rate, Rules
-from pitchside_ads.football.media import MediaReader, open_media
+from pitchside_api.football_store import StoreConflict, StoreError, _json, _safe
 
 _MAX_MS = 3 * 60 * 60 * 1000
 _MAX_FPS = 30

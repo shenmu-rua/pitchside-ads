@@ -13,12 +13,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
-from odp_api.config import MAX_IMAGE_BYTES, MB
-from odp_api.errors import ApiError
-from odp_api.storage import check_image
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.football.media import _check_file, stream_source
+from pitchside_api.config import MAX_IMAGE_BYTES, MB
+from pitchside_api.errors import ApiError
+from pitchside_api.storage import check_image
 
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")
 IMAGE_EXT = (".jpg", ".jpeg", ".png")
@@ -80,7 +80,7 @@ def stream_presets(streams: dict[str, str] | None) -> dict:
     """在构造服务时一次性校验运维配置。只向服务返回不显示地址的来源对象。"""
     try:
         if streams is None:
-            raw = os.getenv("ODP_FOOTBALL_STREAMS") or "{}"
+            raw = os.getenv("PITCHSIDE_FOOTBALL_STREAMS") or "{}"
             if len(raw) > 128 * 1024:
                 raise ValueError
             streams = json.loads(raw, object_pairs_hook=_unique)
@@ -97,7 +97,7 @@ def stream_presets(streams: dict[str, str] | None) -> dict:
                 raise ValueError
             result[alias] = stream_source(alias, streams)
         return result
-    except (ValueError, OdpError, RecursionError):
+    except (ValueError, PitchsideError, RecursionError):
         raise ApiError(503, "直播别名配置无效，请检查本机服务配置") from None
 
 
@@ -156,7 +156,7 @@ def _inspect(path: Path, suffix: str, image: bool) -> None:
         return
     try:
         _check_file(path)
-    except OdpError:
+    except PitchsideError:
         raise ApiError(415, "无法识别本地独立影片，拒绝播放列表和外部媒体引用") from None
 
 

@@ -17,9 +17,9 @@ from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 from zlib import error as ZlibError
 
-from odp_api import football_acceptance as acceptance
-from odp_api import football_operations as operations
-from odp_api import football_store as store
+from pitchside_api import football_acceptance as acceptance
+from pitchside_api import football_operations as operations
+from pitchside_api import football_store as store
 
 _MIB = 1024**2
 DEFAULT_LIMIT = 16 * 1024**3

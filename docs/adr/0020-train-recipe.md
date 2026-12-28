@@ -8,11 +8,11 @@
 逐个校验，框架一升级就过时了，平台永远在追着框架改。
 
 ## 决定
-- 训练只通过配方 `configs/train/<名称>.yaml` 与 `odp train` 进行。配方分 dataset、trainer、framework、tracking 四段；
+- 训练只通过配方 `configs/train/<名称>.yaml` 与 `pitchside train` 进行。配方分 dataset、trainer、framework、tracking 四段；
   平台只校验 dataset、trainer、tracking，framework 原样交给训练器，由训练框架自己检查。
 - 参数三层合并：框架默认值 → 配方 → `--set 键=值`；配方与 `--set` 改动的每一项都记成覆盖项（键、原值、新值、来源），写进 `run.json`。
 - 运行目录保存实际生效的完整配置 `config.yaml`，数据集锁定成完整的版本编号；`run.json` 的输入记下数据集版本、数据集指纹、生成数据的运行、配方指纹。
-- `odp train rerun` 读运行目录里的 `config.yaml` 复现，不读配方文件，也不按 latest 重新解析。
+- `pitchside train rerun` 读运行目录里的 `config.yaml` 复现，不读配方文件，也不按 latest 重新解析。
 
 ## 备选方案
 - 平台定义一个包含全部框架参数的配置类：太重，框架一升级就过时。

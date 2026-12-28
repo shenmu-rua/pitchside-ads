@@ -60,7 +60,7 @@ def restore(key: str, *, command: str) -> RestoreResult:
         if reason is not None:
             raise ProtectedPathError(
                 f"清单里的原位置 {item['rel']} 受保护：{reason}",
-                hint=f"检查 .odp/trash/{batch.id}/{trash.MANIFEST} 是否被改坏；这次没有恢复任何内容",
+                hint=f"检查 .pitchside/trash/{batch.id}/{trash.MANIFEST} 是否被改坏；这次没有恢复任何内容",
             )
 
     restored: list[str] = []

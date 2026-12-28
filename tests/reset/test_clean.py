@@ -13,7 +13,7 @@ from pitchside_ads.reset.plan import build_plan
 
 
 def test_items_move_into_trash_keeping_relative_paths(workspace, make_run):
-    """每一项移进 .odp/trash/<编号>/files/，保持原来的相对路径；其他数据集和区域目录不动。"""
+    """每一项移进 .pitchside/trash/<编号>/files/，保持原来的相对路径；其他数据集和区域目录不动。"""
     run = make_run("helmet")
     make_run("vest")
     batch = move_to_trash(build_plan(dataset="helmet"), command="test")
@@ -40,7 +40,7 @@ def test_manifest_is_written_before_anything_moves(workspace, make_run, monkeypa
     real_move = trash.move_entry
 
     def spy(source, target):
-        [manifest] = (workspace / ".odp" / "trash").glob(f"*/{trash.MANIFEST}")
+        [manifest] = (workspace / ".pitchside" / "trash").glob(f"*/{trash.MANIFEST}")
         seen.append(read_json(manifest)["items"][0]["state"])
         real_move(source, target)
 
@@ -52,10 +52,12 @@ def test_manifest_is_written_before_anything_moves(workspace, make_run, monkeypa
 def test_history_records_the_operation(workspace, make_run):
     """操作历史追加一行：动作、命令、范围、回收区编号、结果。"""
     make_run("helmet")
-    batch = move_to_trash(build_plan(dataset="helmet"), command="odp reset --dataset helmet --yes")
+    batch = move_to_trash(
+        build_plan(dataset="helmet"), command="pitchside reset --dataset helmet --yes"
+    )
     [record] = read_jsonl(paths.history_file())
     assert record["action"] == "reset"
-    assert record["command"] == "odp reset --dataset helmet --yes"
+    assert record["command"] == "pitchside reset --dataset helmet --yes"
     assert record["trash_id"] == batch.id
     assert record["scope"] == "dataset:helmet"
     assert record["result"] == "ok"
@@ -75,7 +77,7 @@ def test_protected_item_is_refused_before_moving(workspace, make_run):
     with pytest.raises(ProtectedPathError):
         move_to_trash(plan, command="test")
     assert (workspace / "runs" / "helmet").is_dir()
-    assert not (workspace / ".odp" / "trash").exists()
+    assert not (workspace / ".pitchside" / "trash").exists()
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows 上创建软链接需要额外权限")
@@ -103,7 +105,7 @@ def test_failure_midway_rolls_everything_back(workspace, make_run, fail_moves):
     assert "放回了原处" in caught.value.hint
     assert (workspace / "runs" / "_workspace").is_dir()
     assert (workspace / "runs" / "helmet").is_dir()
-    assert list((workspace / ".odp" / "trash").iterdir()) == []
+    assert list((workspace / ".pitchside" / "trash").iterdir()) == []
     [record] = read_jsonl(paths.history_file())
     assert record["result"] == "rolled_back"
     assert "PermissionError" in record["error"]
@@ -129,7 +131,7 @@ def test_failed_rollback_keeps_the_batch(workspace, make_run, fail_moves):
     with pytest.raises(TrashError) as caught:
         move_to_trash(build_plan(all_areas=True), command="test")
     assert trash.MANIFEST in caught.value.hint
-    [batch_dir] = (workspace / ".odp" / "trash").iterdir()
+    [batch_dir] = (workspace / ".pitchside" / "trash").iterdir()
     assert read_json(batch_dir / trash.MANIFEST)["status"] == "moving"
     assert (batch_dir / "files" / "runs" / "_workspace").is_dir()
     assert read_jsonl(paths.history_file())[0]["result"] == "partial"

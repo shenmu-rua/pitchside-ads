@@ -1,13 +1,13 @@
 """工作区定位与路径：全项目唯一知道目录结构的地方（ADR 0005）。
 
-工作区是平台所有文件的根，根目录放一个标记文件 odp-workspace.yaml。定位顺序：
+工作区是平台所有文件的根，根目录放一个标记文件 pitchside-workspace.yaml。定位顺序：
 
-1. 环境变量 ODP_HOME：显式指定，用于测试和部署。指向的目录没有标记文件时直接报错，
+1. 环境变量 PITCHSIDE_HOME：显式指定，用于测试和部署。指向的目录没有标记文件时直接报错，
    不再继续查找，避免“以为在用 A，实际在用 B”。
 2. 从本文件所在位置逐级向上，第一个含有标记文件的目录。
 
 导入本模块时不查找，第一次调用 get_workspace() 时才查找。这样即使找不到工作区，
-``odp --help`` 这类不需要工作区的命令也能正常运行。
+``pitchside --help`` 这类不需要工作区的命令也能正常运行。
 """
 
 import os
@@ -19,8 +19,8 @@ from pitchside_ads.common.errors import ConfigError, WorkspaceError
 from pitchside_ads.common.fileio import atomic_write_text
 from pitchside_ads.common.naming import check_name
 
-MARKER = "odp-workspace.yaml"  # 标记文件名
-ENV_HOME = "ODP_HOME"  # 显式指定工作区的环境变量
+MARKER = "pitchside-workspace.yaml"  # 标记文件名
+ENV_HOME = "PITCHSIDE_HOME"  # 显式指定工作区的环境变量
 NO_DATASET = "_workspace"  # 不属于任何数据集的运行放在 runs/_workspace/ 下
 
 
@@ -29,7 +29,7 @@ class Area:
     """工作区里的一个区域：一个目录，以及平台对它的规则。
 
     Attributes:
-        name: 相对工作区根目录的路径，用正斜杠分隔，例如 "runs"、".odp"。
+        name: 相对工作区根目录的路径，用正斜杠分隔，例如 "runs"、".pitchside"。
         cleanable: 能不能清理。只有能从原始数据和代码重新生成的内容（生成区）才能清理。
         by_dataset: 内部是否按数据集分子目录（<区域>/<数据集>/…），决定 --dataset 能不能清理它。
         note: 用途说明，写给人看。
@@ -45,7 +45,9 @@ class Area:
 # 规矩：以后任何阶段需要新的位置存放生成物，先在这里登记，再加进 .gitignore，然后才能写入。
 AREAS: dict[str, Area] = {
     "runs": Area("runs", cleanable=True, by_dataset=True, note="运行记录与产物"),
-    ".odp": Area(".odp", cleanable=False, by_dataset=False, note="平台元数据：操作历史、回收区"),
+    ".pitchside": Area(
+        ".pitchside", cleanable=False, by_dataset=False, note="平台元数据：操作历史、回收区"
+    ),
     "configs": Area(
         "configs", cleanable=False, by_dataset=False, note="人写的配置：进 git，程序只读"
     ),
@@ -79,7 +81,7 @@ version: 1
 
 # 受保护的条目（ADR 0012）：清理和恢复的第二道防线，与区域表分开维护。
 # 即使区域表写错了，这里列出的条目（以及它们的内部和上级目录）也删不到。
-PROTECTED = (MARKER, ".odp", "configs", "data/raw", "models/pretrained", "var")
+PROTECTED = (MARKER, ".pitchside", "configs", "data/raw", "models/pretrained", "var")
 
 
 def find_workspace(start: Path) -> Path | None:
@@ -103,27 +105,27 @@ def get_workspace() -> Path:
     """返回工作区根目录（绝对路径）。
 
     Raises:
-        WorkspaceError: ODP_HOME 指向的目录没有标记文件，或者从代码位置向上找不到工作区。
+        WorkspaceError: PITCHSIDE_HOME 指向的目录没有标记文件，或者从代码位置向上找不到工作区。
     """
     return _locate(os.environ.get(ENV_HOME))
 
 
 @lru_cache(maxsize=8)
 def _locate(home: str | None) -> Path:
-    """真正的查找逻辑。按 ODP_HOME 的值缓存：测试里换了 ODP_HOME，缓存的键也随之改变。"""
+    """真正的查找逻辑。按 PITCHSIDE_HOME 的值缓存：测试里换了 PITCHSIDE_HOME，缓存的键也随之改变。"""
     if home:
         root = Path(home).expanduser().resolve()
         if not (root / MARKER).is_file():
             raise WorkspaceError(
                 f"环境变量 {ENV_HOME} 指向 {root}，但那里没有 {MARKER}",
-                hint=f"先执行 odp init {root} 创建工作区，或把 {ENV_HOME} 改成正确的目录",
+                hint=f"先执行 pitchside init {root} 创建工作区，或把 {ENV_HOME} 改成正确的目录",
             )
         return root
     found = find_workspace(Path(__file__))
     if found is None:
         raise WorkspaceError(
             f"找不到工作区：从代码所在位置向上没有找到 {MARKER}",
-            hint=f"在仓库根目录执行 odp init，或设置环境变量 {ENV_HOME} 指向工作区",
+            hint=f"在仓库根目录执行 pitchside init，或设置环境变量 {ENV_HOME} 指向工作区",
         )
     return found
 
@@ -153,13 +155,13 @@ def runs_dir() -> Path:
 
 
 def trash_dir() -> Path:
-    """回收区：<工作区>/.odp/trash。每次清理在这里建一个以编号命名的子目录。"""
-    return area_dir(".odp") / "trash"
+    """回收区：<工作区>/.pitchside/trash。每次清理在这里建一个以编号命名的子目录。"""
+    return area_dir(".pitchside") / "trash"
 
 
 def history_file() -> Path:
-    """操作历史：<工作区>/.odp/history.jsonl。清理、恢复、清空各追加一行。"""
-    return area_dir(".odp") / "history.jsonl"
+    """操作历史：<工作区>/.pitchside/history.jsonl。清理、恢复、清空各追加一行。"""
+    return area_dir(".pitchside") / "history.jsonl"
 
 
 def dataset_config_path(name: str) -> Path:
@@ -253,11 +255,11 @@ def init_workspace(root: Path | None = None) -> tuple[Path, list[str]]:
     区域表里新登记了区域之后，对旧工作区再执行一次，就会补上缺少的目录。
 
     Args:
-        root: 工作区根目录。不传时依次使用环境变量 ODP_HOME、当前目录。
+        root: 工作区根目录。不传时依次使用环境变量 PITCHSIDE_HOME、当前目录。
 
     Returns:
         (工作区根目录的绝对路径, 本次新建的条目列表)，例如
-        ``(Path("/home/me/pitchside-ads"), ["odp-workspace.yaml", "runs/", ".odp/"])``。
+        ``(Path("/home/me/pitchside-ads"), ["pitchside-workspace.yaml", "runs/", ".pitchside/"])``。
     """
     if root is None:
         root = Path(os.environ.get(ENV_HOME) or Path.cwd())
@@ -300,7 +302,7 @@ def protected_reason(path: Path) -> str | None:
         path: 要检查的路径。
 
     Returns:
-        受保护的原因，例如 "是受保护的 .odp，或在它里面"；不受保护时为 None。
+        受保护的原因，例如 "是受保护的 .pitchside，或在它里面"；不受保护时为 None。
     """
     root = get_workspace()
     target = _location(path)

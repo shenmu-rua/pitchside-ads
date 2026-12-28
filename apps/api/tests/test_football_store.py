@@ -9,8 +9,8 @@ from threading import Barrier
 
 import pytest
 
-from odp_api import football_store as store
-from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
+from pitchside_api import football_store as store
+from pitchside_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 
 
 @pytest.fixture

@@ -7,9 +7,9 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from odp_api.config import MB
-from odp_api.errors import ApiError
-from odp_api.football_inputs import job_dir, local, source_file, stream_presets, upload
+from pitchside_api.config import MB
+from pitchside_api.errors import ApiError
+from pitchside_api.football_inputs import job_dir, local, source_file, stream_presets, upload
 
 
 def test_image_digest_and_refusal_after_change(tmp_path):
@@ -88,7 +88,7 @@ def test_bad_stream_reader_does_not_disclose_error(tmp_path):
 
 
 def test_alias_only_and_no_credentials(monkeypatch):
-    monkeypatch.setenv("ODP_FOOTBALL_STREAMS", '{"pitch":"rtsp://example.invalid/live"}')
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_STREAMS", '{"pitch":"rtsp://example.invalid/live"}')
     result = stream_presets(None)
     assert list(result) == ["pitch"] and "example.invalid" not in repr(result)
     assert stream_presets({}) == {}
@@ -100,7 +100,7 @@ def test_alias_only_and_no_credentials(monkeypatch):
         '["private"]',
         "broken private",
     ):
-        monkeypatch.setenv("ODP_FOOTBALL_STREAMS", raw)
+        monkeypatch.setenv("PITCHSIDE_FOOTBALL_STREAMS", raw)
         with pytest.raises(ApiError) as error:
             stream_presets(None)
         assert error.value.status == 503 and "private" not in str(error.value)

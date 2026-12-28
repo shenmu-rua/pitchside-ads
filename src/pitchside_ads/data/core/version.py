@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import HashCache, fingerprint_folder, hash_file, short_id
 from pitchside_ads.common.paths import processed_dir
@@ -45,11 +45,11 @@ DATASET_JSON = "dataset.json"  # 版本的来历
 EXPORT = "export"  # 训练格式放在这个子目录里
 
 
-class VersionNotFoundError(OdpError):
+class VersionNotFoundError(PitchsideError):
     """找不到指定的数据集版本。"""
 
 
-class VersionCheckError(OdpError):
+class VersionCheckError(PitchsideError):
     """数据集版本核对没有通过：生成之后被改动过，或者原始数据变了。"""
 
 

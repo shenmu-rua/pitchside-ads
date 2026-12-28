@@ -2,7 +2,7 @@ use super::*;
 use crate::desktop::contracts::badge;
 use crate::desktop::overview::pair;
 use egui::{ScrollArea, TextEdit};
-use odp_desktop::lookup::{Answer, Lookup, Matches, Query};
+use pitchside_desktop::lookup::{Answer, Lookup, Matches, Query};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Tab {

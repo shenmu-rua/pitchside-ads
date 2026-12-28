@@ -15,10 +15,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
 
-from pitchside_ads.common.errors import FileFormatError, OdpError
+from pitchside_ads.common.errors import FileFormatError, PitchsideError
 from pitchside_ads.common.fileio import read_json, write_json
 
-_APP_ID = 0x4F445046  # ODPF，防止误把单图历史库当成业务库升级
+_APP_ID = 0x4F445046  # 固定的数据库应用编号，防止误把单图历史库当成业务库升级
 SCHEMA_VERSION = 2
 _STATUSES = ("queued", "running", "finished", "cancelled", "failed")
 _SOURCE_KINDS = ("image", "file", "video", "stream", "camera")
@@ -100,7 +100,7 @@ _SELECT = """SELECT j.id, j.video_id, j.title, b.source_kind, b.match_id, m.name
     FROM jobs j JOIN broadcasts b ON j.video_id=b.id JOIN matches m ON m.id=b.match_id"""
 
 
-class StoreError(OdpError):
+class StoreError(PitchsideError):
     """存储路径、数据或结构有误。"""
 
 

@@ -12,10 +12,10 @@ from threading import Barrier
 
 import pytest
 
-from odp_api import football_acceptance as acceptance
-from odp_api.football_acceptance import AcceptanceDenied, AcceptanceService, verify_export
-from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 from pitchside_ads.football.exposure import Candidate, Observation, Rules, compute
+from pitchside_api import football_acceptance as acceptance
+from pitchside_api.football_acceptance import AcceptanceDenied, AcceptanceService, verify_export
+from pitchside_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
 
 NAMES = {"ISSUER": "reviewer", "A": "buyer", "B": "seller"}
 KEYS = {r: secrets.token_urlsafe(32) for r in NAMES}
@@ -63,7 +63,7 @@ def _seal(bundle):
 @pytest.fixture(autouse=True)
 def accounts(monkeypatch):
     for role, actor in NAMES.items():
-        prefix = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+        prefix = f"PITCHSIDE_FOOTBALL_ACCEPTANCE_{role}_"
         monkeypatch.setenv(prefix + "ID", actor)
         monkeypatch.setenv(prefix + "TOKEN_SHA256", _digest(KEYS[role]))
 
@@ -192,12 +192,12 @@ def test_full_roundtrip_preserves_reports_and_credentials_are_absent(api, tmp_pa
     ],
 )
 def test_invalid_configuration_allows_anonymous_draft_only(tmp_path, monkeypatch, name, value):
-    env = "ODP_FOOTBALL_ACCEPTANCE_" + name
+    env = "PITCHSIDE_FOOTBALL_ACCEPTANCE_" + name
     if value is None:
         monkeypatch.delenv(env)
     else:
         monkeypatch.setenv(env, value)
-    monkeypatch.setenv("ODP_AUTH_DISABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_AUTH_DISABLED", "1")
     api = _job(tmp_path)
     assert not api.ready
     with pytest.raises(AcceptanceDenied):
@@ -212,7 +212,7 @@ def test_invalid_configuration_allows_anonymous_draft_only(tmp_path, monkeypatch
 
 def test_no_downgrade_after_issuer_has_written(api, monkeypatch):
     _publish(api)
-    monkeypatch.delenv("ODP_FOOTBALL_ACCEPTANCE_A_ID")
+    monkeypatch.delenv("PITCHSIDE_FOOTBALL_ACCEPTANCE_A_ID")
     fresh = AcceptanceService(api.store)
     with pytest.raises(AcceptanceDenied):
         fresh.save_terms(
@@ -545,7 +545,7 @@ def test_replacement_cannot_overwrite_immutable_rows(api):
 
 def test_escaped_credentials_never_enter_free_text(tmp_path, monkeypatch):
     value = 'one"two\\three"four'
-    monkeypatch.setenv("ODP_FOOTBALL_ACCEPTANCE_A_TOKEN_SHA256", _digest(value))
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_ACCEPTANCE_A_TOKEN_SHA256", _digest(value))
     api = _job(tmp_path)
     _publish(api)
     with pytest.raises(StoreError):

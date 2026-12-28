@@ -19,12 +19,12 @@
 他不会用命令行，工地经常断网，相机接在这台电脑上。
 
 到 D8 为止，平台的一切都在核心库 `pitchside_ads` 里：帧源、预测器、绘制、流水线、阈值、运行记录。桌面端不应该再写一遍推理，
-而是套在核心库外面的又一个薄壳，和命令行 `odp` 平级（ADR 0031）。同一张图，从命令行进来和从桌面端进来，结果必须完全一样。
+而是套在核心库外面的又一个薄壳，和命令行 `pitchside` 平级（ADR 0031）。同一张图，从命令行进来和从桌面端进来，结果必须完全一样。
 
 ## 2. 目标
 
 1. 现场安全员不看说明，10 分钟内能独立完成“选相机、选模型、开始检测、看到告警”（NFR-USE-01）。
-2. 桌面端不包含任何检测逻辑：读帧、预测、阈值、绘制、流水线全部调用核心库；同一张图与 `odp infer run` 的结果一致。
+2. 桌面端不包含任何检测逻辑：读帧、预测、阈值、绘制、流水线全部调用核心库；同一张图与 `pitchside infer run` 的结果一致。
 3. 界面始终不卡：推理在后台线程里跑，界面线程只负责显示。
 4. 第一个应用进入仓库时，把 Monorepo 的结构定下来：`apps/desktop` 是 uv 工作区的成员，PySide6 只属于它。
 
@@ -52,8 +52,8 @@ uv 工作区；架构测试；ADR 0031、0032。
 
 | 编号 | 级别 | 需求 | SRS |
 | --- | --- | --- | --- |
-| FR-D1 | M | **前置改动（核心库）**：在 `pitchside_ads.common.paths.AREAS` 登记区域 `var/`（应用私有运行数据，不可清理，不按数据集分），加进 `.gitignore`；`odp reset` 默认不碰它；补对应的测试。Web 端也用这个区域，先实施的一方完成 | FR-APP-05 |
-| FR-D2 | M | 启动时按平台的规则查找工作区（环境变量 `ODP_HOME` 或从当前目录向上找）；找不到时弹出对话框让使用者选择工作区目录，并记住它 | — |
+| FR-D1 | M | **前置改动（核心库）**：在 `pitchside_ads.common.paths.AREAS` 登记区域 `var/`（应用私有运行数据，不可清理，不按数据集分），加进 `.gitignore`；`pitchside reset` 默认不碰它；补对应的测试。Web 端也用这个区域，先实施的一方完成 | FR-APP-05 |
+| FR-D2 | M | 启动时按平台的规则查找工作区（环境变量 `PITCHSIDE_HOME` 或从当前目录向上找）；找不到时弹出对话框让使用者选择工作区目录，并记住它 | — |
 | FR-D3 | M | 模型列表只读模型说明（`list_models`），不加载权重：显示名、别名、数据集、mAP50、推理阈值是否齐全、这台电脑上可用的后端。没有阈值的模型可以看到但不能选，旁边写明原因和办法（先在验证集上选阈值） | FR-APP-01 |
 | FR-D4 | M | 后端可选：模型说明里的预测器；导出过 ONNX 且装了 onnxruntime 时可选 onnx；有引擎且装了 TensorRT 时可选 tensorrt。依赖没装的后端灰掉并提示怎么装 | FR-APP-01 |
 | FR-D5 | M | 输入源可选：相机（编号 0～4 中能打开的）、视频文件、网络流地址、图片文件夹。相机可以填分辨率和帧率（可选）；视频可以选“按原速播放” | FR-APP-01 |
@@ -65,9 +65,9 @@ uv 工作区；架构测试；ADR 0031、0032。
 | FR-D11 | M | 每次检测都是一次推理运行（与 D8 一致，阶段 `infer`，输入记录模型）；勾选“保存结果”时额外写 `detections.jsonl` 和 `output.mp4`；界面上能一键打开本次运行目录 | UC-13 |
 | FR-D12 | S | 记住上次的工作区、模型、后端、输入源和告警参数，保存在 `var/desktop/settings.json`；文件损坏时用默认值并提示，不崩溃 | FR-APP-05 |
 | FR-D13 | M | 错误都用对话框显示核心库异常的 `message` 和 `hint`；流水线出错（`PipelineError`）时自动停止并说明是哪个阶段；不出现 Python 堆栈（堆栈写进日志文件） | NFR-USE-02 |
-| FR-D14 | M | 一致性：同一张图片、同一个模型、后端和阈值，桌面端的检测结果与 `odp infer run` 完全一致（写成测试） | FR-APP-04 |
-| FR-D15 | M | 仓库结构：`apps/desktop/` 是独立的 Python 项目（发布名 `odp-desktop`，包名 `odp_desktop`，命令 `odp-desktop`）；根目录 `pyproject.toml` 加 `[tool.uv.workspace]`，共用一份 `uv.lock`；PySide6 只出现在 `apps/desktop/pyproject.toml` 里 | IF-APP-04 |
-| FR-D16 | M | 架构测试（放在根目录 `tests/test_architecture.py`）：核心库不导入 `odp_desktop` 和 PySide6；`odp_desktop` 只导入第 6 节列出的核心库模块，不导入 `pitchside_ads.cli`，不直接导入任何预测器的实现 | IF-APP-04 |
+| FR-D14 | M | 一致性：同一张图片、同一个模型、后端和阈值，桌面端的检测结果与 `pitchside infer run` 完全一致（写成测试） | FR-APP-04 |
+| FR-D15 | M | 仓库结构：`apps/desktop/` 是独立的 Python 项目（发布名 `pitchside-desktop`，包名 `pitchside_desktop`，命令 `pitchside-desktop`）；根目录 `pyproject.toml` 加 `[tool.uv.workspace]`，共用一份 `uv.lock`；PySide6 只出现在 `apps/desktop/pyproject.toml` 里 | IF-APP-04 |
+| FR-D16 | M | 架构测试（放在根目录 `tests/test_architecture.py`）：核心库不导入 `pitchside_desktop` 和 PySide6；`pitchside_desktop` 只导入第 6 节列出的核心库模块，不导入 `pitchside_ads.cli`，不直接导入任何预测器的实现 | IF-APP-04 |
 
 ## 6. 与核心库的接口
 
@@ -76,7 +76,7 @@ uv 工作区；架构测试；ADR 0031、0032。
 | 用途 | 核心库接口 |
 | --- | --- |
 | 工作区 | `pitchside_ads.common.paths`：`get_workspace()`、`area_dir("var")`（FR-D1 之后）、环境变量 `ENV_HOME` |
-| 错误 | `pitchside_ads.common.errors.OdpError`（有 `message`、`hint`） |
+| 错误 | `pitchside_ads.common.errors.PitchsideError`（有 `message`、`hint`） |
 | 模型列表 | `pitchside_ads.models.catalog`：`list_models()`、`find_model(name)`、`verify_weights(entry)`、`find_export(entry, fmt)`；`ModelEntry.card`（`display_name`、`aliases`、`classes`、`thresholds`、`predictor`、`exports`、`metrics`、`dataset`） |
 | 检测结果 | `pitchside_ads.models.prediction.Detection`（`cls`、`score`、`box`）：告警时数一数告警类别有几个 |
 | 类别的显示名 | `pitchside_ads.data.core.config.load_dataset_config(数据集).display_names`；配置不在时用类别名 |
@@ -138,8 +138,8 @@ uv 工作区；架构测试；ADR 0031、0032。
 | AC-2 | 画面里有人不戴安全帽 | 持续 3 帧以上 | 红框、横幅、告警记录；10 秒内不重复告警 |
 | AC-3 | 网络流运行中 | 拔掉网线再插上 | 状态栏显示重连，恢复后继续检测，程序不退出 |
 | AC-4 | 运行中 | 点停止或关窗 | 1 秒内停下；勾选了保存时视频能正常播放 |
-| AC-5 | 同一张图 | 桌面端与 `odp infer run` 各检测一次 | 检测结果完全一致 |
-| AC-6 | 全部完成 | `uv sync`、`ruff format --check`、`ruff check`、`pytest`、`uv sync --package odp-desktop` | 全部通过；只装桌面端时不安装 FastAPI 等 Web 依赖 |
+| AC-5 | 同一张图 | 桌面端与 `pitchside infer run` 各检测一次 | 检测结果完全一致 |
+| AC-6 | 全部完成 | `uv sync`、`ruff format --check`、`ruff check`、`pytest`、`uv sync --package pitchside-desktop` | 全部通过；只装桌面端时不安装 FastAPI 等 Web 依赖 |
 
 ## 11. 交付物与完成定义
 
@@ -156,8 +156,8 @@ uv 工作区；架构测试；ADR 0031、0032。
 
 | 里程碑 | 内容 | 怎么验收 |
 | --- | --- | --- |
-| M1 | FR-D1：登记 `var/` 区域与测试；FR-D15：`apps/desktop` 骨架、uv 工作区、能打开一个空窗口的 `odp-desktop` 命令；FR-D16 的架构测试 | 核心库测试全部通过；`odp reset` 的预览里看不到 var/；`uv run odp-desktop` 打开窗口；架构测试通过 |
-| M2 | FR-D2～D5、FR-D12：工作区、模型列表、后端、输入源、设置记忆 | 模型列表与 `odp model list` 一致；不加载权重（测试里断言） |
+| M1 | FR-D1：登记 `var/` 区域与测试；FR-D15：`apps/desktop` 骨架、uv 工作区、能打开一个空窗口的 `pitchside-desktop` 命令；FR-D16 的架构测试 | 核心库测试全部通过；`pitchside reset` 的预览里看不到 var/；`uv run pitchside-desktop` 打开窗口；架构测试通过 |
+| M2 | FR-D2～D5、FR-D12：工作区、模型列表、后端、输入源、设置记忆 | 模型列表与 `pitchside model list` 一致；不加载权重（测试里断言） |
 | M3 | FR-D6、D7、D11、D13：输出适配器、后台线程、开始与停止、实时画面、错误对话框 | 用 demo 模型和图片文件夹走通；停止 1 秒内完成 |
 | M4 | FR-D8～D10：告警、状态栏、重连提示 | 告警逻辑的单元测试；假网络流断线时状态栏有提示 |
 | M5 | FR-D14：一致性测试；整体打磨；ADR、AGENTS.md、README、CHANGELOG、录屏 | AC-5 通过；第 11 节全部勾选 |
@@ -179,11 +179,11 @@ uv 工作区；架构测试；ADR 0031、0032。
 
 | 偏差 | 典型表现 | 怎么发现 |
 | --- | --- | --- |
-| 在界面里重写推理 | `YOLO(...)`、`onnxruntime.InferenceSession` 出现在 `odp_desktop` 里 | 架构测试；搜索代码 |
+| 在界面里重写推理 | `YOLO(...)`、`onnxruntime.InferenceSession` 出现在 `pitchside_desktop` 里 | 架构测试；搜索代码 |
 | 在后台线程里操作控件 | `write` 里直接 `label.setPixmap(...)` | 代码评审；偶发崩溃 |
 | 阈值写死 | `conf=0.5` | 搜索代码；没有阈值的模型居然能开始 |
 | 界面卡死 | 在按钮回调里直接调用 `run_pipeline` | 点开始后窗口拖不动 |
-| PySide6 进了核心库 | 根目录 `pyproject.toml` 的依赖里出现 PySide6 | `uv sync --package odp-api` 也装了 PySide6 |
+| PySide6 进了核心库 | 根目录 `pyproject.toml` 的依赖里出现 PySide6 | `uv sync --package pitchside-api` 也装了 PySide6 |
 | 用 OpenCV 窗口显示 | `cv2.imshow` | 代码评审 |
 
 ## 13. 待定事项

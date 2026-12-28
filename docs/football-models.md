@@ -5,7 +5,7 @@
 ## 调用顺序
 
 ```python
-from odp_api.football_models import FootballModels
+from pitchside_api.football_models import FootballModels
 
 sources = FootballModels()
 choices = sources.catalog()
@@ -39,7 +39,7 @@ loaded.verify()
 
 ## 离线包与独立图库
 
-可用服务端环境变量 `ODP_FOOTBALL_MODEL_CONFIG` 或构造参数 `config_path` 指定受信本机 JSON 文件。未设置时，仅列出可用的本机验证记录。以下展示配置结构，摘要占位符需替换为独立核验的 64 位小写十六进制值。相对路径从配置文件所在目录解析。更换配置后重新创建服务对象。
+可用服务端环境变量 `PITCHSIDE_FOOTBALL_MODEL_CONFIG` 或构造参数 `config_path` 指定受信本机 JSON 文件。未设置时，仅列出可用的本机验证记录。以下展示配置结构，摘要占位符需替换为独立核验的 64 位小写十六进制值。相对路径从配置文件所在目录解析。更换配置后重新创建服务对象。
 
 ```json
 {

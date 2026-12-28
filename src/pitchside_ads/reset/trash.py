@@ -2,7 +2,7 @@
 
 一次清理在回收区里占一个以编号命名的目录：
 
-    .odp/trash/<编号>/
+    .pitchside/trash/<编号>/
     ├── manifest.json        清单：每一项原来在哪、移到了哪一步
     └── files/               移进来的内容，保持原来的相对路径，例如 files/runs/helmet/
 
@@ -20,7 +20,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from pitchside_ads.common.errors import FileFormatError, OdpError
+from pitchside_ads.common.errors import FileFormatError, PitchsideError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.naming import is_run_id, new_run_id
 from pitchside_ads.common.paths import trash_dir
@@ -33,7 +33,7 @@ MANIFEST = "manifest.json"  # 每一批的清单
 FILES = "files"  # 每一批里存放移入内容的子目录
 
 
-class TrashNotFoundError(OdpError):
+class TrashNotFoundError(PitchsideError):
     """按编号找不到回收区里的批次，或者编号前缀匹配到了多批。"""
 
 
@@ -60,7 +60,7 @@ class TrashBatch:
 
     Attributes:
         id: 编号，格式与运行编号相同，例如 "20261214-103012-a7c1"。
-        dir: 这一批的目录 .odp/trash/<编号>/。
+        dir: 这一批的目录 .pitchside/trash/<编号>/。
         info: manifest.json 的全部内容。
     """
 
@@ -154,7 +154,7 @@ def create_batch(plan: Plan, *, command: str) -> TrashBatch:
 
     Args:
         plan: 要执行的清理计划。
-        command: 触发这次清理的命令，记进清单，例如 "odp reset --dataset helmet --yes"。
+        command: 触发这次清理的命令，记进清单，例如 "pitchside reset --dataset helmet --yes"。
 
     Returns:
         新建的批次。
@@ -229,7 +229,8 @@ def find_batch(key: str) -> TrashBatch:
         return matches[0]
     if not matches:
         raise TrashNotFoundError(
-            f"回收区里没有编号为 {key} 的批次", hint="用 odp trash list 查看回收区里有哪些批次"
+            f"回收区里没有编号为 {key} 的批次",
+            hint="用 pitchside trash list 查看回收区里有哪些批次",
         )
     raise TrashNotFoundError(
         f"编号前缀 {key} 匹配到 {len(matches)} 批：{'、'.join(b.id for b in matches)}",

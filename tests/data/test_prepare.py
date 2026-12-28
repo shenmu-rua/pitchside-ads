@@ -1,4 +1,4 @@
-"""编排与 odp data prepare：读取 → 划分 → 生成版本；输入和设置没变时复用，任何一个变了就生成新版本。"""
+"""编排与 pitchside data prepare：读取 → 划分 → 生成版本；输入和设置没变时复用，任何一个变了就生成新版本。"""
 
 from pathlib import Path
 
@@ -94,7 +94,7 @@ def test_bad_split_param_fails_before_anything_is_written(workspace, raw_helmet,
 
 
 def test_data_prepare_command(workspace, raw_helmet):
-    """odp data prepare：输出版本、划分、每份数量；第二次说明复用。记录为一次运行。"""
+    """pitchside data prepare：输出版本、划分、每份数量；第二次说明复用。记录为一次运行。"""
     runner = CliRunner()
     first = runner.invoke(cli, ["data", "prepare", "helmet"])
     assert first.exit_code == 0, first.output
@@ -106,9 +106,9 @@ def test_data_prepare_command(workspace, raw_helmet):
     assert sorted(read_json(r)["summary"]["created"] for r in records) == [False, True]
 
 
-# ---------------------------------------------------------------- odp data list / verify
+# ---------------------------------------------------------------- pitchside data list / verify
 def test_data_list_shows_versions(workspace, raw_helmet, write_config):
-    """odp data list：每个版本一行，写明划分方法、各份图片数和生成它的运行。"""
+    """pitchside data list：每个版本一行，写明划分方法、各份图片数和生成它的运行。"""
     runner = CliRunner()
     assert "还没有版本" in runner.invoke(cli, ["data", "list", "helmet"]).stdout
     first, _ = run_prepare()
@@ -125,7 +125,7 @@ def test_data_list_shows_versions(workspace, raw_helmet, write_config):
 
 
 def test_data_verify_finds_tampered_export(workspace, raw_helmet):
-    """odp data verify --deep：导出的文件被改过时列出问题，退出码 1。"""
+    """pitchside data verify --deep：导出的文件被改过时列出问题，退出码 1。"""
     result, _ = run_prepare()
     runner = CliRunner()
     ok = runner.invoke(cli, ["data", "verify", "helmet", "--deep"])
@@ -264,9 +264,9 @@ def test_changing_clean_rules_makes_a_new_version(workspace, raw_helmet, write_c
     assert second.version.version != first.version.version and len(list_versions("helmet")) == 2
 
 
-# ---------------------------------------------------------------- odp data check
+# ---------------------------------------------------------------- pitchside data check
 def test_data_check_lists_problems_with_suggestions(workspace, raw_helmet, write_config):
-    """odp data check：列出每个问题的级别、位置和建议；有清洗处理不了的错误时退出码 1，不生成版本。"""
+    """pitchside data check：列出每个问题的级别、位置和建议；有清洗处理不了的错误时退出码 1，不生成版本。"""
     write_dirty(workspace, write_config, "clean: {clip_box: [out_of_bounds]}\n")
     result = CliRunner().invoke(cli, ["data", "check", "helmet"])
     assert result.exit_code == 1

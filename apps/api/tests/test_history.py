@@ -5,8 +5,8 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
-from odp_api import history
-from odp_api.app import API_PREFIX
+from pitchside_api import history
+from pitchside_api.app import API_PREFIX
 
 A, B = "helmet/train/20261214-100000-aaaa", "helmet/train/20261214-110000-bbbb"
 
@@ -14,7 +14,7 @@ A, B = "helmet/train/20261214-100000-aaaa", "helmet/train/20261214-110000-bbbb"
 @pytest.fixture
 def add(client):
     """直接往数据库里写一条历史记录：add("2026-12-07T09:00:00+08:00", A, violation=True)。"""
-    db, counter = client.app.state.odp.db, iter(range(10_000))
+    db, counter = client.app.state.pitchside.db, iter(range(10_000))
 
     def make(created_at, model=A, *, violation=False, filename=None):
         n = next(counter)
@@ -56,7 +56,7 @@ def week(add):
 
 def by_hand(client, start, end, model=None):
     """不经过后端，直接在数据库里数：AC-4 的“与数据库手算一致”。"""
-    path = client.app.state.odp.db.path
+    path = client.app.state.pitchside.db.path
     with sqlite3.connect(path) as conn:
         sql = "SELECT created_at, violation, model_ref FROM records"
         rows = conn.execute(sql).fetchall()

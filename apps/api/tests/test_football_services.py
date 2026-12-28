@@ -10,10 +10,10 @@ import pytest
 from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
 
-from odp_api import football_services as services
-from odp_api.errors import ApiError, install_error_handlers
+from pitchside_api import football_services as services
+from pitchside_api.errors import ApiError, install_error_handlers
 
-PREFIX = "ODP_FOOTBALL_"
+PREFIX = "PITCHSIDE_FOOTBALL_"
 ROLES = ("read", "operate", "admin")
 
 

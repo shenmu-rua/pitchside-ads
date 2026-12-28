@@ -10,36 +10,36 @@ from pitchside_ads.cli import app, cli
 
 
 def test_version():
-    """odp --version 输出“odp 版本号”。"""
+    """pitchside --version 输出“pitchside 版本号”。"""
     result = CliRunner().invoke(cli, ["--version"])
     assert result.exit_code == 0
-    assert result.output.strip() == f"odp {__version__}"
+    assert result.output.strip() == f"pitchside {__version__}"
 
 
 def test_short_version_flag():
     """-V 是 --version 的简写。"""
     result = CliRunner().invoke(cli, ["-V"])
-    assert result.output.strip() == f"odp {__version__}"
+    assert result.output.strip() == f"pitchside {__version__}"
 
 
 def test_python_m_is_equivalent():
-    """python -m pitchside_ads 与 odp 等价。"""
+    """python -m pitchside_ads 与 pitchside 等价。"""
     result = subprocess.run(
         [sys.executable, "-m", "pitchside_ads", "--version"],
         capture_output=True,
         text=True,
         check=True,
     )
-    assert result.stdout.strip() == f"odp {__version__}"
+    assert result.stdout.strip() == f"pitchside {__version__}"
 
 
 def test_init_command(tmp_path, monkeypatch):
-    """odp init 在 ODP_HOME 指向的目录创建工作区。"""
+    """pitchside init 在 PITCHSIDE_HOME 指向的目录创建工作区。"""
     root = tmp_path / "ws"
-    monkeypatch.setenv("ODP_HOME", str(root))
+    monkeypatch.setenv("PITCHSIDE_HOME", str(root))
     result = CliRunner().invoke(cli, ["init"])
     assert result.exit_code == 0
-    assert (root / "odp-workspace.yaml").is_file()
+    assert (root / "pitchside-workspace.yaml").is_file()
     assert "新建 runs/" in result.output
 
 

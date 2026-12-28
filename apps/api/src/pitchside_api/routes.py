@@ -13,12 +13,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 
-from odp_api import __version__
-from odp_api.batches import BatchRunner
-from odp_api.catalog import THRESHOLD_HINT, backend_options, missing_thresholds, model_infos
-from odp_api.config import MAX_BATCH_IMAGES, MAX_IMAGE_BYTES
-from odp_api.errors import ERROR_RESPONSES, ApiError
-from odp_api.history import (
+from pitchside_ads.models.catalog import find_model
+from pitchside_api import __version__
+from pitchside_api.batches import BatchRunner
+from pitchside_api.catalog import THRESHOLD_HINT, backend_options, missing_thresholds, model_infos
+from pitchside_api.config import MAX_BATCH_IMAGES, MAX_IMAGE_BYTES
+from pitchside_api.errors import ERROR_RESPONSES, ApiError
+from pitchside_api.history import (
     MAX_EXPORT_ROWS,
     RECORD_HEADER,
     Filters,
@@ -27,8 +28,8 @@ from odp_api.history import (
     summarize,
     to_csv,
 )
-from odp_api.records import detect_and_record, to_record
-from odp_api.schemas import (
+from pitchside_api.records import detect_and_record, to_record
+from pitchside_api.schemas import (
     BatchCreated,
     BatchStatus,
     CurrentModel,
@@ -41,9 +42,8 @@ from odp_api.schemas import (
     StatPoint,
     SwitchModel,
 )
-from odp_api.state import AppState, get_state
-from odp_api.storage import resolve
-from pitchside_ads.models.catalog import find_model
+from pitchside_api.state import AppState, get_state
+from pitchside_api.storage import resolve
 
 router = APIRouter(responses=ERROR_RESPONSES)
 State = Annotated[AppState, Depends(get_state)]

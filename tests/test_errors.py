@@ -3,19 +3,19 @@
 import click
 from click.testing import CliRunner
 
-from pitchside_ads.cli.app import OdpGroup
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.cli.app import PitchsideGroup
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 
 
-@click.group(cls=OdpGroup)
+@click.group(cls=PitchsideGroup)
 def demo() -> None:
-    """测试用的命令组：和 odp 用同一个 OdpGroup。"""
+    """测试用的命令组：和 pitchside 用同一个 PitchsideGroup。"""
 
 
 @demo.command()
 def user_error() -> None:
     """模拟用户能处理的错误。"""
-    raise OdpError("配置文件第 7 行写错了", hint="把 clases 改成 classes")
+    raise PitchsideError("配置文件第 7 行写错了", hint="把 clases 改成 classes")
 
 
 @demo.command()

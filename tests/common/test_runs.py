@@ -88,7 +88,7 @@ def test_find_run_ambiguous(three_runs):
 
 
 def test_runs_list_command(three_runs):
-    """odp runs list 输出表格，状态写成中文。"""
+    """pitchside runs list 输出表格，状态写成中文。"""
     result = CliRunner().invoke(cli, ["runs", "list"])
     assert result.exit_code == 0
     assert "运行引用" in result.output
@@ -102,7 +102,7 @@ def test_runs_list_json_is_clean(three_runs):
 
 
 def test_runs_show_command(three_runs):
-    """odp runs show 显示一次运行的详情。"""
+    """pitchside runs show 显示一次运行的详情。"""
     result = CliRunner().invoke(cli, ["runs", "show", three_runs[0]])
     assert result.exit_code == 0
     assert three_runs[0] in result.output

@@ -9,7 +9,7 @@ from verify_football_eval import verify as verify_evaluation
 from verify_training import verify as verify_training
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of
 from pitchside_ads.common.paths import run_dir
@@ -363,7 +363,7 @@ def main(manifest, trusted_checkpoints, training_only):
                 training_only=training_only,
             )
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         ValueError,
         KeyError,

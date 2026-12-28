@@ -41,7 +41,7 @@ cargo run --locked --example check_recording -- 18671 C:\reports inspect $job
 
 ```powershell
 # 终端一，Python 环境按根 README 初始化
-uv run --no-sync odp-api --alarm-class board
+uv run --no-sync pitchside-api --alarm-class board
 
 # 终端二
 ./scripts/desktop.ps1 check
@@ -50,7 +50,7 @@ uv run --no-sync odp-api --alarm-class board
 ./scripts/desktop.ps1 run
 ```
 
-也可在 apps/desktop 直接运行 cargo run --locked。调试版本生成在 target/debug/odp-desktop.exe。默认连接 http://127.0.0.1:8000/api/v1/health。自定义端口时，服务增加 --port 8100，桌面端启动前设置 $env:ODP_API_PORT = "8100"。probe 退出码 0 表示 API 就绪，1 表示连接或协议错误，2 表示端口无效。
+也可在 apps/desktop 直接运行 cargo run --locked。调试版本生成在 target/debug/pitchside-desktop.exe。默认连接 http://127.0.0.1:8000/api/v1/health。自定义端口时，服务增加 --port 8100，桌面端启动前设置 $env:PITCHSIDE_API_PORT = "8100"。probe 退出码 0 表示 API 就绪，1 表示连接或协议错误，2 表示端口无效。
 
 ## 扩展
 

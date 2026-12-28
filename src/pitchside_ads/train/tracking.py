@@ -4,7 +4,7 @@
 所以这里的每个方法都不会抛出异常：MLflow 没装、数据库坏了、记录时出了错，只告警一次，之后不再尝试，训练照常进行。
 
 数据存在工作区的 mlflow/mlflow.db（SQLite）里，上传的文件放在 mlflow/artifacts/。平台的 run.json 写上 MLflow 的编号，MLflow 里也写上平台运行的
-引用（标签 odp.ref），两边可以互相找到。训练框架（例如 Ultralytics）也记进同一条 MLflow 记录。
+引用（标签 pitchside.ref），两边可以互相找到。训练框架（例如 Ultralytics）也记进同一条 MLflow 记录。
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.paths import area_dir
 from pitchside_ads.common.run import Run
 
@@ -32,7 +32,7 @@ def tracking_uri() -> str:
     return f"sqlite:///{(folder / MLFLOW_DB).as_posix()}"
 
 
-class TrackingUnavailableError(OdpError):
+class TrackingUnavailableError(PitchsideError):
     """没有安装 mlflow，打不开本地界面。"""
 
 
@@ -116,10 +116,14 @@ class Tracker:
             active = mlflow.start_run(
                 run_name=run.run_id,
                 tags={
-                    "odp.ref": run.ref,
-                    "odp.command": run.info["command"],
-                    **{f"odp.{k}": str(v) for k, v in run.info["inputs"].items()},
-                    **{f"odp.{k}": str(v) for k, v in run.info["code"].items() if v is not None},
+                    "pitchside.ref": run.ref,
+                    "pitchside.command": run.info["command"],
+                    **{f"pitchside.{k}": str(v) for k, v in run.info["inputs"].items()},
+                    **{
+                        f"pitchside.{k}": str(v)
+                        for k, v in run.info["code"].items()
+                        if v is not None
+                    },
                 },
             )
             self.run_id = active.info.run_id

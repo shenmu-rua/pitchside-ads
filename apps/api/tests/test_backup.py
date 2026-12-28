@@ -1,4 +1,4 @@
-"""备份与恢复（D10，FR-DP13）：odp-api backup、odp-api restore。"""
+"""备份与恢复（D10，FR-DP13）：pitchside-api backup、pitchside-api restore。"""
 
 import hashlib
 import sqlite3
@@ -6,11 +6,11 @@ import sqlite3
 import pytest
 from PIL import Image
 
-from odp_api.app import main
-from odp_api.backup import MANIFEST, SUMS, BackupError, create_backup, plan_restore, restore
-from odp_api.db import DB_FILE, SCHEMA_VERSION, Database, api_dir
 from pitchside_ads.common import paths
 from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_api.app import main
+from pitchside_api.backup import MANIFEST, SUMS, BackupError, create_backup, plan_restore, restore
+from pitchside_api.db import DB_FILE, SCHEMA_VERSION, Database, api_dir
 
 DAY = "2026-12-15"
 
@@ -70,7 +70,7 @@ def use_new_workspace(tmp_path, monkeypatch, name="restored"):
 def test_backup_has_database_images_and_checksums(filled, backups):
     """备份里有数据库快照、全部图片、清单与哈希；写了一半的临时文件不进备份；没有留下临时目录。"""
     info = create_backup(backups)
-    assert info.path.parent == backups and info.path.name.startswith("odp-api-")
+    assert info.path.parent == backups and info.path.name.startswith("pitchside-api-")
     assert (info.records, info.images) == (2, 4)
     assert [p.name for p in backups.iterdir()] == [info.path.name], "临时目录应当已经改名"
     manifest = read_json(info.path / MANIFEST)
@@ -96,7 +96,7 @@ def test_backup_is_refused_inside_the_workspace(filled, workspace):
 
 
 def test_backup_needs_a_database(workspace, backups):
-    """还没有数据库（odp-api 没启动过，或者工作区指错了）时说清楚，不做空备份。"""
+    """还没有数据库（pitchside-api 没启动过，或者工作区指错了）时说清楚，不做空备份。"""
     with pytest.raises(BackupError, match="还没有 Web 端的数据库"):
         create_backup(backups)
 
@@ -170,7 +170,7 @@ def test_backup_while_the_service_is_running(stub_model, client, image_bytes, ba
 
 
 def test_cli_restore_is_a_dry_run_by_default(filled, backups, tmp_path, monkeypatch):
-    """odp-api restore 不加 --yes 只核对；加了才恢复。backup 与 restore 出错时退出码 1。"""
+    """pitchside-api restore 不加 --yes 只核对；加了才恢复。backup 与 restore 出错时退出码 1。"""
     assert main(["backup", "-o", str(backups)]) == 0
     source = next(backups.iterdir())
     assert main(["restore", str(source)]) == 1, "当前工作区已经有数据库"

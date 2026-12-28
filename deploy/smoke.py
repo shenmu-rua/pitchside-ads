@@ -5,7 +5,7 @@
 
 没有模型时：检查健康、页面、出错格式，以及检测接口返回 503 与 {message, hint}。
 有模型时：再上传一张图，取回画好的图与历史详情，核对记录时间的时区。
-注意：有模型时会真的写一条历史记录（文件名 odp-smoke.png），不要对正式环境随手运行。
+注意：有模型时会真的写一条历史记录（文件名 pitchside-smoke.png），不要对正式环境随手运行。
 全部通过退出码 0；任何一项不通过退出码 1。
 """
 
@@ -23,7 +23,7 @@ import zlib
 from datetime import datetime, timedelta
 
 API = "/api/v1"
-SMOKE_FILE = "odp-smoke.png"
+SMOKE_FILE = "pitchside-smoke.png"
 
 
 class SmokeError(Exception):
@@ -163,7 +163,7 @@ def run(args: argparse.Namespace) -> None:
     offset = expected_offset(args)
     health = wait_healthy(base, args.timeout)
     model = health.get("current_model")
-    say(f"✓ 健康检查：odp-api {health.get('version')}，核心库 {health.get('core_version')}")
+    say(f"✓ 健康检查：pitchside-api {health.get('version')}，核心库 {health.get('core_version')}")
     if not args.no_web:
         status, _, page = request(base, "/")
         page_ok = status == 200 and b"<html" in page.lower()

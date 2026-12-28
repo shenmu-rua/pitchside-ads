@@ -13,6 +13,32 @@ from pitchside_ads.train.trainers.yolo import METRIC_KEYS
 audit = run_path(str(Path(__file__).resolve().parents[2] / "scripts" / "verify_training.py"))
 
 
+@pytest.mark.parametrize("cli", ["pitchside", "previous"])
+def test_tracking_requires_consistent_tag_namespace(cli):
+    info = {
+        "ref": "demo/train/example",
+        "command": f"{cli} train run demo",
+        "env": {"python": "3.12", **({"pitchside_ads": "0.9"} if cli == "pitchside" else {})},
+        "mlflow_run": "run1",
+        "inputs": {"dataset_fp": "abc"},
+        "code": {},
+    }
+    tags = {f"{cli}.{k}": info[k] for k in ("ref", "command")}
+    tags[f"{cli}.dataset_fp"] = "abc"
+    remote = SimpleNamespace(
+        info=SimpleNamespace(run_id="run1", status="FINISHED", experiment_id="1"),
+        data=SimpleNamespace(tags=tags, params={"tracking.experiment": "demo"}),
+    )
+    client = SimpleNamespace(
+        get_run=lambda _: remote, get_experiment=lambda _: SimpleNamespace(name="demo")
+    )
+    config = {"tracking": {"experiment": "demo"}}
+    assert audit["_check_tracking"](info, config, client) is remote
+    tags["unrelated.dataset_fp"] = tags.pop(f"{cli}.dataset_fp")
+    with pytest.raises(ValueError, match="dataset_fp"):
+        audit["_check_tracking"](info, config, client)
+
+
 def test_rejects_wrong_stage_and_unsafe_reference(workspace):
     for ref in ("football-board-sn/data/20261226-093010-abcd", "abc", "a/train/../b"):
         with pytest.raises(ValueError, match=r"引用|训练运行"):

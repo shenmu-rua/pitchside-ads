@@ -17,7 +17,7 @@ dist
 **/.ruff_cache
 playground
 runs
-.odp
+.pitchside
 data/raw
 data/processed
 cache

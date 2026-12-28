@@ -39,12 +39,12 @@ logger = logging.getLogger(__name__)
 RUN_FILE = "run.json"  # 运行的身份证
 LOG_FILE = "run.log"  # 这次运行的完整日志
 CONFIG_FILE = "config.yaml"  # 实际生效的配置
-ENV_CODE_COMMIT = "ODP_CODE_COMMIT"  # 构建镜像时写入的提交号（D10）：设置了就以它为准
-ENV_CODE_LOCK = "ODP_CODE_LOCK"  # 随镜像的 uv.lock 的路径（D10）
+ENV_CODE_COMMIT = "PITCHSIDE_CODE_COMMIT"  # 构建镜像时写入的提交号（D10）：设置了就以它为准
+ENV_CODE_LOCK = "PITCHSIDE_CODE_LOCK"  # 随镜像的 uv.lock 的路径（D10）
 
 # 当前正在进行的运行。用上下文变量保存，其他工具（比如计时）不用层层传参也能找到它
 _current: contextvars.ContextVar[Run | None] = contextvars.ContextVar(
-    "odp_current_run", default=None
+    "pitchside_current_run", default=None
 )
 
 
@@ -172,7 +172,7 @@ def start_run(
         "运行环境：Python %s，%s，pitchside_ads %s，代码 %s",
         env_info.get("python"),
         env_info.get("os"),
-        env_info.get("odplatform"),
+        env_info.get("pitchside_ads"),
         code_info.get("git_commit") or "不在 git 仓库里",
     )
     try:
@@ -226,7 +226,7 @@ def _now() -> str:
 
 
 def _command_line() -> str:
-    """当前进程的命令行，例如 "odp init"。"""
+    """当前进程的命令行，例如 "pitchside init"。"""
     return " ".join([Path(sys.argv[0]).name, *sys.argv[1:]])
 
 
@@ -234,8 +234,8 @@ def _code_version() -> dict[str, Any]:
     """代码版本：git 提交号、有没有未提交的改动、uv.lock 的哈希。取不到时为 None。
 
     在镜像里运行时（D10，ADR 0034），代码装在镜像里，工作区是挂进来的目录：工作区里的 git（如果有）不是正在运行的代码。
-    这时以构建镜像时写入的环境变量为准：ODP_CODE_COMMIT 是提交号（有没有未提交的改动无从得知，记为 None），
-    ODP_CODE_LOCK 是随镜像的 uv.lock。两个变量都没设置时，行为和以前一样。
+    这时以构建镜像时写入的环境变量为准：PITCHSIDE_CODE_COMMIT 是提交号（有没有未提交的改动无从得知，记为 None），
+    PITCHSIDE_CODE_LOCK 是随镜像的 uv.lock。两个变量都没设置时，行为和以前一样。
     """
     root = get_workspace()
 
@@ -270,5 +270,5 @@ def _environment() -> dict[str, str]:
     return {
         "python": platform.python_version(),
         "os": f"{platform.system()}-{platform.release()}",
-        "odplatform": __version__,  # 保持已归档运行记录的字段名
+        "pitchside_ads": __version__,
     }

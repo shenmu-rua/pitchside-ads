@@ -2,7 +2,7 @@
 
 两类错误要分开处理：
 
-- 用户能自己处理的错误（配置写错、名称不合法、找不到工作区……）：抛 OdpError 的子类。
+- 用户能自己处理的错误（配置写错、名称不合法、找不到工作区……）：抛 PitchsideError 的子类。
   命令行只显示“错误：……”和“提示：……”，不显示堆栈。
 - 程序缺陷：其他所有异常。保持原样抛出，保留完整堆栈，方便开发者定位。
 """
@@ -19,7 +19,7 @@ class ExitCode(IntEnum):
     INTERRUPTED = 130  # 用户按了 Ctrl+C（Unix 惯例：128 + 信号编号 2）
 
 
-class OdpError(Exception):
+class PitchsideError(Exception):
     """用户能自己处理的错误。
 
     Args:
@@ -38,25 +38,25 @@ class OdpError(Exception):
         self.hint = hint
 
 
-class WorkspaceError(OdpError):
+class WorkspaceError(PitchsideError):
     """找不到工作区，或者工作区不完整。"""
 
 
-class InvalidNameError(OdpError):
+class InvalidNameError(PitchsideError):
     """名称不符合命名规则。"""
 
 
-class ConfigError(OdpError):
+class ConfigError(PitchsideError):
     """人写的配置文件有问题：语法错误、重复的键、顶层不是映射等。"""
 
 
-class FileFormatError(OdpError):
+class FileFormatError(PitchsideError):
     """程序生成的数据文件损坏或格式不对，例如写到一半被中断。"""
 
 
-class RunNotFoundError(OdpError):
+class RunNotFoundError(PitchsideError):
     """按引用或编号找不到运行，或者匹配到了多个。"""
 
 
-class NotRegisteredError(OdpError):
+class NotRegisteredError(PitchsideError):
     """按名字在注册表里找不到实现，例如配置里把格式名写错了。"""

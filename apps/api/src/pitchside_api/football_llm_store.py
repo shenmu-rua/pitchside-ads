@@ -6,11 +6,11 @@ import json
 import os
 from pathlib import Path
 
-from odp_api.errors import ApiError
-from odp_api.football_inputs import local, regular
 from pitchside_ads.common.errors import WorkspaceError
 from pitchside_ads.common.fileio import atomic_write_bytes
 from pitchside_ads.common.paths import area_dir
+from pitchside_api.errors import ApiError
+from pitchside_api.football_inputs import local, regular
 
 
 def _path() -> Path:
@@ -35,7 +35,7 @@ def _dpapi(data: bytes, path: Path, *, decrypt: bool) -> bytes:
 
     # 保留输入缓冲区直至系统调用结束。禁止 UI 和机器级凭据共享。
     plain = ct.create_string_buffer(data)
-    context = b"odp/football-llm/v1:" + os.fsencode(os.path.normcase(path))
+    context = b"pitchside/football-llm/v1:" + os.fsencode(os.path.normcase(path))
     scope = ct.create_string_buffer(context)
     source = Blob(len(data), ct.addressof(plain))
     entropy = Blob(len(context), ct.addressof(scope))

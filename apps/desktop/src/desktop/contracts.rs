@@ -1,6 +1,6 @@
 use super::{overview::pair, *};
 use egui::{Color32, ScrollArea, TextEdit};
-use odp_desktop::{
+use pitchside_desktop::{
     agreement::{Form, Intent, Request, Stamp, Terms},
     publication::Proof,
 };

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import click
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import write_json
 from pitchside_ads.common.naming import check_name
 from pitchside_ads.common.paths import get_workspace, raw_source_dir
@@ -78,7 +78,7 @@ def agree(
                 worst_class=review["worst_class"],
             )
         click.echo(f"已核对 {review['compared']} 张图片，结果见 {run.ref}")
-    except OdpError as exc:
+    except PitchsideError as exc:
         raise click.ClickException(exc.message) from None
 
 
@@ -95,7 +95,7 @@ def results(dataset: str, run_ids: tuple[str, ...]) -> None:
             write_json(run.path("results.json"), review)
             run.summary.update(protocol=review["protocol"], method=review["method"])
         click.echo(f"重算完成，结果见 {run.ref}")
-    except OdpError as exc:
+    except PitchsideError as exc:
         raise click.ClickException(exc.message) from None
 
 

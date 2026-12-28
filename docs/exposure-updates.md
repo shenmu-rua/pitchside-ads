@@ -23,7 +23,7 @@
 
 ## 复现配方
 
-以仓库根目录为起点，先执行 `uv run --no-sync odp train check <配方>`，通过后把 `check` 换为 `run`。种子 137 和 2026 在两条命令后都加 `--set framework.seed=137` 或 `--set framework.seed=2026`。
+以仓库根目录为起点，先执行 `uv run --no-sync pitchside train check <配方>`，通过后把 `check` 换为 `run`。种子 137 和 2026 在两条命令后都加 `--set framework.seed=137` 或 `--set framework.seed=2026`。
 
 | 几何条件 | 原设置 | 调整累积 | 另加参数 |
 | --- | --- | --- | --- |

@@ -8,7 +8,7 @@ from verify_football_eval import _check, _run
 from verify_football_eval import verify as verify_validation
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, hash_file
 from pitchside_ads.common.paths import runs_dir
@@ -98,7 +98,7 @@ def main(refs, formal, strict, overhead, format_):
             result = bench_compare.compare(records, strict=strict, overhead=overhead)
             text = canonical_json(result) if format_ == "json" else bench_compare.markdown(result)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         ValueError,

@@ -7,9 +7,9 @@ import zipfile
 
 from fastapi.testclient import TestClient
 
-from odp_api.app import API_PREFIX, create_app
-from odp_api.batches import INTERRUPTED, _zip_name
-from odp_api.db import DB_FILE, Database, api_dir
+from pitchside_api.app import API_PREFIX, create_app
+from pitchside_api.batches import INTERRUPTED, _zip_name
+from pitchside_api.db import DB_FILE, Database, api_dir
 
 URL = f"{API_PREFIX}/batches"
 RED, BLUE = (200, 30, 30), (30, 60, 200)

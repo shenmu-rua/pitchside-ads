@@ -8,7 +8,7 @@ import pytest
 from click.testing import CliRunner
 
 from pitchside_ads.cli import cli
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.reset import trash
@@ -136,9 +136,9 @@ def test_explicit_permissions_and_restore(copies):
     c = copies
     before = _tree(c.ws / "runs")
     plan = _rank(c)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _rank(c, apply=plan["sha256"])
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _rank(c, allow=[c.ids[0]], apply=plan["sha256"])
     assert not trash.list_trash() and _tree(c.ws / "runs") == before
     allow = [c.ids[0]]
@@ -161,7 +161,7 @@ def test_alias_changed_under_lock(copies, monkeypatch):
         return old(*args, **kwargs)
 
     monkeypatch.setattr(policy, "move_to_trash", change)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _rank(c, allow=allow, apply=plan["sha256"])
     assert not trash.list_trash() and all(r.is_dir() for r in c.runs)
 
@@ -197,6 +197,6 @@ def test_invalid_model_entry_is_protected(copies, name):
 )
 def test_invalid_policy(copies, inputs):
     args = {"ref": copies.ref, "metric": "iou", "keep": 1, **inputs}
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         policy.retain(**args)
     assert not trash.list_trash()

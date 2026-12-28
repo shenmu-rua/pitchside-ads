@@ -1,4 +1,4 @@
-"""转换服务与两条命令：odp data convert 读取 → 统一表示 → 写出；odp data new 生成配置初稿。"""
+"""转换服务与两条命令：pitchside data convert 读取 → 统一表示 → 写出；pitchside data new 生成配置初稿。"""
 
 import pytest
 from click.testing import CliRunner
@@ -50,7 +50,7 @@ def test_missing_raw_directory_is_a_user_error(workspace, write_config):
 
 
 def test_data_convert_command_records_a_run(workspace, raw_voc):
-    """odp data convert：输出数量和位置，记录为一次 data 阶段的运行。"""
+    """pitchside data convert：输出数量和位置，记录为一次 data 阶段的运行。"""
     result = CliRunner().invoke(cli, ["data", "convert", "helmet", "--to", "yolo"])
     assert result.exit_code == 0, result.output
     assert "已转换数据集 helmet：voc → yolo" in result.stdout
@@ -84,7 +84,7 @@ def test_scattered_images_are_gathered(workspace, lay_out, write_config):
     assert READERS.get("voc")(output).samples == source.samples
 
 
-# ---------------------------------------------------------------- odp data new
+# ---------------------------------------------------------------- pitchside data new
 def test_new_config_takes_classes_from_raw_data(workspace, demo_dataset):
     """原始数据已就位：从数据里统计类别表（目标数从多到少，同样多的按名字），生成的配置能直接读取。"""
     images, samples = demo_dataset

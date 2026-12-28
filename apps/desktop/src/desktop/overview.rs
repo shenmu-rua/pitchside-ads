@@ -1,6 +1,6 @@
 use super::*;
 use egui::{Color32, ScrollArea};
-use odp_desktop::{
+use pitchside_desktop::{
     profile::{Attribution, Profile, attribution, valuation},
     timeline::{Timeline, timecode},
 };

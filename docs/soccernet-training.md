@@ -43,12 +43,12 @@
 ```powershell
 uv run --no-sync python scripts/import_soccernet.py cache/sources
 uv run --no-sync python scripts/import_soccernet.py cache/sources --verify
-uv run --no-sync odp data check football-board-sn
-uv run --no-sync odp data prepare football-board-sn
-uv run --no-sync odp data verify football-board-sn f0ada83eb26d --deep
-uv run --no-sync odp data report football-board-sn f0ada83eb26d
-uv run --no-sync odp train check football-board-sn
-uv run --no-sync odp train run football-board-sn
+uv run --no-sync pitchside data check football-board-sn
+uv run --no-sync pitchside data prepare football-board-sn
+uv run --no-sync pitchside data verify football-board-sn f0ada83eb26d --deep
+uv run --no-sync pitchside data report football-board-sn f0ada83eb26d
+uv run --no-sync pitchside train check football-board-sn
+uv run --no-sync pitchside train run football-board-sn
 # 其余组合用 --set framework.seed=137 等覆盖种子，对照组再加 --set framework.mask_ratio=2
 $model = 'football-board-sn/train/<运行编号>'
 uv run --no-sync python scripts/verify_training.py $model

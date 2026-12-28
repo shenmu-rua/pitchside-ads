@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.football.registry import STAGES
 
 
@@ -26,7 +26,7 @@ def main(source: Path, dataset: str, match: str, **params) -> None:
         given = {k: v for k, v in params.items() if v is not None}
         options = STAGES.check_params("frame-import", given, where="frame-import")
         result = STAGES.get("frame-import")(**options)(source, dataset, match)
-    except OdpError as exc:
+    except PitchsideError as exc:
         raise click.ClickException(exc.message) from None
     click.echo(
         f"{result['candidates']} 张候选，保留 {result['kept']} 张。输出 {result['folder']}，证据 {result['run']}"

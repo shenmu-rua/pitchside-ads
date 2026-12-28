@@ -12,10 +12,10 @@ from zipfile import ZipFile
 import pytest
 from PIL import Image
 
-from odp_api import football_recovery as recovery
-from odp_api.football_acceptance import AcceptanceService
-from odp_api.football_store import FootballStore
 from pitchside_ads.football.exposure import Candidate, Observation, Rules, compute
+from pitchside_api import football_recovery as recovery
+from pitchside_api.football_acceptance import AcceptanceService
+from pitchside_api.football_store import FootballStore
 
 JID = "8abc" * 8
 
@@ -109,7 +109,7 @@ def _job(root: Path, *, stream=False, reports=False):
 def _publish(store, monkeypatch):
     names = {"ISSUER": "operator", "A": "buyer", "B": "seller"}
     for role, actor in names.items():
-        prefix = "ODP_FOOTBALL_ACCEPTANCE_" + role + "_"
+        prefix = "PITCHSIDE_FOOTBALL_ACCEPTANCE_" + role + "_"
         monkeypatch.setenv(prefix + "ID", actor)
         monkeypatch.setenv(
             prefix + "TOKEN_SHA256", _sha(("synthetic-" + role + "-token-unique").encode())
@@ -188,7 +188,7 @@ def test_local_settings_stay_outside_recovery(tmp_path, monkeypatch):
     src, bak, dst = tmp_path / "football", tmp_path / "backup", tmp_path / "restored"
     _job(src, reports=True)
     marker = b"synthetic-local-only-settings"
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_KEY", marker.decode())
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_KEY", marker.decode())
     private = tmp_path / "private" / "football-llm.dpapi"
     private.parent.mkdir()
     private.write_bytes(marker)

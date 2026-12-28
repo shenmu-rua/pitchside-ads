@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import (
     read_json,
     read_jsonl,
@@ -281,7 +281,7 @@ def test_reject_drift_before_reading_supplement(archive, boards, monkeypatch, ca
         else:
             info["inputs"]["model"] = "other"
         write_json(path, info)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         archive.verify(archive.ref)
 
 

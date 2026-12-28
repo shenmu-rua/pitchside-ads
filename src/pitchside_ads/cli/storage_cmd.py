@@ -1,4 +1,4 @@
-"""odp storage 离线容量审查与训练输入归档。"""
+"""pitchside storage 离线容量审查与训练输入归档。"""
 
 import json
 

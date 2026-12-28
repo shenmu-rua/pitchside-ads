@@ -6,7 +6,7 @@ import math
 import re
 from pathlib import Path
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_yaml
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.common.paths import run_dir
@@ -164,7 +164,7 @@ class BoardRefinementTrainer(BoardUnionTrainer):
             try:
                 if not self._parent_ok(job):
                     issues.append("父训练的数据版本、种子、基线配方、追踪状态或权重摘要不符")
-            except (KeyError, TypeError, ValueError, OSError, OdpError) as exc:
+            except (KeyError, TypeError, ValueError, OSError, PitchsideError) as exc:
                 issues.append(f"无法核对父训练记录：{exc}")
         return issues
 

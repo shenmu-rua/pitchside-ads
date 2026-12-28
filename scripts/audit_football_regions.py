@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.football.regions import audit_regions
 
 
@@ -28,7 +28,7 @@ def main(**options):
     """按原帧与原时间区间测量，不变更曝光报告或签认。"""
     try:
         pin = audit_regions(**options)
-    except OdpError as exc:
+    except PitchsideError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo("区域几何复算一致" if options["verify_sha256"] else "已生成独立区域诊断")
     click.echo(f"regions_sha256={pin}")

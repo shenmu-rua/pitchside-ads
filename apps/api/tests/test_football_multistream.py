@@ -207,7 +207,7 @@ def test_failure_releases_workers_loopback_and_temp_files(probe, tmp_path, monke
 
 
 def test_capacity_failure_of_one_independent_queue_cannot_block_the_other(probe, tmp_path):
-    from odp_api.errors import ApiError
+    from pitchside_api.errors import ApiError
 
     steady, short = probe._source_video(tmp_path)
     gate = probe._Gate("cancel_active", True)

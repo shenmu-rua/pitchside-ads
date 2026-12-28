@@ -10,7 +10,6 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odp_api.football_models import FootballModels
 from pitchside_ads.common.errors import ConfigError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
@@ -19,6 +18,7 @@ from pitchside_ads.eval import board_masks, logo_obb
 from pitchside_ads.football import bundle, inference
 from pitchside_ads.football import model_sources as fm
 from pitchside_ads.models import dino_features
+from pitchside_api.football_models import FootballModels
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "tests/eval"
 boards = run_path(str(_FIXTURES / "test_board_masks.py"))["boards"]
@@ -28,7 +28,7 @@ if find_spec("cv2") is not None:
 
 @pytest.fixture(autouse=True)
 def no_external_config(monkeypatch):
-    monkeypatch.delenv("ODP_FOOTBALL_MODEL_CONFIG", raising=False)
+    monkeypatch.delenv("PITCHSIDE_FOOTBALL_MODEL_CONFIG", raising=False)
 
 
 @pytest.fixture
@@ -123,8 +123,8 @@ def test_optional_logo_uses_its_own_fixed_calibration(calibrated, logo_record, m
 def test_offline_pinned_bundle_needs_no_training_workspace(tmp_path, calibrated, monkeypatch):
     path, source = _package(tmp_path, calibrated)
     config = _config(tmp_path, bundles={"main": source})
-    monkeypatch.setenv("ODP_FOOTBALL_MODEL_CONFIG", str(config))
-    monkeypatch.setenv("ODP_HOME", str(tmp_path / "absent"))
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_MODEL_CONFIG", str(config))
+    monkeypatch.setenv("PITCHSIDE_HOME", str(tmp_path / "absent"))
     monkeypatch.setattr(inference, "validation_source", lambda *_: pytest.fail("offline"))
     service = FootballModels()
     assert [i["id"] for i in service.catalog()["board"]] == ["bundle:main"]

@@ -8,14 +8,14 @@ from pathlib import Path
 
 from fastapi import Request
 
-from odp_api.catalog import missing_thresholds
-from odp_api.config import DEFAULT_ALARM_CLASS, ApiConfig
-from odp_api.db import DB_FILE, Database, api_dir
-from odp_api.detector import Detector
-from odp_api.schemas import CurrentModel
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.paths import get_workspace
 from pitchside_ads.models.catalog import list_models
+from pitchside_api.catalog import missing_thresholds
+from pitchside_api.config import DEFAULT_ALARM_CLASS, ApiConfig
+from pitchside_api.db import DB_FILE, Database, api_dir
+from pitchside_api.detector import Detector
+from pitchside_api.schemas import CurrentModel
 
 logger = logging.getLogger(__name__)
 KEY_MODEL, KEY_BACKEND, KEY_ALARM = "current_model", "current_backend", "alarm_class"
@@ -69,7 +69,7 @@ class AppState:
             tried.add(ref)
             try:
                 model = self.detector.load(ref, backend)
-            except OdpError as exc:
+            except PitchsideError as exc:
                 logger.warning("模型 %s 加载不了：%s（%s）", ref, exc.message, exc.hint or "")
                 continue
             logger.info("当前模型：%s（后端 %s）", model.display_name, model.backend)
@@ -109,4 +109,4 @@ class AppState:
 
 def get_state(request: Request) -> AppState:
     """接口函数用它拿到运行状态（FastAPI 的依赖注入）。"""
-    return request.app.state.odp
+    return request.app.state.pitchside

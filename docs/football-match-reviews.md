@@ -26,7 +26,7 @@ split:
 
 本折测试，下一折验证，其余训练。至少三折。省略 fold_map 时，复用平台的稳定哈希按比赛和 salt 指派折号，新增比赛不改变已入组比赛。比赛太少、某折为空或手工映射不覆盖全部比赛时停止，优先在实验开始前固定完整 fold_map，禁止参考评估得分后再调整。
 
-把 fold 从 0 到 folds-1 各执行一次 `odp data prepare` 和 `odp data verify <数据集> <版本> --deep`，每次都记录运行编号和数据版本，每折独立训练并保留评估记录。k 折间不要共用 freeze_from，也不要用 max_background 造成各折样本全集不同。若业务需要冻结，三种新方法只允许与原测试名单完全相同的结果，发生冲突时停止，原有 group、preset 等方法不变。
+把 fold 从 0 到 folds-1 各执行一次 `pitchside data prepare` 和 `pitchside data verify <数据集> <版本> --deep`，每次都记录运行编号和数据版本，每折独立训练并保留评估记录。k 折间不要共用 freeze_from，也不要用 max_background 造成各折样本全集不同。若业务需要冻结，三种新方法只允许与原测试名单完全相同的结果，发生冲突时停止，原有 group、preset 等方法不变。
 
 ### 按绝对时间
 

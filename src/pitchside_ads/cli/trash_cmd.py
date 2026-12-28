@@ -1,6 +1,6 @@
-"""odp trash：查看和管理回收区（ADR 0012）。
+"""pitchside trash：查看和管理回收区（ADR 0012）。
 
-和 odp reset 调用同一个功能模块 pitchside_ads.reset，但它是另一个顶层命令，所以单独一个文件：
+和 pitchside reset 调用同一个功能模块 pitchside_ads.reset，但它是另一个顶层命令，所以单独一个文件：
 每个顶层命令一个文件，看文件名就知道命令在哪里（AGENTS.md 第 8 条）。
 """
 
@@ -53,7 +53,7 @@ def trash_list_cmd() -> None:
         click.echo(line)
     if any(b.status == BatchStatus.MOVING for b in batches):
         click.echo(
-            "“未完成”表示那次清理的进程被强制结束了：用 odp trash restore <编号> 放回已移走的部分。"
+            "“未完成”表示那次清理的进程被强制结束了：用 pitchside trash restore <编号> 放回已移走的部分。"
         )
 
 
@@ -61,7 +61,7 @@ def trash_list_cmd() -> None:
 @click.argument("key", metavar="编号")
 def trash_restore_cmd(key: str) -> None:
     """把回收区里的一批放回原处。编号可以只写前几位；原位置已有的同名内容不会被覆盖。"""
-    result = restore(key, command=f"odp trash restore {key}")
+    result = restore(key, command=f"pitchside trash restore {key}")
     click.echo(f"已从回收区恢复 {result.batch_id}：")
     for rel in result.restored:
         click.echo(f"  放回 {rel}")
@@ -71,7 +71,7 @@ def trash_restore_cmd(key: str) -> None:
         click.echo(f"以下 {len(result.conflicts)} 项的原位置已有同名内容，没有覆盖，仍留在回收区：")
         for rel in result.conflicts:
             click.echo(f"  {rel}")
-        click.echo(f"它们在 .odp/trash/{result.batch_id}/files/ 下，请对比后手动处理。")
+        click.echo(f"它们在 .pitchside/trash/{result.batch_id}/files/ 下，请对比后手动处理。")
 
 
 @trash_group.command("empty")
@@ -98,5 +98,5 @@ def trash_empty_cmd(older_than: int, yes: bool) -> None:
             click.echo(f"  {line}")
         click.echo(f"共 {total}。确认无误后加 --yes 执行；永久删除之后不能恢复。")
         return
-    freed = empty_trash(batches, command=f"odp trash empty --older-than {older_than} --yes")
+    freed = empty_trash(batches, command=f"pitchside trash empty --older-than {older_than} --yes")
     click.echo(f"已永久删除 {len(batches)} 批，释放 {human_size(freed)}。")

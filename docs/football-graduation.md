@@ -49,8 +49,8 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | R01 | 组件名和入口登记 | 已完成 | P0 | 注册键唯一，错误键与重复键必须报错 | common/registry.py | tests/common/test_registry.py |
 | R02 | 自动发现与导入回滚 | 已完成 | P0 | 失败模块不残留半注册组件，其他插件仍可用 | common/registry.py | tests/common/test_registry.py |
 | R03 | 参数签名与类型校验 | 已完成 | P0 | 关键字、必填项、默认值和非法值在执行前校验 | common/registry.py | tests/data/test_registry_cmd.py |
-| R04 | 可选依赖探测 | 已完成 | P0 | 无训练依赖可列出表，失败能力说明所缺依赖 | cli/registry_cmd.py | odp registry doctor |
-| R05 | 十表和配方联检 | 已完成 | P0 | 两个固定数据配置均通过检查，缺乏加速依赖明示 | cli/registry_cmd.py | odp registry check football-board-sn |
+| R04 | 可选依赖探测 | 已完成 | P0 | 无训练依赖可列出表，失败能力说明所缺依赖 | cli/registry_cmd.py | pitchside registry doctor |
+| R05 | 十表和配方联检 | 已完成 | P0 | 两个固定数据配置均通过检查，缺乏加速依赖明示 | cli/registry_cmd.py | pitchside registry check football-board-sn |
 | R06 | 模型卡和任务约束 | 已完成 | P0 | 权重、类别顺序、任务及输入尺寸匹配，模拟和真实分开 | models/card.py | tests/football/test_inference.py |
 | R07 | 模型目录索引与别名 | 已完成 | P0 | 按运行定位模型，别名只指向可信归档，本轮不改生产别名 | models/catalog.py | tests/models |
 | R08 | 校准包与离线回读 | 已完成 | P0 | 校验权重、清单、阈值和选模来源，路径空格不改变加载位置 | football/bundle.py | 499aad3、bc35873 |
@@ -121,10 +121,10 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 
 | 编号 | 工作项 | 状态 | 级别 | 验收条件 | 代码或责任点 | 证据或依赖 |
 | --- | --- | --- | --- | --- | --- | --- |
-| S01 | 领域库迁移及关联 | 已完成 | P0 | 比赛、播出、任务、品牌、原始证据、版本、费率、审计外键一致 | apps/api/src/odp_api/football_store.py | 6a6a686 · 数据事务测试 |
-| S02 | 任务状态机 | 已完成 | P0 | 排队、执行、结束、失败、取消，重启隔离未完任务 | apps/api/src/odp_api/football_store.py | 6a6a686 · 中断恢复测试 |
-| S03 | 更新冲突与追溯 | 已完成 | P0 | 同一版本只能发布一次，失败回滚且不替换原始候选 | apps/api/src/odp_api/football_store.py | 6a6a686 · 修订冲突测试 |
-| S04 | 隔离备份恢复 | 已完成 | P0 | 校验快照、外键与版本，拒绝覆盖，原视频和图片独立归档 | apps/api/src/odp_api/football_store.py | 6a6a686 · 仅数据库 |
+| S01 | 领域库迁移及关联 | 已完成 | P0 | 比赛、播出、任务、品牌、原始证据、版本、费率、审计外键一致 | apps/api/src/pitchside_api/football_store.py | 6a6a686 · 数据事务测试 |
+| S02 | 任务状态机 | 已完成 | P0 | 排队、执行、结束、失败、取消，重启隔离未完任务 | apps/api/src/pitchside_api/football_store.py | 6a6a686 · 中断恢复测试 |
+| S03 | 更新冲突与追溯 | 已完成 | P0 | 同一版本只能发布一次，失败回滚且不替换原始候选 | apps/api/src/pitchside_api/football_store.py | 6a6a686 · 修订冲突测试 |
+| S04 | 隔离备份恢复 | 已完成 | P0 | 校验快照、外键与版本，拒绝覆盖，原视频和图片独立归档 | apps/api/src/pitchside_api/football_store.py | 6a6a686 · 仅数据库 |
 | S05 | 媒体与报告全套备份 | 已完成 | P0 | 恢复后核对全部外部文件摘要和任务引用，缺证据需告警 | apps/api | 84155d4 · 合成录像导出、隔离恢复及缺件校验 |
 
 ### 本机服务
@@ -134,20 +134,20 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | A01 | 本机 API 连接 | 已完成 | P0 | 限制本机端口，无重定向，超时和无模型状态可读 | apps/desktop/src/api.rs | docs/adr/0035-rust-desktop.md |
 | A02 | 上传与受控流入口 | 已完成 | P0 | 大文件分块并查摘要，直播只提交源标识，图片为辅助 | apps/api | docs/football-jobs.md · 分块摘要和受控别名测试，真实流另验 |
 | A03 | 有界视频任务队列 | 已完成 | P0 | 单卡串行，返回进度，停止流后生成报告，取消不发布完成态 | apps/api | apps/api/tests · 单工作线程串行、取消与停止出包测试 |
-| A04 | 分析服务授权 | 已完成 | P0 | 主开关默认关。启用后校验 X-API-Key 三种权限，密钥不落盘 | apps/api/src/odp_api/football_services.py | d8fdfc1 · 本机服务组件 |
-| A05 | 外部报告辅助 | 已完成 | P1 | 独立开关默认关且须逐次确认，只允许既有事实排序，失败回退 | apps/api/src/odp_api/football_services.py | 20f190d · 模拟 HTTPS |
+| A04 | 分析服务授权 | 已完成 | P0 | 主开关默认关。启用后校验 X-API-Key 三种权限，密钥不落盘 | apps/api/src/pitchside_api/football_services.py | d8fdfc1 · 本机服务组件 |
+| A05 | 外部报告辅助 | 已完成 | P1 | 独立开关默认关且须逐次确认，只允许既有事实排序，失败回退 | apps/api/src/pitchside_api/football_services.py | 20f190d · 模拟 HTTPS |
 | A06 | 契约生成与兼容 | 已完成 | P0 | 版本化请求响应，重建 OpenAPI，Rust 反序列化测试，保留通用类型兼容 | apps/api | e5dfe04 · 生成文件复核、Rust 反序列化及 Web 类型检查 |
 
 ### 合同验收
 
 | 编号 | 工作项 | 状态 | 级别 | 验收条件 | 代码或责任点 | 证据或依赖 |
 | --- | --- | --- | --- | --- | --- | --- |
-| C01 | 合同条款快照 | 已完成 | P0 | 锁定播出版本、品牌、双方、有效或等效秒数、目标值与比较符 | apps/api/src/odp_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
-| C02 | 第三方发布 | 已完成 | P0 | 快照锁定视频和帧清单摘要、规则、指标、修订号与限制 | apps/api/src/odp_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
-| C03 | 争议登记 | 已完成 | P0 | 指向具体时间或候选，记录理由，未处理争议阻止确认 | apps/api/src/odp_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
-| C04 | 退回与重新出具 | 已完成 | P0 | 保留旧意见，变更后生成新摘要，旧确认不得跨版生效 | apps/api/src/odp_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
-| C05 | 甲乙双方独立确认 | 已完成 | P0 | 服务端分别核对甲乙凭据，拒绝同账号、同密钥和重复决定。缺少配置仅草稿 | apps/api/src/odp_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
-| C06 | 验收包核验 | 已完成 | P0 | 核对摘要、原库、当前性及决议，信息不足不得推断已达标 | apps/api/src/odp_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
+| C01 | 合同条款快照 | 已完成 | P0 | 锁定播出版本、品牌、双方、有效或等效秒数、目标值与比较符 | apps/api/src/pitchside_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
+| C02 | 第三方发布 | 已完成 | P0 | 快照锁定视频和帧清单摘要、规则、指标、修订号与限制 | apps/api/src/pitchside_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
+| C03 | 争议登记 | 已完成 | P0 | 指向具体时间或候选，记录理由，未处理争议阻止确认 | apps/api/src/pitchside_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
+| C04 | 退回与重新出具 | 已完成 | P0 | 保留旧意见，变更后生成新摘要，旧确认不得跨版生效 | apps/api/src/pitchside_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
+| C05 | 甲乙双方独立确认 | 已完成 | P0 | 服务端分别核对甲乙凭据，拒绝同账号、同密钥和重复决定。缺少配置仅草稿 | apps/api/src/pitchside_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
+| C06 | 验收包核验 | 已完成 | P0 | 核对摘要、原库、当前性及决议，信息不足不得推断已达标 | apps/api/src/pitchside_api/football_acceptance.py | f796a06 · 66 项服务层测试 |
 | C07 | 实际双方认可 | 待实测 | P0 | 真实条款、授权和验收标准由合同参与人核准，软件记录仅说明流程 | 实际合同 | 需获授权双方 |
 | C08 | 交付包复查 | 待开发 | P1 | 从交付包定位争议时间码，对照当前版与历史版的结论和签认范围 | apps/desktop/src | 历史与过期版本测试 |
 | C09 | 外部真实性边界 | 待实测 | P0 | 由双方独立确认授权和凭证保管。离线摘要只核对内容，需另留签章原件及保管记录 | docs/football-acceptance.md | 实际签章与保管主体 |
@@ -202,7 +202,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | outputs | OUTPUTS | 4 | 推理帧与目标配置 → 结果文件或显示输出 | 核对输出数量与停止时资源释放。足球验收包另由领域导出器生成 | src/pitchside_ads/infer/output.py | tests/infer/test_outputs.py | 依赖探测通过 |
 | football | STAGES | 12 | 业务数据与规则 → 领域阶段结果 | 核对阶段输入、错误和边界，经注册表构造。阶段缺失时保留未执行状态 | src/pitchside_ads/football/registry.py | tests/football/test_framework.py | 依赖探测通过 |
 
-共发现 65 个组件。可用 uv run --no-sync odp registry doctor 核对全部十张表，按表执行 uv run --no-sync odp registry list football 查看实际组件。用 uv run --no-sync odp registry check football-board-sn 和 football-logo-ee 验证两份数据配置。
+共发现 65 个组件。可用 uv run --no-sync pitchside registry doctor 核对全部十张表，按表执行 uv run --no-sync pitchside registry list football 查看实际组件。用 uv run --no-sync pitchside registry check football-board-sn 和 football-logo-ee 验证两份数据配置。
 
 | 注册表 | 实际组件名 |
 | --- | --- |

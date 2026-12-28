@@ -13,14 +13,14 @@ from typing import Any
 
 from PIL import Image
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.models.catalog import ModelEntry, find_export, verify_export_file
 from pitchside_ads.models.prediction import Detection
 from pitchside_ads.models.predictor import PREDICTORS
 from pitchside_ads.models.yolo_io import decode, letterbox
 
 
-class ExportCheckError(OdpError):
+class ExportCheckError(PitchsideError):
     """导出文件和导出记录、模型说明对不上。"""
 
 
@@ -59,7 +59,7 @@ class OnnxPredictor:
         if problems:
             raise ExportCheckError(
                 problems[0],
-                hint=f"重新导出：odp model export {model.card.display_name} --format onnx",
+                hint=f"重新导出：pitchside model export {model.card.display_name} --format onnx",
             )
         exported = record["params"]["imgsz"]
         if imgsz and imgsz != exported and not record["params"].get("dynamic"):

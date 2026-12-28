@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 from PIL import Image
 
-from pitchside_ads.common.errors import ConfigError, ExitCode, OdpError
+from pitchside_ads.common.errors import ConfigError, ExitCode, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
 from pitchside_ads.common.fingerprint import (
     canonical_json,
@@ -435,7 +435,15 @@ def main(ref, masks_fp, predictions_sha256):
     """只读核验完整引用 REF 的专项评估归档，向标准输出写一行 JSON。"""
     try:
         result = verify(ref, masks_fp=masks_fp, predictions_sha256=predictions_sha256)
-    except (OdpError, OSError, KeyError, TypeError, ValueError, IndexError, ImportError) as exc:
+    except (
+        PitchsideError,
+        OSError,
+        KeyError,
+        TypeError,
+        ValueError,
+        IndexError,
+        ImportError,
+    ) as exc:
         message = "，".join(exc.problems) if isinstance(exc, GateError) else str(exc)
         click.echo(canonical_json({"ok": False, "ref": ref, "error": message}))
         raise click.exceptions.Exit(ExitCode.USER_ERROR) from exc

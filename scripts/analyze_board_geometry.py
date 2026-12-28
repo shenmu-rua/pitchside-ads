@@ -7,7 +7,7 @@ from PIL import Image
 from select_football import LEGACY
 from verify_football_eval import _check, _run, _same, _sweep
 
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
 from pitchside_ads.common.paths import raw_source_dir
@@ -252,7 +252,7 @@ def main(ref, train_only, trials, seed, grid):
     try:
         result = analyze(ref, trials=trials, seed=seed, grid=grid)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         TypeError,

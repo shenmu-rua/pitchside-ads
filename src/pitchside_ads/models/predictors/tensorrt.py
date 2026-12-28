@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.models.catalog import ModelEntry, find_export, verify_export_file
 from pitchside_ads.models.gpu import gpu_environment, mismatch
 from pitchside_ads.models.predictor import PREDICTORS
@@ -16,7 +16,7 @@ from pitchside_ads.models.predictors.onnx import ExportCheckError
 from pitchside_ads.models.predictors.yolo import UltralyticsPredictor
 
 
-class EngineMismatchError(OdpError):
+class EngineMismatchError(PitchsideError):
     """引擎是在别的显卡或别的 TensorRT 版本上编译的。"""
 
 
@@ -52,7 +52,7 @@ class TensorRTPredictor(UltralyticsPredictor):
     ) -> None:
         record = find_export(model, "tensorrt", file or None)
         problems = verify_export_file(model, record)
-        hint = f"重新编译：odp model export {model.card.display_name} --format tensorrt"
+        hint = f"重新编译：pitchside model export {model.card.display_name} --format tensorrt"
         if problems:
             raise ExportCheckError(problems[0], hint=hint)
         compiled = record["params"]["imgsz"]

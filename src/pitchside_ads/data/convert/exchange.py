@@ -11,7 +11,7 @@ from pitchside_ads.data.core.errors import AnnotationError
 from pitchside_ads.data.core.model import DECIMALS, Box, Sample, check_sample_id
 
 CSV_COLUMNS = ("image", "label", "x1", "y1", "x2", "y2")
-DOTA_BOX_INDEX = "odp-dota-hbb.json"
+DOTA_BOX_INDEX = "pitchside-dota-hbb.json"
 
 
 class ImageIndex:

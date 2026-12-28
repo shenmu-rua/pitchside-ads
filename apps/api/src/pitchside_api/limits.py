@@ -10,8 +10,8 @@ import json
 from collections.abc import Awaitable, Callable, MutableMapping
 from typing import Any
 
-from odp_api.config import MB
-from odp_api.errors import ApiError
+from pitchside_api.config import MB
+from pitchside_api.errors import ApiError
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]

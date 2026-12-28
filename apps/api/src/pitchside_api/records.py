@@ -12,10 +12,10 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from odp_api.db import api_dir
-from odp_api.schemas import DetectionBox, Record, RecordModel
-from odp_api.state import AppState
-from odp_api.storage import check_image, display_name, new_id, save_original, save_rendered
+from pitchside_api.db import api_dir
+from pitchside_api.schemas import DetectionBox, Record, RecordModel
+from pitchside_api.state import AppState
+from pitchside_api.storage import check_image, display_name, new_id, save_original, save_rendered
 
 logger = logging.getLogger(__name__)
 IMAGE_URL = "/api/v1/images/{id}/{kind}"
@@ -38,7 +38,7 @@ def detect_and_record(
 
     Raises:
         ApiError: 图片不合格（413、415），或者还没有可用的模型（503）。
-        OdpError: 核心库报出的问题。
+        PitchsideError: 核心库报出的问题。
 
     Args:
         batch_id、item: 属于批量任务时，任务编号和这张图在任务里的序号。

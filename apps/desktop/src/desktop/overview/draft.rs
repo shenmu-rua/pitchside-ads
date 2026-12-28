@@ -1,6 +1,6 @@
 //! One preview per loaded snapshot. Refreshing the workspace discards the preview.
 use super::*;
-use odp_desktop::analysis::{Mode, Report};
+use pitchside_desktop::analysis::{Mode, Report};
 
 pub(super) enum Action {
     Settings,

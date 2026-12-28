@@ -1,7 +1,7 @@
 //! Full-run evidence plot. The hover card and clicks refer to media time, not bin centers.
 use super::*;
 use egui::{Align2, FontId, Rect, Sense, Stroke, pos2};
-use odp_desktop::profile::{Finding, Profile};
+use pitchside_desktop::profile::{Finding, Profile};
 
 fn tick(ms: u64) -> String {
     if ms >= 3_600_000 {

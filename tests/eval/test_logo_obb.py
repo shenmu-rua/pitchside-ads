@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_jsonl, write_json
 from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
 from pitchside_ads.common.paths import runs_dir
@@ -250,7 +250,7 @@ def test_reject_tampered_validation_predictions(pilot):
 
 def test_wrong_task_or_simulated_model_refused(pilot):
     pilot.backend.task = "detect"
-    with pytest.raises(OdpError, match="obb"):
+    with pytest.raises(PitchsideError, match="obb"):
         evaluate_logo_obb("pilot")
     pilot.card.simulated = True
     write_card(pilot.root, pilot.card)

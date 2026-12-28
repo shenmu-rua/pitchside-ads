@@ -1,9 +1,9 @@
-"""odp model：列出、查看模型，设别名（ADR 0023）。只读模型说明，不加载权重。"""
+"""pitchside model：列出、查看模型，设别名（ADR 0023）。只读模型说明，不加载权重。"""
 
 import click
 
 from pitchside_ads.cli.table import format_table
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.paths import get_workspace
 from pitchside_ads.common.perf import format_seconds
 from pitchside_ads.common.run import start_run
@@ -20,7 +20,7 @@ from pitchside_ads.models.catalog import (
 from pitchside_ads.models.exporter import EXPORTERS, check_export, run_export
 
 
-class ModelCheckError(OdpError):
+class ModelCheckError(PitchsideError):
     """模型核对没有通过。"""
 
 
@@ -38,7 +38,7 @@ def list_cmd(dataset: str | None, sort: str | None) -> None:
     """列出模型：只读模型说明，不加载权重。"""
     entries = list_models(dataset=dataset, sort=sort)
     if not entries:
-        click.echo("还没有模型：用 odp train run 训练一个")
+        click.echo("还没有模型：用 pitchside train run 训练一个")
         return
     rows = [
         [
@@ -110,7 +110,7 @@ def alias_cmd(name: str, alias: str) -> None:
     "--format",
     "fmt",
     required=True,
-    help="导出格式，例如 onnx；odp registry list exporters 查看全部。",
+    help="导出格式，例如 onnx；pitchside registry list exporters 查看全部。",
 )
 @click.option("--imgsz", type=int, help="输入尺寸；默认用模型训练时的。")
 @click.option("--opset", type=int, help="ONNX 算子集版本。")
@@ -154,7 +154,7 @@ def export_cmd(
             f"框最大偏移 {result['max_shift_px']} 像素，置信度最大差 {result['max_score_diff']}"
         )
         click.echo(
-            f"  精度要重新评估才算数：odp eval run {entry.card.display_name} --predictor {result['predictor']}"
+            f"  精度要重新评估才算数：pitchside eval run {entry.card.display_name} --predictor {result['predictor']}"
         )
 
 

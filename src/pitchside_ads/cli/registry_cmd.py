@@ -1,4 +1,4 @@
-"""odp registry：查看注册表、生成配置模板、核对配置与代码（ADR 0018，注册表第三版）。
+"""pitchside registry：查看注册表、生成配置模板、核对配置与代码（ADR 0018，注册表第三版）。
 
 注册表里的东西（格式、划分方法、检查项）都是在代码里登记的；这组命令让人不读代码也能知道有哪些可选、
 每一项有什么参数，并把配置和代码对一遍账。
@@ -110,7 +110,7 @@ def scaffold_cmd(table: str) -> None:
     """从代码生成配置模板：每一项一行，参数取函数签名里的默认值。可以直接贴进数据集配置。"""
     reg = load_table(table)
     section = {"checks": "checks", "splitters": "split_methods"}.get(table, table)
-    click.echo(f"# 由 odp registry scaffold {table} 生成：参数和默认值取自代码里的函数签名")
+    click.echo(f"# 由 pitchside registry scaffold {table} 生成：参数和默认值取自代码里的函数签名")
     click.echo(f"{section}:")
     for entry in reg.entries():
         note = entry.description

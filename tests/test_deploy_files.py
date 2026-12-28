@@ -158,23 +158,23 @@ def test_dependencies_come_only_from_lock_files():
 
 # ---------------------------------------------------------------- Web 镜像（FR-DP3、DP4）
 def test_web_image_installs_only_the_web_backend():
-    """Web 镜像只装 odp-api 及其依赖：不装 PySide6。"""
+    """Web 镜像只装 pitchside-api 及其依赖：不装 PySide6。"""
     syncs = [i for i in stage("api-build") if "uv sync" in i]
     assert syncs, "api-build 阶段没有 uv sync：测试在空转"
     for run in syncs:
-        assert "--package odp-api" in run and "--all-packages" not in run, run
+        assert "--package pitchside-api" in run and "--all-packages" not in run, run
         assert "--no-dev" in run, f"运行镜像不装开发依赖：{run}"
 
 
 def test_cli_image_installs_only_the_core_library():
-    """命令行镜像只装核心库（不带 --package、不带 --all-packages），入口是 odp，带 OpenCV 要的系统库。"""
+    """命令行镜像只装核心库（不带 --package、不带 --all-packages），入口是 pitchside，带 OpenCV 要的系统库。"""
     syncs = [i for i in stage("cli-build") if "uv sync" in i]
     assert syncs, "cli-build 阶段没有 uv sync：测试在空转"
     for run in syncs:
         assert "--package" not in run and "--all-packages" not in run, run
         assert "--no-dev" in run, f"运行镜像不装开发依赖：{run}"
     lines = stage("cli")
-    assert [i for i in lines if i.startswith("ENTRYPOINT ")] == ['ENTRYPOINT ["odp"]']
+    assert [i for i in lines if i.startswith("ENTRYPOINT ")] == ['ENTRYPOINT ["pitchside"]']
     assert "libgl1" in " ".join(i for i in lines if i.startswith("RUN "))
 
 
@@ -183,7 +183,7 @@ def test_runtime_images_carry_the_code_version():
     for name in RUNTIME_STAGES:
         lines = stage(name)
         env = env_of(lines)
-        assert env.get(ENV_CODE_COMMIT) == "${ODP_CODE_COMMIT}", f"阶段 {name} 没有写入提交号"
+        assert env.get(ENV_CODE_COMMIT) == "${PITCHSIDE_CODE_COMMIT}", f"阶段 {name} 没有写入提交号"
         lock = env.get(ENV_CODE_LOCK)
         assert lock, f"阶段 {name} 没有写入锁文件路径"
         copies = [i for i in lines if i.startswith("COPY ") and i.endswith(f" {lock}")]
@@ -209,7 +209,13 @@ def test_ci_builds_and_smoke_tests_the_images():
     ci = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
     assert "docker" in ci["jobs"], "持续集成没有 docker 任务"
     steps = " ".join(step.get("run", "") for step in ci["jobs"]["docker"]["steps"])
-    parts = ("--target test", "compose", "deploy/smoke.py", "odp-api backup", "odp-api restore")
+    parts = (
+        "--target test",
+        "compose",
+        "deploy/smoke.py",
+        "pitchside-api backup",
+        "pitchside-api restore",
+    )
     for part in parts:
         assert part in steps, f"docker 任务少了 {part}"
 
@@ -235,10 +241,10 @@ def test_timezone_and_chinese_font_are_fixed():
     assert "fonts-noto-cjk" in installs, "base 阶段没装中文字体"
     env = env_of(lines)
     assert env.get("TZ"), "base 阶段没有设置 TZ"
-    assert env.get("ODP_FONT") in FONT_CANDIDATES, (
-        "ODP_FONT 应当是 common.draw.FONT_CANDIDATES 里的路径：环境变量丢了也找得到同一个字体"
+    assert env.get("PITCHSIDE_FONT") in FONT_CANDIDATES, (
+        "PITCHSIDE_FONT 应当是 common.draw.FONT_CANDIDATES 里的路径：环境变量丢了也找得到同一个字体"
     )
-    assert env.get("ODP_HOME") == "/workspace", "工作区由挂载提供：ODP_HOME=/workspace"
+    assert env.get("PITCHSIDE_HOME") == "/workspace", "工作区由挂载提供：PITCHSIDE_HOME=/workspace"
 
 
 def test_web_runs_one_process_and_has_a_healthcheck():
@@ -247,11 +253,11 @@ def test_web_runs_one_process_and_has_a_healthcheck():
     cmds = [i for i in lines if i.startswith("CMD ")]
     assert cmds, "web 阶段没有 CMD：测试在空转"
     cmd = json.loads(cmds[-1][4:])
-    assert cmd[0] == "odp-api"
+    assert cmd[0] == "pitchside-api"
     assert cmd[cmd.index("--host") + 1] == "0.0.0.0"
     assert "--web" in cmd, "前端页面由后端一并提供"
     assert "--workers" not in " ".join(instructions()), "检测器与批量任务只能在一个进程里"
-    app = (ROOT / "apps" / "api" / "src" / "odp_api" / "app.py").read_text(encoding="utf-8")
+    app = (ROOT / "apps" / "api" / "src" / "pitchside_api" / "app.py").read_text(encoding="utf-8")
     prefix = re.search(r'API_PREFIX = "([^"]+)"', app).group(1)
     checks = [i for i in lines if i.startswith("HEALTHCHECK ")]
     assert checks and f"{prefix}/health" in checks[-1], "健康检查要访问后端的 /health 接口"
@@ -340,7 +346,7 @@ def test_web_service_builds_the_web_target():
     web = compose()["services"]["web"]
     assert web["build"]["dockerfile"] == "deploy/Dockerfile"
     assert web["build"]["target"] == "web"
-    assert web["image"].startswith("odplatform-web:${ODP_VERSION")
+    assert web["image"].startswith("pitchside-web:${PITCHSIDE_VERSION")
     assert "command" not in web and "entrypoint" not in web, "启动命令只在 Dockerfile 里写一处"
 
 
@@ -349,7 +355,9 @@ def test_workspace_must_be_given_explicitly():
     for name, service in compose()["services"].items():
         mounts = [v for v in service.get("volumes", []) if v.endswith(":/workspace")]
         assert mounts, f"服务 {name} 没有挂载工作区"
-        assert mounts[0].startswith("${ODP_WORKSPACE:?"), f"服务 {name} 的工作区目录不能有默认值"
+        assert mounts[0].startswith("${PITCHSIDE_WORKSPACE:?"), (
+            f"服务 {name} 的工作区目录不能有默认值"
+        )
 
 
 def test_port_is_bound_to_localhost_by_default():
@@ -357,7 +365,7 @@ def test_port_is_bound_to_localhost_by_default():
     ports = compose()["services"]["web"]["ports"]
     assert ports, "Web 服务没有端口映射：测试在空转"
     for port in ports:
-        assert port.startswith("${ODP_BIND:-127.0.0.1}:"), f"端口映射 {port} 默认不应对外开放"
+        assert port.startswith("${PITCHSIDE_BIND:-127.0.0.1}:"), f"端口映射 {port} 默认不应对外开放"
 
 
 def test_web_service_restarts_and_forwards_signals():
@@ -371,18 +379,18 @@ def test_web_service_restarts_and_forwards_signals():
 def test_env_example_documents_every_variable():
     """compose.yaml 用到的每个变量都在 deploy/env.example 里有说明；示例里的版本号与 pyproject.toml 一致。"""
     used = set(re.findall(r"\$\{([A-Z_]+)", COMPOSE.read_text(encoding="utf-8")))
-    assert "ODP_WORKSPACE" in used, "compose.yaml 里没有找到变量：测试在空转"
+    assert "PITCHSIDE_WORKSPACE" in used, "compose.yaml 里没有找到变量：测试在空转"
     documented = env_example()
     assert used <= set(documented), f"env.example 缺少 {sorted(used - set(documented))}"
-    assert documented["ODP_VERSION"] == project_version(), (
-        "env.example 的 ODP_VERSION 与 pyproject.toml 的版本号不一致"
+    assert documented["PITCHSIDE_VERSION"] == project_version(), (
+        "env.example 的 PITCHSIDE_VERSION 与 pyproject.toml 的版本号不一致"
     )
 
 
 def test_example_workspace_is_outside_the_repository():
     """示例里的工作区与备份目录都在代码仓库之外：数据不会被误提交，也不会被打进构建上下文。"""
     documented = env_example()
-    for key in ("ODP_WORKSPACE", "ODP_BACKUP_DIR"):
+    for key in ("PITCHSIDE_WORKSPACE", "PITCHSIDE_BACKUP_DIR"):
         path = (ROOT / documented[key]).resolve()
         assert ROOT.resolve() not in (path, *path.parents), f"{key} 的示例路径在仓库里面"
 
@@ -398,7 +406,7 @@ def test_cli_service_is_only_for_run():
 def test_gpu_overlay_installs_training_and_requests_gpus():
     """GPU 叠加文件：命令行镜像装训练框架，申请 NVIDIA GPU，镜像标签与普通命令行镜像分开。"""
     gpu = yaml.safe_load(COMPOSE_GPU.read_text(encoding="utf-8"))["services"]["cli"]
-    extras = gpu["build"]["args"]["ODP_CLI_EXTRAS"].split()
+    extras = gpu["build"]["args"]["PITCHSIDE_CLI_EXTRAS"].split()
     with (ROOT / "pyproject.toml").open("rb") as f:
         declared = tomllib.load(f)["project"]["optional-dependencies"]
     assert "train" in extras and set(extras) <= set(declared), extras

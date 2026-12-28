@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, write_json, write_yaml
 from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
 from pitchside_ads.common.paths import dataset_config_path, raw_source_dir, runs_dir
@@ -246,7 +246,7 @@ def test_no_simulated_data_or_raw_drift(boards):
     boards.card.simulated = False
     write_card(boards.root, boards.card)
     boards.backend.task = "detect"
-    with pytest.raises(OdpError, match="segment"):
+    with pytest.raises(PitchsideError, match="segment"):
         evaluate_board_masks(boards.card.ref, thresholds=[0.5])
     (boards.raw / "labels/valid/001.png").write_bytes(b"changed")
     with pytest.raises(ConfigError, match="原始数据指纹"):

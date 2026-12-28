@@ -7,7 +7,7 @@
 构建器只从指定 Git 提交读取以下内容：
 
 - `src/pitchside_ads/` 的 Python 核心库
-- `apps/api/src/odp_api/` 的 Python API 后端
+- `apps/api/src/pitchside_api/` 的 Python API 后端
 - Python、uv 工作区和 API 依赖声明
 - 足球项目工程说明、D10 部署要求和相关架构决策
 - 构建器自身及根目录协作说明

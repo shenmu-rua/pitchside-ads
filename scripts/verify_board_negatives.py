@@ -8,7 +8,7 @@ from select_football import LEGACY
 from verify_football_eval import _check, _run, _same
 from verify_football_eval import verify as verify_evaluation
 
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
 from pitchside_ads.common.run import CONFIG_FILE
@@ -206,7 +206,7 @@ def main(ref):
     try:
         result = verify(ref)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         TypeError,

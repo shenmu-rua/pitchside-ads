@@ -10,7 +10,7 @@ from verify_football_eval import _check, _run, _same, _verify
 
 from pitchside_ads.common import run
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json
 from pitchside_ads.common.fingerprint import canonical_json, hash_file
 from pitchside_ads.eval import board_masks, board_negatives, football_holdout, logo_obb
@@ -104,7 +104,7 @@ def main(stage, bench_ref):
         with diagnostics_to_stderr():
             result = preflight(stage, bench_ref)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         ValueError,
         KeyError,

@@ -7,10 +7,10 @@ torch 和 tensorrt 都在函数内部导入：没有显卡的电脑上，导入�
 
 from __future__ import annotations
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 
 
-class GpuUnavailableError(OdpError):
+class GpuUnavailableError(PitchsideError):
     """需要 NVIDIA 显卡，但当前用不了：没有显卡，或者装的 PyTorch 不支持显卡。"""
 
 

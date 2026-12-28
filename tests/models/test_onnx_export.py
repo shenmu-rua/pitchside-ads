@@ -72,13 +72,13 @@ def test_onnx_export_works_on_a_copy(make_model, fake_export_libs):
 
 
 def test_registry_lists_exporters(workspace):
-    """odp registry list exporters：列出导出器和它们的依赖装没装。"""
+    """pitchside registry list exporters：列出导出器和它们的依赖装没装。"""
     result = CliRunner().invoke(cli, ["registry", "list", "exporters"])
     assert result.exit_code == 0 and "onnx" in result.stdout
 
 
 def test_model_export_command_and_show(make_model, fake_export_libs):
-    """odp model export：只把导出器认识的参数交给它；odp model show 列出导出记录，并核对文件。"""
+    """pitchside model export：只把导出器认识的参数交给它；pitchside model show 列出导出记录，并核对文件。"""
     entry = yolo_model(make_model)
     runner = CliRunner()
     result = runner.invoke(

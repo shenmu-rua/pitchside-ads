@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import HashCache, hash_file
 from pitchside_ads.data.core.model import PARTS, Sample
 from pitchside_ads.data.core.version import (
@@ -27,7 +27,7 @@ from pitchside_ads.eval.football_holdout import check_generic_split
 from pitchside_ads.models.catalog import ModelEntry, find_model, verify_weights
 
 
-class GateError(OdpError):
+class GateError(PitchsideError):
     """评估前的关口没有通过。
 
     Attributes:

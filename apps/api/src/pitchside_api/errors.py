@@ -1,6 +1,6 @@
 """出错响应（FR-W10、IF-APP-03）：一律是 JSON {message, hint}，前端原样显示给使用者。
 
-- 核心库的 OdpError（使用者能处理的错误）：说明和提示原样转出；状态码按错误类型定（找不到 404，条件不满足 409，其余 400）。
+- 核心库的 PitchsideError（使用者能处理的错误）：说明和提示原样转出；状态码按错误类型定（找不到 404，条件不满足 409，其余 400）。
 - 后端自己判断出的问题（文件太大、不是图片、还没有模型……）：抛 ApiError，带状态码。
 - 参数格式不对（FastAPI 校验）：422，说明哪个参数不对。
 - 其他异常是程序缺陷：500，只说“后端出错”，完整堆栈写进日志，不把堆栈交给浏览器。
@@ -16,17 +16,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from odp_api.football_acceptance import AcceptanceDenied
-from odp_api.football_store import StoreConflict, StoreNotFound
-from odp_api.schemas import ErrorBody
-from pitchside_ads.common.errors import OdpError, RunNotFoundError
+from pitchside_ads.common.errors import PitchsideError, RunNotFoundError
 from pitchside_ads.models.catalog import ExportNotFoundError, ModelNotFoundError
 from pitchside_ads.models.predictor import PredictorUnavailableError
+from pitchside_api.football_acceptance import AcceptanceDenied
+from pitchside_api.football_store import StoreConflict, StoreNotFound
+from pitchside_api.schemas import ErrorBody
 
 logger = logging.getLogger(__name__)
 
 # 核心库错误 → 状态码。按顺序找第一个匹配的；都不匹配时是 400
-STATUS_BY_ERROR: tuple[tuple[type[OdpError], int], ...] = (
+STATUS_BY_ERROR: tuple[tuple[type[PitchsideError], int], ...] = (
     (StoreNotFound, 404),
     (StoreConflict, 409),
     (AcceptanceDenied, 403),
@@ -59,7 +59,7 @@ class ApiError(Exception):
         self.status, self.message, self.hint = status, message, hint
 
 
-def status_of(exc: OdpError) -> int:
+def status_of(exc: PitchsideError) -> int:
     """核心库错误对应的状态码。"""
     return next((code for kind, code in STATUS_BY_ERROR if isinstance(exc, kind)), 400)
 
@@ -88,8 +88,8 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _api_error(request: Request, exc: ApiError) -> JSONResponse:
         return _body(exc.status, exc.message, exc.hint)
 
-    @app.exception_handler(OdpError)
-    async def _odp_error(request: Request, exc: OdpError) -> JSONResponse:
+    @app.exception_handler(PitchsideError)
+    async def _pitchside_error(request: Request, exc: PitchsideError) -> JSONResponse:
         return _body(status_of(exc), exc.message, exc.hint)
 
     @app.exception_handler(RequestValidationError)

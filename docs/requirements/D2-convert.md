@@ -31,7 +31,7 @@
 ## 3. 范围
 
 **包含**：区域登记；通用注册表第一版；统一表示（框、轮廓、关键点）与任务类型；图片尺寸与 EXIF 方向；
-样本清单；数据集配置；自动扫描（找图片、算样本身份、配标注）；VOC、COCO、YOLO、LabelMe 读取器；YOLO、COCO、VOC 写出器；往返测试；`odp data convert`、`odp data new`；
+样本清单；数据集配置；自动扫描（找图片、算样本身份、配标注）；VOC、COCO、YOLO、LabelMe 读取器；YOLO、COCO、VOC 写出器；往返测试；`pitchside data convert`、`pitchside data new`；
 数据模块的子包结构与对应的架构规则。
 
 **不包含**：划分、数据集版本与指纹（D3）；数据质检与清洗（D4）；读取器的可配置参数（D3 的注册表第二版）；
@@ -48,7 +48,7 @@
 
 | 编号 | 级别 | 需求 | SRS |
 | --- | --- | --- | --- |
-| FR-1 | 必须 | 区域表登记 `configs/`（人写，进 git，受保护）、`data/raw/`（原始数据，受保护）、`data/processed/`（生成区，可清理）；`odp init` 按区域表建齐；`odp reset --dataset` 自动包含 `data/processed/<数据集>` | 6.1、FR-RST-07 |
+| FR-1 | 必须 | 区域表登记 `configs/`（人写，进 git，受保护）、`data/raw/`（原始数据，受保护）、`data/processed/`（生成区，可清理）；`pitchside init` 按区域表建齐；`pitchside reset --dataset` 自动包含 `data/processed/<数据集>` | 6.1、FR-RST-07 |
 | FR-2 | 必须 | 通用注册表：名字检查；同一个名字被两处代码登记时报错并指出两处位置；查不到时列出全部可选项并提示最相近的名字 | FR-CONV-05 |
 | FR-3 | 必须 | 统一表示 `Box`、`Obj`、`Sample`：绝对像素、左上与右下两个角点、从 0 起算，坐标规范到 0.01 像素；`Obj` 带 `difficult`、`crowd` 两个标记，另有可选的轮廓 `polygons` 与关键点 `keypoints`；创建后不可修改 | FR-CONV-01、09 |
 | FR-4 | 必须 | 图片尺寸按 EXIF 方向校正；标注声明的尺寸是未校正的方向时，框、轮廓、关键点一起按 EXIF 方向变换；声明的尺寸与图片对不上时报错 | FR-CONV-01 |
@@ -57,8 +57,8 @@
 | FR-7 | 必须 | 读取器 VOC、COCO、YOLO、LabelMe，一种格式一个文件，按名字登记；不要求固定的目录结构，见第 6 节 | FR-CONV-04 |
 | FR-8 | 必须 | 写出器 YOLO、COCO、VOC；YOLO 按 `task` 写四种任务的行格式；写出时把目标格式装不下而丢弃的信息告诉用户；图片优先用硬链接 | FR-CONV-04 |
 | FR-9 | 必须 | 每种可写出的格式都有往返测试：写出、读回，统一表示完全一致 | FR-CONV-08 |
-| FR-10 | 必须 | `odp data convert <名称> --to <格式>` 记录为一次运行；写出样本清单与目标格式到 `data/processed/<名称>/` | FR-CONV-07 |
-| FR-11 | 必须 | `odp data new <名称> --format <格式>` 生成配置初稿；原始数据已就位时从数据里统计类别，并从标注内容猜任务类型；已有文件不覆盖；数据还没放时说清放哪里 | FR-CONV-06 |
+| FR-10 | 必须 | `pitchside data convert <名称> --to <格式>` 记录为一次运行；写出样本清单与目标格式到 `data/processed/<名称>/` | FR-CONV-07 |
+| FR-11 | 必须 | `pitchside data new <名称> --format <格式>` 生成配置初稿；原始数据已就位时从数据里统计类别，并从标注内容猜任务类型；已有文件不覆盖；数据还没放时说清放哪里 | FR-CONV-06 |
 | FR-12 | 必须 | 数据模块分子包：`data/core` 放统一表示、配置、样本清单，`data/convert` 放转换；功能子包只依赖 core，core 不依赖任何功能子包，由架构测试检查 | 2.5 约束 |
 | FR-13 | 必须 | 自动扫描：在 `data/raw/<来源目录>/` 里找出图片和标注，用算身份的同一条规则配对；一张图片都没有、标注全都对不上、两份标注对应同一张图、两张图算出同一个身份、同一个文件夹里两张类别表不一致，都报错并说明怎么改 | FR-CONV-04 |
 | FR-14 | 必须 | 图片散在各处时，转换服务按身份整理进 `data/processed/<名称>/source/`（硬链接），后面的步骤统一用“图片目录 / 样本身份”找图片 | FR-CONV-07 |
@@ -104,15 +104,15 @@
 
 | 编号 | 前提 | 操作 | 预期 |
 | --- | --- | --- | --- |
-| AC-1 | 新的工作区 | `uv run odp init` | 建出 `configs/`、`data/raw/`、`data/processed/` |
-| AC-2 | 演示数据放在 `data/raw/helmet/`（VOC） | `uv run odp data new helmet --format voc` | 生成 `configs/datasets/helmet.yaml`，类别为 helmet、head；再执行一次不覆盖 |
-| AC-3 | 已完成 AC-2 | `uv run odp data convert helmet --to yolo` | 输出样本数、各状态与各类别的数量；生成样本清单与 YOLO 目录；记录一次运行 |
+| AC-1 | 新的工作区 | `uv run pitchside init` | 建出 `configs/`、`data/raw/`、`data/processed/` |
+| AC-2 | 演示数据放在 `data/raw/helmet/`（VOC） | `uv run pitchside data new helmet --format voc` | 生成 `configs/datasets/helmet.yaml`，类别为 helmet、head；再执行一次不覆盖 |
+| AC-3 | 已完成 AC-2 | `uv run pitchside data convert helmet --to yolo` | 输出样本数、各状态与各类别的数量；生成样本清单与 YOLO 目录；记录一次运行 |
 | AC-4 | 同一份演示数据的 VOC、COCO、YOLO、LabelMe 四个版本 | 分别读成统一表示 | 四份样本清单逐字节相同 |
-| AC-5 | 配置里把格式写成 `vocc` | `uv run odp data convert helmet --to yolo` | 显示错误与提示“是不是想写 voc”，退出码 1 |
-| AC-6 | 已完成 AC-3 | `uv run odp reset --dataset helmet` | dry-run 列出 `runs/helmet` 与 `data/processed/helmet`，不涉及原始数据和配置 |
-| AC-7 | 同一批图片，一份是图片和 XML 混放的 VOC，一份是 train、valid、test 分开放的 YOLO | 各自 `odp data new`、`odp data convert` | 不改任何文件夹名字就能读；两份样本清单逐字节相同 |
-| AC-8 | 一份 YOLO 数据 | `uv run odp data new x --format voc --source <它的目录>` | 报错，说出目录里有多少个 .txt，退出码 1 |
-| AC-9 | 一份旋转框的 YOLO 数据 | `odp data new`、`odp data convert --to yolo` | 配置里写着 `task: obb`；写出的每行是编号加四个角 |
+| AC-5 | 配置里把格式写成 `vocc` | `uv run pitchside data convert helmet --to yolo` | 显示错误与提示“是不是想写 voc”，退出码 1 |
+| AC-6 | 已完成 AC-3 | `uv run pitchside reset --dataset helmet` | dry-run 列出 `runs/helmet` 与 `data/processed/helmet`，不涉及原始数据和配置 |
+| AC-7 | 同一批图片，一份是图片和 XML 混放的 VOC，一份是 train、valid、test 分开放的 YOLO | 各自 `pitchside data new`、`pitchside data convert` | 不改任何文件夹名字就能读；两份样本清单逐字节相同 |
+| AC-8 | 一份 YOLO 数据 | `uv run pitchside data new x --format voc --source <它的目录>` | 报错，说出目录里有多少个 .txt，退出码 1 |
+| AC-9 | 一份旋转框的 YOLO 数据 | `pitchside data new`、`pitchside data convert --to yolo` | 配置里写着 `task: obb`；写出的每行是编号加四个角 |
 | AC-10 | 全部完成 | `ruff format --check`、`ruff check`、`pytest`；`git log --oneline d1..d2` | 全部通过；每条提交符合格式，最新提交有标签 `d2` |
 
 ## 9. 完成定义

@@ -23,13 +23,13 @@ from typing import BinaryIO
 
 from fastapi import UploadFile
 
-from odp_api.config import MAX_BATCH_IMAGES, MAX_IMAGE_BYTES, MAX_QUEUED_BATCHES, MB
-from odp_api.errors import ApiError
-from odp_api.records import detect_and_record, now
-from odp_api.schemas import BatchCreated, BatchItem, BatchStatus
-from odp_api.state import AppState
-from odp_api.storage import display_name, new_id
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
+from pitchside_api.config import MAX_BATCH_IMAGES, MAX_IMAGE_BYTES, MAX_QUEUED_BATCHES, MB
+from pitchside_api.errors import ApiError
+from pitchside_api.records import detect_and_record, now
+from pitchside_api.schemas import BatchCreated, BatchItem, BatchStatus
+from pitchside_api.state import AppState
+from pitchside_api.storage import display_name, new_id
 
 logger = logging.getLogger(__name__)
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
@@ -169,7 +169,7 @@ class BatchRunner:
         self.state = state
         self.jobs: queue.Queue[Job | None] = queue.Queue(maxsize=MAX_QUEUED_BATCHES)
         self.stopping = threading.Event()
-        self.thread = threading.Thread(target=self._loop, name="odp-api-batches", daemon=True)
+        self.thread = threading.Thread(target=self._loop, name="pitchside-api-batches", daemon=True)
 
     def start(self) -> None:
         """启动前先把上次没做完的任务标为失败，再开工作线程。"""
@@ -196,7 +196,7 @@ class BatchRunner:
         """
         if self.state.detector.model is None:
             raise ApiError(503, "还没有可用的模型", hint="先在“模型”页选好模型")
-        folder = Path(tempfile.mkdtemp(prefix="odp-api-batch-"))
+        folder = Path(tempfile.mkdtemp(prefix="pitchside-api-batch-"))
         try:
             items, skipped = stage_uploads(files, folder)
             batch_id = new_id()
@@ -282,7 +282,7 @@ class BatchRunner:
                     batch_id=job.batch_id,
                     item=index,
                 )
-            except (ApiError, OdpError) as exc:
+            except (ApiError, PitchsideError) as exc:
                 db.fail_item(job.batch_id, index, exc.message)
             except Exception as exc:  # 一张图出了意外，不影响其余的图
                 logger.exception("批量任务 %s 第 %d 张出错", job.batch_id, index)

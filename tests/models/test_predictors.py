@@ -60,7 +60,7 @@ def test_demo_is_deterministic_and_respects_conf(make_model, tmp_path):
 
 
 def test_registry_lists_predictors(workspace):
-    """odp registry list predictors：列出预测器，以及依赖装没装。"""
+    """pitchside registry list predictors：列出预测器，以及依赖装没装。"""
     from click.testing import CliRunner
 
     from pitchside_ads.cli import cli

@@ -9,12 +9,12 @@ from dataclasses import asdict
 
 import pytest
 
-from odp_api import football_acceptance as acceptance
-from odp_api import football_trace as trace
-from odp_api.football_acceptance import AcceptanceService
-from odp_api.football_store import FootballStore, StoreError, _audit, _now
-from odp_api.football_trace import acceptance_reference, trace_acceptance
 from pitchside_ads.football.exposure import Candidate, Observation, Rules, compute
+from pitchside_api import football_acceptance as acceptance
+from pitchside_api import football_trace as trace
+from pitchside_api.football_acceptance import AcceptanceService
+from pitchside_api.football_store import FootballStore, StoreError, _audit, _now
+from pitchside_api.football_trace import acceptance_reference, trace_acceptance
 
 _USERS = {"ISSUER": "local-signer", "A": "local-buyer", "B": "local-seller"}
 _KEYS = {role: secrets.token_hex(32) for role in _USERS}
@@ -46,7 +46,7 @@ def _add(api, job="J1", video="V_1"):
 @pytest.fixture
 def api(tmp_path, monkeypatch):
     for role, user in _USERS.items():
-        key = f"ODP_FOOTBALL_ACCEPTANCE_{role}_"
+        key = f"PITCHSIDE_FOOTBALL_ACCEPTANCE_{role}_"
         monkeypatch.setenv(key + "ID", user)
         monkeypatch.setenv(key + "TOKEN_SHA256", hashlib.sha256(_KEYS[role].encode()).hexdigest())
     service = AcceptanceService(FootballStore(tmp_path / "验收 #1.db"))

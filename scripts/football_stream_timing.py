@@ -23,10 +23,7 @@ from time import monotonic, perf_counter_ns, process_time_ns, sleep
 from types import SimpleNamespace
 from zipfile import ZipFile
 
-from odp_api.errors import ApiError
-from odp_api.football_inputs import local
-from odp_api.football_jobs import FootballJobs
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.common.naming import new_run_id
@@ -39,6 +36,9 @@ from pitchside_ads.football.registry import STAGES
 from pitchside_ads.football.tracks import Event as ExposureEvent
 from pitchside_ads.football.tracks import events_from_report
 from pitchside_ads.infer.frames import FrameSourceError
+from pitchside_api.errors import ApiError
+from pitchside_api.football_inputs import local
+from pitchside_api.football_jobs import FootballJobs
 
 HOST = "127.0.0.1"
 ALIAS = "pulse"
@@ -694,9 +694,9 @@ def _benchmark(root, repeats):
         for case in modes
     }
     modules = (
-        "odp_api.football_jobs",
-        "odp_api.football_inputs",
-        "odp_api.football_reports",
+        "pitchside_api.football_jobs",
+        "pitchside_api.football_inputs",
+        "pitchside_api.football_reports",
         "pitchside_ads.football.media",
         "pitchside_ads.football.analysis",
         "pitchside_ads.football.exposure",
@@ -762,7 +762,7 @@ def _environment(root):
         TMPDIR=str(root),
         HOME=str(root),
         USERPROFILE=str(root),
-        ODP_HOME=str(root),
+        PITCHSIDE_HOME=str(root),
         NO_PROXY=HOST,
         no_proxy=HOST,
         OPENCV_LOG_LEVEL="SILENT",
@@ -788,7 +788,7 @@ def _worker():
 def run_probe(*, repeats: int = 4) -> dict:
     _check(type(repeats) is int and 1 <= repeats <= 4, "测速轮次须为 1 至 4 的整数")
     base = local(Path.cwd())
-    configured = os.environ.get("ODP_HOME")
+    configured = os.environ.get("PITCHSIDE_HOME")
     _check(not configured or Path(configured).absolute() == base, "请在本机工作区根目录运行")
     run_id = new_run_id()
     target = local(run_dir("stream-timing", run_id))
@@ -839,7 +839,7 @@ def main(args=None):
     except ProbeError as exc:
         sys.stderr.write(f"{exc}\n")
         return 1
-    except (OSError, OdpError, ApiError, ValueError):
+    except (OSError, PitchsideError, ApiError, ValueError):
         sys.stderr.write("实验未发布，请检查本机工作区或解码依赖。\n")
         return 1
     run_id = report["run_id"]

@@ -7,11 +7,11 @@ import secrets
 import pytest
 from fastapi.testclient import TestClient
 
-from odp_api import football_llm_store as store
-from odp_api import football_services as services
-from odp_api.app import create_app
-from odp_api.errors import ApiError
 from pitchside_ads.common import paths
+from pitchside_api import football_llm_store as store
+from pitchside_api import football_services as services
+from pitchside_api.app import create_app
+from pitchside_api.errors import ApiError
 
 ROUTE = "/api/v1/football/llm-settings"
 TEST = ROUTE + "/test"
@@ -23,7 +23,7 @@ EMPTY = {"url": "", "model": "", "source": "none", "has_key": False}
 @pytest.fixture(autouse=True)
 def offline(workspace, monkeypatch):
     for name in tuple(os.environ):
-        if name.startswith("ODP_FOOTBALL_"):
+        if name.startswith("PITCHSIDE_FOOTBALL_"):
             monkeypatch.delenv(name)
 
     def block(*args, **kwargs):
@@ -38,10 +38,10 @@ def credential():
 
 
 def env(monkeypatch, key):
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_ENABLED", "1")
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_URL", URL)
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_MODEL", SETTINGS["model"])
-    monkeypatch.setenv("ODP_FOOTBALL_LLM_KEY", key)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_ENABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_URL", URL)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_MODEL", SETTINGS["model"])
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_LLM_KEY", key)
 
 
 def draft(token=None):
@@ -57,9 +57,9 @@ def draft(token=None):
 
 def test_settings_are_native_admin_only_and_redacted(client, monkeypatch, credential, caplog):
     admin, operator = secrets.token_urlsafe(18), secrets.token_urlsafe(18)
-    monkeypatch.setenv("ODP_FOOTBALL_AUTH_ENABLED", "1")
-    monkeypatch.setenv("ODP_FOOTBALL_ADMIN_KEY", admin)
-    monkeypatch.setenv("ODP_FOOTBALL_OPERATE_KEY", operator)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_AUTH_ENABLED", "1")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_ADMIN_KEY", admin)
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_OPERATE_KEY", operator)
     for method, path in (("GET", ROUTE), ("PUT", ROUTE), ("POST", TEST), ("DELETE", ROUTE)):
         assert client.request(method, path).status_code == 401
         assert client.request(method, path, headers={"X-API-Key": operator}).status_code == 403

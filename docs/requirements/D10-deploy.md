@@ -16,7 +16,7 @@
 
 D9 之后，Web 端要在一台服务器上长期跑起来，命令行要在研发、测试、评审各方的电脑上复现同一个结果。眼下这两件事都要手工装环境：
 
-- 部署 Web 端：装 uv 和 Node 20，`npm ci && npm run build`，设 `ODP_HOME`，再 `odp-api --web apps/web/dist`；服务退出后没人把它拉起来；
+- 部署 Web 端：装 uv 和 Node 20，`npm ci && npm run build`，设 `PITCHSIDE_HOME`，再 `pitchside-api --web apps/web/dist`；服务退出后没人把它拉起来；
 - 复现结果：交付验收要求在干净环境里照 README 复现主要指标，而“干净环境”在每台电脑上各不相同；
 - 测真实模型的速度：参考机上的 CUDA、PyTorch、Ultralytics 版本要固定下来，测出的数字才能对得上。
 
@@ -35,7 +35,7 @@ SRS 的干系人表里有“运维人员：部署 Web 服务，部署简单、�
 ## 3. 范围
 
 **包含**：一份多阶段 `deploy/Dockerfile`（目标 `web`、`cli`、`test`）；`.dockerignore`；仓库根目录的 `compose.yaml` 与 `deploy/env.example`；
-GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/smoke.py`；`odp-api backup`、`odp-api restore`；
+GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/smoke.py`；`pitchside-api backup`、`pitchside-api restore`；
 运行记录读取构建时写入的代码版本（核心库 `common.run`）；持续集成的 `docker` 任务；ADR 0034。
 
 **不包含**：
@@ -69,28 +69,28 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 | --- | --- | --- | --- |
 | FR-DP1 | M | **范围**：只做单机交付，Web 端与命令行进容器，桌面端不进；容器编排、扩缩容、灰度、多机部署不做（NG-04）；决定与备选方案写进 ADR 0034 | NG-04、A-04 |
 | FR-DP2 | M | **一份多阶段 Dockerfile**（`deploy/Dockerfile`，构建上下文是仓库根目录）：目标 `web`、`cli`、`test`；基础镜像、uv、Node 的版本写全，不用 `latest`；Python 小版本与 `.python-version` 一致；Python 依赖一律 `uv sync --locked`，前端一律 `npm ci`；不出现 `pip install` | FR-DEPLOY-01 |
-| FR-DP3 | M | **Web 镜像**（目标 `web`）：只装 `odp-api` 及其依赖（不装 PySide6、不装训练框架）；可选依赖组由构建参数 `ODP_API_EXTRAS` 决定（默认 `onnx`）；前端构建结果由后端一并提供；监听 `0.0.0.0:8000`，单进程；非 root 运行；`HEALTHCHECK` 访问 `/api/v1/health` | FR-DEPLOY-01 |
-| FR-DP4 | M | **与宿主机一致的运行环境**：装 `tzdata`，`TZ` 默认 `Asia/Shanghai`、可在 `.env` 里改（统计按本地日期，ADR 0033）；装 `fonts-noto-cjk`，`ODP_FONT` 指向它，且这个路径本身就在 `common.draw.FONT_CANDIDATES` 里；`LANG=C.UTF-8` | FR-DEPLOY-02 |
-| FR-DP5 | M | **工作区与镜像分离**：镜像里没有工作区，`ODP_HOME=/workspace` 由挂载提供；`.dockerignore` 至少排除 `.gitignore`（含 `apps/web/.gitignore`）列出的全部内容、`.git` 和 `.env` | FR-DEPLOY-02 |
-| FR-DP6 | M | **编排**（`compose.yaml`）：服务 `web`；工作区目录 `ODP_WORKSPACE` 必须在 `.env` 里明确给出（不给就报错，避免“以为在用 A，实际在用 B”）；端口默认只绑宿主机 127.0.0.1（NG-03）；`restart: unless-stopped`；`init: true`；日志轮转；容器内账号的 UID、GID 可配（与宿主机目录的属主一致） | FR-DEPLOY-03 |
-| FR-DP7 | M | **命令行镜像**（目标 `cli`）：入口是 `odp`；可选依赖组由 `ODP_CLI_EXTRAS` 决定（默认 `onnx infer`）；带 OpenCV 需要的系统库；`docker compose run --rm cli <子命令>` 与 Web 端共用同一个工作区；`shm_size` 足够训练的数据加载 | FR-DEPLOY-04 |
+| FR-DP3 | M | **Web 镜像**（目标 `web`）：只装 `pitchside-api` 及其依赖（不装 PySide6、不装训练框架）；可选依赖组由构建参数 `PITCHSIDE_API_EXTRAS` 决定（默认 `onnx`）；前端构建结果由后端一并提供；监听 `0.0.0.0:8000`，单进程；非 root 运行；`HEALTHCHECK` 访问 `/api/v1/health` | FR-DEPLOY-01 |
+| FR-DP4 | M | **与宿主机一致的运行环境**：装 `tzdata`，`TZ` 默认 `Asia/Shanghai`、可在 `.env` 里改（统计按本地日期，ADR 0033）；装 `fonts-noto-cjk`，`PITCHSIDE_FONT` 指向它，且这个路径本身就在 `common.draw.FONT_CANDIDATES` 里；`LANG=C.UTF-8` | FR-DEPLOY-02 |
+| FR-DP5 | M | **工作区与镜像分离**：镜像里没有工作区，`PITCHSIDE_HOME=/workspace` 由挂载提供；`.dockerignore` 至少排除 `.gitignore`（含 `apps/web/.gitignore`）列出的全部内容、`.git` 和 `.env` | FR-DEPLOY-02 |
+| FR-DP6 | M | **编排**（`compose.yaml`）：服务 `web`；工作区目录 `PITCHSIDE_WORKSPACE` 必须在 `.env` 里明确给出（不给就报错，避免“以为在用 A，实际在用 B”）；端口默认只绑宿主机 127.0.0.1（NG-03）；`restart: unless-stopped`；`init: true`；日志轮转；容器内账号的 UID、GID 可配（与宿主机目录的属主一致） | FR-DEPLOY-03 |
+| FR-DP7 | M | **命令行镜像**（目标 `cli`）：入口是 `pitchside`；可选依赖组由 `PITCHSIDE_CLI_EXTRAS` 决定（默认 `onnx infer`）；带 OpenCV 需要的系统库；`docker compose run --rm cli <子命令>` 与 Web 端共用同一个工作区；`shm_size` 足够训练的数据加载 | FR-DEPLOY-04 |
 | FR-DP8 | S | **GPU 训练**：`deploy/compose.gpu.yaml` 叠加在 `compose.yaml` 之上，`cli` 装 `train export onnx infer` 组并申请全部 GPU | FR-DEPLOY-04 |
-| FR-DP9 | M | **可追溯**：构建参数 `ODP_CODE_COMMIT` 写进镜像的环境变量与 OCI 标签；锁文件随镜像放在 `/opt/odp/uv.lock`，`ODP_CODE_LOCK` 指向它；核心库的运行记录在设置了这两个变量时以它们为准（`code.git_commit`、`code.lock`），不再问工作区里的 git；镜像标签等于核心库版本号 | NFR-TRACE-01 |
+| FR-DP9 | M | **可追溯**：构建参数 `PITCHSIDE_CODE_COMMIT` 写进镜像的环境变量与 OCI 标签；锁文件随镜像放在 `/opt/pitchside/uv.lock`，`PITCHSIDE_CODE_LOCK` 指向它；核心库的运行记录在设置了这两个变量时以它们为准（`code.git_commit`、`code.lock`），不再问工作区里的 git；镜像标签等于核心库版本号 | NFR-TRACE-01 |
 | FR-DP10 | M | **镜像经过测试**：目标 `test` 在与运行镜像相同的基础环境里，以非 root 账号执行与持续集成 `apps` 任务相同的格式检查、静态检查与测试（含 Web 端一致性测试、需要非 root 才能运行的那一项） | FR-DEPLOY-05 |
 | FR-DP11 | M | **冒烟测试**（`deploy/smoke.py`，只用标准库）：健康检查、页面、出错格式；有模型时上传一张图、取回画好的图、检查 `created_at` 的时区与预期一致；没有模型时检查检测接口返回 503 与 `{message, hint}` | FR-DEPLOY-05 |
 | FR-DP12 | M | **持续集成**新增 `docker` 任务：构建 `test` 目标；构建 `web`、`cli` 镜像；初始化工作区、启动、等待健康、冒烟测试；备份与恢复演练 | FR-DEPLOY-05 |
-| FR-DP13 | S | **备份与恢复**：`odp-api backup -o DIR` 在服务运行时也能做出一致的备份（数据库快照、图片、`manifest.json`、`SHA256SUMS`），备份目录不能在工作区里；`odp-api restore SRC` 默认只检查，加 `--yes` 才执行，只恢复到还没有 Web 端数据库的工作区，不覆盖、不删除任何已有文件 | FR-DEPLOY-06 |
+| FR-DP13 | S | **备份与恢复**：`pitchside-api backup -o DIR` 在服务运行时也能做出一致的备份（数据库快照、图片、`manifest.json`、`SHA256SUMS`），备份目录不能在工作区里；`pitchside-api restore SRC` 默认只检查，加 `--yes` 才执行，只恢复到还没有 Web 端数据库的工作区，不覆盖、不删除任何已有文件 | FR-DEPLOY-06 |
 | FR-DP14 | S | **离线交付**：`docker save` 镜像加 `SHA256SUMS`，在断网机器上 `docker load` 后按同样的步骤启动（写进 README） | FR-DEPLOY-06 |
-| FR-DP15 | M | **Web 后端的可选组**：`odp-api` 声明自己的 `onnx` 组（转给核心库的同名组），使 `uv sync --package odp-api --extra onnx` 可用。用 `--package` 安装时，uv 的 `--extra` 只认目标包自己声明的组 | FR-DEPLOY-01 |
+| FR-DP15 | M | **Web 后端的可选组**：`pitchside-api` 声明自己的 `onnx` 组（转给核心库的同名组），使 `uv sync --package pitchside-api --extra onnx` 可用。用 `--package` 安装时，uv 的 `--extra` 只认目标包自己声明的组 | FR-DEPLOY-01 |
 
 ## 6. 与核心库、Web 端的接口
 
 | 位置 | 改动 |
 | --- | --- |
-| `pitchside_ads.common.run` | 新增环境变量 `ODP_CODE_COMMIT`、`ODP_CODE_LOCK`：设置了就以它们为准记录代码版本（`dirty` 记为 null，镜像里无从得知）；没设置时行为不变。`run.json` 的 `code` 仍然只有 `git_commit`、`dirty`、`lock` 三个键 |
+| `pitchside_ads.common.run` | 新增环境变量 `PITCHSIDE_CODE_COMMIT`、`PITCHSIDE_CODE_LOCK`：设置了就以它们为准记录代码版本（`dirty` 记为 null，镜像里无从得知）；没设置时行为不变。`run.json` 的 `code` 仍然只有 `git_commit`、`dirty`、`lock` 三个键 |
 | `apps/api/pyproject.toml` | 新增可选依赖组 `onnx = ["pitchside-ads[onnx]"]` |
-| `odp_api.backup` | 新模块：备份与恢复。只用 `odp_api.db`、`odp_api.storage` 的常量与已在白名单里的 `common.paths`、`common.errors`、`common.fileio` |
-| `odp_api.app` | 新增子命令 `backup`、`restore`；接口与接口文档不变 |
+| `pitchside_api.backup` | 新模块：备份与恢复。只用 `pitchside_api.db`、`pitchside_api.storage` 的常量与已在白名单里的 `common.paths`、`common.errors`、`common.fileio` |
+| `pitchside_api.app` | 新增子命令 `backup`、`restore`；接口与接口文档不变 |
 
 ## 7. 文件清单
 
@@ -112,15 +112,15 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 
 | 变量 | 值 | 用途 |
 | --- | --- | --- |
-| `ODP_HOME` | `/workspace` | 工作区（ADR 0005）：由挂载提供，镜像里没有 |
+| `PITCHSIDE_HOME` | `/workspace` | 工作区（ADR 0005）：由挂载提供，镜像里没有 |
 | `TZ` | `Asia/Shanghai`（可覆盖） | 本地时间：历史记录、统计、运行编号 |
-| `ODP_FONT` | `/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc` | 中文标签的字体 |
-| `ODP_CODE_COMMIT` | 构建参数 | 镜像里代码的提交号 |
-| `ODP_CODE_LOCK` | `/opt/odp/uv.lock` | 镜像里依赖的锁文件 |
-| `XDG_CACHE_HOME`、`XDG_CONFIG_HOME`、`YOLO_CONFIG_DIR`、`MPLCONFIGDIR` | `/tmp/odp-*` 下 | 第三方库自己的缓存与设置：任意 UID 都能写，不进工作区 |
+| `PITCHSIDE_FONT` | `/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc` | 中文标签的字体 |
+| `PITCHSIDE_CODE_COMMIT` | 构建参数 | 镜像里代码的提交号 |
+| `PITCHSIDE_CODE_LOCK` | `/opt/pitchside/uv.lock` | 镜像里依赖的锁文件 |
+| `XDG_CACHE_HOME`、`XDG_CONFIG_HOME`、`YOLO_CONFIG_DIR`、`MPLCONFIGDIR` | `/tmp/pitchside-*` 下 | 第三方库自己的缓存与设置：任意 UID 都能写，不进工作区 |
 
-`.env` 里的可改项（完整说明见 `deploy/env.example`）：`ODP_VERSION`、`ODP_WORKSPACE`、`ODP_BACKUP_DIR`、`ODP_BIND`、`ODP_PORT`、`TZ`、`ODP_UID`、`ODP_GID`、
-`ODP_API_EXTRAS`、`ODP_CLI_EXTRAS`、`ODP_CODE_COMMIT`。
+`.env` 里的可改项（完整说明见 `deploy/env.example`）：`PITCHSIDE_VERSION`、`PITCHSIDE_WORKSPACE`、`PITCHSIDE_BACKUP_DIR`、`PITCHSIDE_BIND`、`PITCHSIDE_PORT`、`TZ`、`PITCHSIDE_UID`、`PITCHSIDE_GID`、
+`PITCHSIDE_API_EXTRAS`、`PITCHSIDE_CLI_EXTRAS`、`PITCHSIDE_CODE_COMMIT`。
 
 ## 9. 非功能需求
 
@@ -148,22 +148,22 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 | 编号 | 前提 | 操作 | 预期 |
 | --- | --- | --- | --- |
 | AC-1 | 新机器，只装了 Docker | 照 README“用 Docker 部署”一节：复制 `.env`、建目录、`docker compose run --rm cli init`、`docker compose up -d --build` | `docker compose ps` 显示 healthy；浏览器打开 http://127.0.0.1:8000 能用 |
-| AC-2 | AC-1 之后 | 在另一台电脑访问服务器的 8000 端口 | 访问不到（端口只绑本机）；改 `ODP_BIND=0.0.0.0` 后能访问，日志里有 NG-03 的警告 |
+| AC-2 | AC-1 之后 | 在另一台电脑访问服务器的 8000 端口 | 访问不到（端口只绑本机）；改 `PITCHSIDE_BIND=0.0.0.0` 后能访问，日志里有 NG-03 的警告 |
 | AC-3 | 工作区里已有一个推理阈值齐全的模型 | `uv run python deploy/smoke.py --require-model --expect-tz Asia/Shanghai` | 全部通过；记录的 `created_at` 带 +08:00 |
-| AC-4 | 同一个工作区 | 在容器里跑 `odp infer run` 与 Web 端检测同一张图 | 检测结果一致；`--target test` 里的一致性测试通过 |
-| AC-5 | 构建时 `ODP_CODE_COMMIT=$(git rev-parse --short HEAD)` | `docker compose run --rm cli init` 后查看那次运行的 `run.json` | `code.git_commit` 是构建时的提交号，`code.lock` 不为空 |
+| AC-4 | 同一个工作区 | 在容器里跑 `pitchside infer run` 与 Web 端检测同一张图 | 检测结果一致；`--target test` 里的一致性测试通过 |
+| AC-5 | 构建时 `PITCHSIDE_CODE_COMMIT=$(git rev-parse --short HEAD)` | `docker compose run --rm cli init` 后查看那次运行的 `run.json` | `code.git_commit` 是构建时的提交号，`code.lock` 不为空 |
 | AC-6 | 任意 | `docker build -f deploy/Dockerfile --target test .` | 格式检查、静态检查与测试全部通过；非 root 账号下没有被跳过的“需要非 root”测试 |
-| AC-7 | 服务运行中 | `docker compose exec web odp-api backup -o /backups`；在新工作区 `odp-api restore … --yes` | 备份目录有 `manifest.json` 与 `SHA256SUMS`；恢复后新工作区里能查到全部历史记录与图片 |
+| AC-7 | 服务运行中 | `docker compose exec web pitchside-api backup -o /backups`；在新工作区 `pitchside-api restore … --yes` | 备份目录有 `manifest.json` 与 `SHA256SUMS`；恢复后新工作区里能查到全部历史记录与图片 |
 | AC-8 | 服务运行中 | `docker compose kill -s SIGKILL web` | 几秒后自动重启并重新变为 healthy；历史记录不丢 |
 | AC-9 | 断网机器 | `docker load` 离线包后按 AC-1 启动 | 与联网时相同 |
 | AC-10 | 全部完成 | `ruff format --check`、`ruff check`、`pytest`；前端检查；持续集成四个任务 | 全部通过 |
 
 ## 12. 运维要点（写进 README，验收时抽查）
 
-- 宿主机目录要先建好，属主与 `ODP_UID`、`ODP_GID` 一致；否则 Docker 会以 root 身份自动建目录，容器里的账号写不进去。
+- 宿主机目录要先建好，属主与 `PITCHSIDE_UID`、`PITCHSIDE_GID` 一致；否则 Docker 会以 root 身份自动建目录，容器里的账号写不进去。
 - SQLite 用了 WAL：工作区放在本机磁盘或命名卷上，不要放在 NFS、SMB 这类网络文件系统上。
-- 备份用 `odp-api backup`，不要在服务运行时直接复制 `app.db`：WAL 里可能还有没合并的内容。
-- 升级：`git pull` 后 `docker compose up -d --build`；数据库结构比程序新时 odp-api 拒绝启动（ADR 0033），回退镜像前先确认表结构版本。
+- 备份用 `pitchside-api backup`，不要在服务运行时直接复制 `app.db`：WAL 里可能还有没合并的内容。
+- 升级：`git pull` 后 `docker compose up -d --build`；数据库结构比程序新时 pitchside-api 拒绝启动（ADR 0033），回退镜像前先确认表结构版本。
 - 国内构建慢：apt、npm 可以用构建参数 `APT_MIRROR`、`NPM_REGISTRY` 换源；Python 依赖**不要**换 `UV_DEFAULT_INDEX`
   （锁文件里记的是 pypi.org，换了源 `--locked` 会判定锁文件过期），改用 Docker 的代理构建参数 `HTTP_PROXY`、`HTTPS_PROXY`。
 
@@ -173,7 +173,7 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 
 | 里程碑 | 内容 | 怎么验收 |
 | --- | --- | --- |
-| M1 | FR-DP1：范围与决定；本文件；ADR 0034；SRS 第 4.11 节；FR-DP2～DP5、DP15：`odp-api` 的 onnx 组；`.dockerignore`；Dockerfile 的 `base`、`web-build`、`api-build`、`web`；部署文件一致性测试 | 范围评审通过；`docker build --target web` 成功；`docker run` 后健康检查通过；一致性测试通过 |
+| M1 | FR-DP1：范围与决定；本文件；ADR 0034；SRS 第 4.11 节；FR-DP2～DP5、DP15：`pitchside-api` 的 onnx 组；`.dockerignore`；Dockerfile 的 `base`、`web-build`、`api-build`、`web`；部署文件一致性测试 | 范围评审通过；`docker build --target web` 成功；`docker run` 后健康检查通过；一致性测试通过 |
 | M2 | FR-DP6：`compose.yaml`、`env.example` | AC-1、AC-2 |
 | M3 | FR-DP7～DP9：`cli` 目标、GPU 叠加文件；运行记录读取构建时的代码版本 | AC-5；`docker compose run --rm cli data list <数据集>` |
 | M4 | FR-DP10～DP12：`test` 目标、冒烟测试、持续集成 `docker` 任务 | AC-3、AC-6；持续集成变绿 |
@@ -187,8 +187,8 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 要求：
 1. 先列出要新增和修改的文件、每个镜像阶段装什么、对应的测试清单，等我确认后再写。
 2. Python 依赖只用 uv sync --locked，前端只用 npm ci；不写 pip install，不手改 uv.lock。
-3. 镜像里没有工作区；工作区由 ODP_HOME=/workspace 的挂载提供。
-4. 运行镜像以非 root 账号运行；odp-api 只开一个进程，不加 --workers。
+3. 镜像里没有工作区；工作区由 PITCHSIDE_HOME=/workspace 的挂载提供。
+4. 运行镜像以非 root 账号运行；pitchside-api 只开一个进程，不加 --workers。
 5. 能静态检查的要求写进 tests/test_deploy_files.py，每条测试先确认找到了要检查的内容（没有空转）。
 6. 每完成一部分就跑 uv run ruff format、uv run ruff check、uv run pytest，全部通过再继续。
 ```
@@ -198,7 +198,7 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 | 偏差 | 典型表现 | 怎么发现 |
 | --- | --- | --- |
 | 镜像里装依赖不按锁文件 | `pip install -r requirements.txt`、`uv pip install`、`npm install` | 一致性测试；搜索 Dockerfile |
-| 把工作区打进镜像 | `COPY . /app` 之后直接 `odp-api`，数据库写在镜像层里 | 重建镜像后历史没了；`.dockerignore` 测试 |
+| 把工作区打进镜像 | `COPY . /app` 之后直接 `pitchside-api`，数据库写在镜像层里 | 重建镜像后历史没了；`.dockerignore` 测试 |
 | 为“性能”加多进程 | `uvicorn --workers 4`、`gunicorn -w` | 模型加载 4 次，批量任务各跑各的；测试 |
 | 以 root 运行 | 没有 `USER` | 部署文件测试 |
 | 时区与字体没管 | 统计在早上 8 点前归到前一天；中文标签变成方块 | 冒烟测试的时区检查；一致性测试 |

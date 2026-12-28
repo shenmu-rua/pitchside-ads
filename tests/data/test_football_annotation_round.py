@@ -10,7 +10,7 @@ from click.testing import CliRunner
 from PIL import Image
 
 from pitchside_ads.cli.football_round import main
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.data.convert import annotation_round as rounds
@@ -114,14 +114,14 @@ def test_equal_budget_reproducible_and_uncertain_first(pool):
             for n in names
         )
         assert [t["data"]["image"] for t in tasks] == [f"/data/local-files/?d={n}" for n in names]
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _propose(pool, 2)
     assert hash_file(folder / "plan.json") == pin
 
 
 @pytest.mark.parametrize("bad", [0, -1, 6, True, 1.2])
 def test_invalid_budget(pool, bad):
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _propose(pool, bad)
 
 
@@ -163,7 +163,7 @@ def test_duplicate_proposals_count_one_recovered(pool, tmp_path):
     )
     assert after["baseline_fingerprint"] == initial["dataset_fingerprint"]
     assert len([s for s in after["suspects"] if s["manual_index"] is not None]) == 1
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _review(
             pool,
             folder,
@@ -266,20 +266,20 @@ def test_reject_misbound_or_incomplete_submission(pool, tmp_path, failure):
         pin = None
     if failure == "no_choice":
         first["annotations"].append({**ann, "id": 135})
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _review(pool, folder, pin, tasks)
     assert not (tmp_path / "review").exists()
 
 
 def test_existing_input_dirs_are_preserved(pool, tmp_path):
     root, sha, _ = pool
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         rounds.propose(root, root / "bad", pool_sha256=sha, budget=2)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         rounds.propose(root, tmp_path / "round", pool_sha256="0" * 64, budget=2)
     folder, pin, _ = _propose(pool, 1)
     file = folder / "active/tasks.json"
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         rounds.review(root, folder, folder / "bad", plan_sha256=pin, arm="active", submitted=file)
     assert not (folder / "bad").exists() and not (root / "bad").exists()
 
@@ -320,11 +320,11 @@ def test_archived_horizontal_detector_cpu_only(pool, tmp_path, monkeypatch):
     assert report["retained_objects"] == 1 and report["changed_images"] == 1
     assert report["suspects"][0]["reason"] == "class_conflict"
     metadata.simulated = True
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _propose(pool, 2, name="simulated", model="fake")
     metadata.simulated = False
     metadata.task = "classify"
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _propose(pool, 2, name="deny", model="fake")
     assert not (tmp_path / "deny").exists()
 
@@ -413,7 +413,7 @@ def test_reviewed_training_frames_keep_partition_when_merged(pool, tmp_path):
     assert len([s for s in source.samples if s.id.startswith("train/a/reviewed/")]) == 2
     spec["matches"].update(a="val", b="train")
     write_json(merged / "merge.json", spec)
-    with pytest.raises(OdpError, match="历史分区"):
+    with pytest.raises(PitchsideError, match="历史分区"):
         reader(merged)
 
 
@@ -496,7 +496,7 @@ def test_comparison_rejects_different_conditions(pool, tmp_path, key, value):
     data = _table(pin, plan["budget"])
     data["records"]["active"][key] = value
     write_json(table, data)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         rounds.compare(folder, table, tmp_path / "cmp", plan_sha256=pin)
     assert not (tmp_path / "cmp").exists()
 
@@ -505,7 +505,7 @@ def test_selection_overlap_and_fp_only_cli(pool, tmp_path):
     folder, pin, plan = _propose(pool)
     table = tmp_path / "counts.json"
     write_json(table, _table(pin, plan["budget"]))
-    with pytest.raises(OdpError, match="完全相同"):
+    with pytest.raises(PitchsideError, match="完全相同"):
         rounds.compare(folder, table, tmp_path / "cmp", plan_sha256=pin)
     data = _table(pin, plan["budget"], "feedback")
     for row in data["records"].values():

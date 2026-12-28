@@ -9,7 +9,7 @@ from PIL import Image
 from verify_football_eval import _check, _run, _same
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.errors import ExitCode, PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
 from pitchside_ads.common.paths import get_workspace, raw_source_dir
@@ -265,7 +265,7 @@ def main(rebuild, from_counts):
         with diagnostics_to_stderr():
             result = analyze(from_counts)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         TypeError,

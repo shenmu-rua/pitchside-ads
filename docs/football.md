@@ -19,9 +19,9 @@
 | D8 | 帧源、预测器、输出注册表，有界队列和离线流水线 |
 | D9–D10 | Rust 桌面骨架、接口契约、SQLite 版本迁移、容器、CI、备份与恢复 |
 
-组件注册表通过 odp registry list 查询。新增业务阶段在 src/pitchside_ads/football/plugins 下新建模块，导入 pitchside_ads.football.registry.STAGES，用 @STAGES.register("名称", description="说明") 登记。名称用小写英文，构造参数放在 * 后，导入阶段不要加载权重或访问网络。执行 odp registry list football 核对。初始表为空。通用训练器、推理后端和帧源分别扩展 trainers、predictors、sources，避免业务层重复实现。
+组件注册表通过 pitchside registry list 查询。新增业务阶段在 src/pitchside_ads/football/plugins 下新建模块，导入 pitchside_ads.football.registry.STAGES，用 @STAGES.register("名称", description="说明") 登记。名称用小写英文，构造参数放在 * 后，导入阶段不要加载权重或访问网络。执行 pitchside registry list football 核对。初始表为空。通用训练器、推理后端和帧源分别扩展 trainers、predictors、sources，避免业务层重复实现。
 
-本地 runs/<数据集>/<阶段>/<运行编号>/run.json 是追溯入口。MLflow 使用 mlflow/mlflow.db 和 mlflow/artifacts，通过 odp.ref 与 mlflow_run 双向关联。课程模型归档用模型卡及别名，组件注册表与 MLflow Tracking 分工独立。MLflow 不可用时课程训练器可降级，冒烟脚本要求追踪成功。
+本地 runs/<数据集>/<阶段>/<运行编号>/run.json 是追溯入口。MLflow 使用 mlflow/mlflow.db 和 mlflow/artifacts，通过 pitchside.ref 与 mlflow_run 双向关联。课程模型归档用模型卡及别名，组件注册表与 MLflow Tracking 分工独立。MLflow 不可用时课程训练器可降级，冒烟脚本要求追踪成功。
 
 ## 已接入的真实数据
 
@@ -33,8 +33,8 @@
 ## 后续接入自有比赛数据
 
 1. 在 data/raw/football-board/ 放置 classes.txt（单行 board），每场比赛一个子目录，图像与同名 YOLO 多边形 txt 成对存放。空文件表示确认无目标。football-logo 使用单行 logo，四点旋转框与裁剪图对应。两套数据复用相同比赛目录名，避免跨任务泄漏。
-2. 对每套数据运行 odp data check、odp data prepare 和 `odp data verify <名称> <版本> --deep`。再执行 `odp data report <名称> <版本>`，在 `runs/<名称>/report/<编号>/` 核对分布、质检及处置明细。确认三份都有样本且比赛互斥。配置按比赛名稳定分组，比例为目标值，少量场次可能出现空集。正式实验冻结测试集，配方锁定具体版本。
-3. 将匹配任务的预训练权重放到 models/pretrained/。先运行 odp train check football-board，再进行真实训练。仅在验证集上选阈值，使用模型别名 football-board-prod 指向通过验收的模型。视频入口见 configs/infer/football-board.yaml。
+2. 对每套数据运行 pitchside data check、pitchside data prepare 和 `pitchside data verify <名称> <版本> --deep`。再执行 `pitchside data report <名称> <版本>`，在 `runs/<名称>/report/<编号>/` 核对分布、质检及处置明细。确认三份都有样本且比赛互斥。配置按比赛名稳定分组，比例为目标值，少量场次可能出现空集。正式实验冻结测试集，配方锁定具体版本。
+3. 将匹配任务的预训练权重放到 models/pretrained/。先运行 pitchside train check football-board，再进行真实训练。仅在验证集上选阈值，使用模型别名 football-board-prod 指向通过验收的模型。视频入口见 configs/infer/football-board.yaml。
 4. 按扩展指南先做数据分布与质检两份报告、基线、同划分消融、多种子和分场景误差分析。候选扩展包括栏内区域筛选、品牌匹配与拒识、按时间戳合并曝光、质量加权、证据复核。每项配正常与异常测试及可追溯实验。之后再设计场次、品牌、曝光、复核表和业务页面。
 
 本地数据、模型、运行记录、应用数据库和 MLflow 目录均不进 Git。首次提交前运行记录没有提交号。

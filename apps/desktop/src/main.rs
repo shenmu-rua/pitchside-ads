@@ -8,13 +8,13 @@ mod style;
 use eframe::egui;
 
 fn main() -> eframe::Result {
-    let port = match std::env::var("ODP_API_PORT") {
+    let port = match std::env::var("PITCHSIDE_API_PORT") {
         Ok(value) => value
             .parse::<u16>()
             .ok()
             .filter(|p| *p > 0)
             .unwrap_or_else(|| {
-                eprintln!("ODP_API_PORT 必须是 1 至 65535 之间的整数");
+                eprintln!("PITCHSIDE_API_PORT 必须是 1 至 65535 之间的整数");
                 std::process::exit(2);
             }),
         Err(_) => 8000,

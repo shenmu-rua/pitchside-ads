@@ -16,7 +16,7 @@ from typing import Any
 
 from PIL import Image
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.perf import timer
 from pitchside_ads.common.run import Run
 from pitchside_ads.data.core.config import load_dataset_config
@@ -61,7 +61,7 @@ def plan_inference(config: InferConfig) -> InferPlan:
     predictor = load_predictor(entry, config.backend or None, conf=min(thresholds.values()))
     try:
         names = load_dataset_config(entry.card.dataset.partition("@")[0]).display_names
-    except OdpError:
+    except PitchsideError:
         names = {}  # 数据集配置不在（比如模型拷到了另一台电脑）：用类别名
     renderer = Renderer(entry.card.classes, names)
     # 预热：正式开始之前先用一张空白图预测一次。加载模型、初始化的开销（Ultralytics 第一次预测要好几秒）

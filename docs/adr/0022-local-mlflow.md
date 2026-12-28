@@ -9,10 +9,10 @@
 
 ## 决定
 - 使用本地 MLflow：数据库 `mlflow/mlflow.db`（SQLite），文件放在 `mlflow/artifacts/`。`mlflow/` 是登记过的生成区。
-- 平台开启一条 MLflow 记录，写入实际生效的配置和平台运行的引用（标签 `odp.ref`），每轮记录指标；`run.json` 与 `model.json` 记下 MLflow 编号。
+- 平台开启一条 MLflow 记录，写入实际生效的配置和平台运行的引用（标签 `pitchside.ref`），每轮记录指标；`run.json` 与 `model.json` 记下 MLflow 编号。
   训练框架（Ultralytics）也记进同一条：训练期间告诉它地址，结束后恢复原样，不写它的全局设置文件。
 - 事实来源是平台的运行记录。MLflow 没装、出错，只告警一次，之后不再记录，训练照常完成。
-- `odp train ui` 打开本地界面。
+- `pitchside train ui` 打开本地界面。
 
 ## 备选方案
 - 不用 MLflow：几十次训练的对比只能自己写脚本。

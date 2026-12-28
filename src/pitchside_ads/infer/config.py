@@ -189,6 +189,6 @@ def resolve_thresholds(card: ModelCard, overrides: dict[str, float]) -> dict[str
     if missing:
         raise ConfigError(
             f"模型 {card.ref} 没有类别 {'、'.join(missing)} 的推理阈值",
-            hint="先在验证集上评估并选阈值：odp eval errors <评估> --apply-thresholds；或者在推理配置的 thresholds 里写明",
+            hint="先在验证集上评估并选阈值：pitchside eval errors <评估> --apply-thresholds；或者在推理配置的 thresholds 里写明",
         )
     return {c: merged[c] for c in card.classes}

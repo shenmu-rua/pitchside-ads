@@ -34,7 +34,7 @@ D3 一直假设读进来的数据是干净的，这个假设站不住。质检�
 **包含**：`cache/` 区域与文件哈希缓存；原始指纹使用缓存；只读快照；问题与报告；注册表第三版；
 检查项 boxes、classes、labels、readable、duplicates（含跨划分）、coverage、yaml_valid；数据集配置的 `checks`、`clean` 段；
 执行器（先轻后重、聚合执行、共享读图）；检查结论缓存；清洗；流程重排；数据集配置的 `detect`、`split.max_background`；
-`odp data check [--light]`；`odp registry list / scaffold / check`。
+`pitchside data check [--light]`；`pitchside registry list / scaffold / check`。
 
 **不包含**：平台外部插件的加载（SRS IF-PLG-04，训练阶段再做）；图片内容层面的质检（模糊、曝光等）；自动修正标注；
 推理时临时只显示几类（那是推理配置的事，模型照样认识全部类别）。
@@ -60,16 +60,16 @@ D3 一直假设读进来的数据是干净的，这个假设站不住。质检�
 | FR-8 | 必须 | 执行器先轻后重；轻检查出现清洗规则处理不了的错误时，不再执行重检查；多个重检查共享一次读图 | FR-QC-04、07 |
 | FR-9 | 应当 | 重检查的结论按“检查项、参数、文件哈希”缓存，文件没变时不再重复检查 | NFR-PERF-04 |
 | FR-10 | 必须 | 清洗按 `clean` 段执行建议动作，得到新的样本清单；原始数据不变 | FR-QC-11 |
-| FR-11 | 必须 | `odp data prepare` 的流程为：读取 → 前置质检 → 清洗 → 划分 → 导出 → 后置质检 → 生成版本；有未处理的错误时不生成版本，退出码 1；报告写进运行目录，摘要写进 `dataset.json` | FR-QC-01、UC-05 |
-| FR-12 | 必须 | `odp data check <名称> [--light]` 执行前置质检并显示报告；`--light` 只执行轻检查 | FR-QC-04 |
-| FR-13 | 必须 | `odp registry list [表]`、`odp registry scaffold <表>`、`odp registry check <数据集>` | FR-QC-02、IF-PLG-05 |
+| FR-11 | 必须 | `pitchside data prepare` 的流程为：读取 → 前置质检 → 清洗 → 划分 → 导出 → 后置质检 → 生成版本；有未处理的错误时不生成版本，退出码 1；报告写进运行目录，摘要写进 `dataset.json` | FR-QC-01、UC-05 |
+| FR-12 | 必须 | `pitchside data check <名称> [--light]` 执行前置质检并显示报告；`--light` 只执行轻检查 | FR-QC-04 |
+| FR-13 | 必须 | `pitchside registry list [表]`、`pitchside registry scaffold <表>`、`pitchside registry check <数据集>` | FR-QC-02、IF-PLG-05 |
 | FR-14 | 必须 | 数据集配置可写 `detect`：只检测 `classes` 里的这几类，编号按 `detect` 的顺序；不写时检测全部。空列表、重复、不在 `classes` 里的名字报错。去掉不检测的类别后没有目标的已标注图片记为“无目标”；不在 `classes` 里的类别仍由 classes 检查项报错 | FR-QC-12 |
 | FR-15 | 应当 | `split.max_background` 限制 train 里无目标图片的比例，val、test 不受影响，去掉哪些只取决于样本身份；没写上限而 train 里无目标的图片超过一半时告警 | FR-QC-13 |
 
 ## 6. 数据接口约定
 
 ```yaml
-classes: [helmet, head, vest, cone]       # 标注里有哪些类别，odp data new 自动统计
+classes: [helmet, head, vest, cone]       # 标注里有哪些类别，pitchside data new 自动统计
 detect: [helmet, head]                    # 只检测其中几类，编号按这里的顺序；不写就是 classes 的全部
 split:
   max_background: 0.2                     # train 里无目标的图片最多占两成；不写不限制
@@ -105,15 +105,15 @@ clean:                                    # 各建议动作对哪些问题代码
 
 | 编号 | 前提 | 操作 | 预期 |
 | --- | --- | --- | --- |
-| AC-1 | 植入了问题的演示数据 | `uv run odp data check helmet-dirty` | 植入的问题全部被发现，每个问题有严重程度、位置与建议动作；有错误时退出码 1 |
-| AC-2 | 同上 | `uv run odp data check helmet-dirty --light` | 只执行轻检查，不读取图片内容 |
-| AC-3 | 配置了 `clean` 段 | `uv run odp data prepare helmet-dirty` | 清洗后生成版本；原始数据的修改时间不变；`dataset.json` 写明质检摘要 |
+| AC-1 | 植入了问题的演示数据 | `uv run pitchside data check helmet-dirty` | 植入的问题全部被发现，每个问题有严重程度、位置与建议动作；有错误时退出码 1 |
+| AC-2 | 同上 | `uv run pitchside data check helmet-dirty --light` | 只执行轻检查，不读取图片内容 |
+| AC-3 | 配置了 `clean` 段 | `uv run pitchside data prepare helmet-dirty` | 清洗后生成版本；原始数据的修改时间不变；`dataset.json` 写明质检摘要 |
 | AC-4 | 某个检查项人为抛出异常 | 执行检查 | 该项记为“出错”，其余检查结果完整 |
 | AC-5 | 停用一个检查项却不写原因 | 执行检查 | 报错并提示必须写原因 |
 | AC-6 | 已完整检查过一次 | 再执行一次 | 文件哈希与重检查结论来自缓存，耗时显著下降 |
-| AC-7 | 配置里检查项的名字或参数写错 | `uv run odp registry check helmet-dirty` | 指出问题并提示相近的写法 |
-| AC-8 | 标注了几十种物体的演示数据，配置写 `detect` | `uv run odp data prepare site` | 版本里只有要检测的类别，`data.yaml` 的编号按 `detect` 的顺序；名字写错时报错并提示相近的写法 |
-| AC-9 | 同上，再写 `split: {max_background: 0.2}` | `uv run odp data prepare site` | train 里无目标的图片不超过两成；val、test 与不限制时完全相同 |
+| AC-7 | 配置里检查项的名字或参数写错 | `uv run pitchside registry check helmet-dirty` | 指出问题并提示相近的写法 |
+| AC-8 | 标注了几十种物体的演示数据，配置写 `detect` | `uv run pitchside data prepare site` | 版本里只有要检测的类别，`data.yaml` 的编号按 `detect` 的顺序；名字写错时报错并提示相近的写法 |
+| AC-9 | 同上，再写 `split: {max_background: 0.2}` | `uv run pitchside data prepare site` | train 里无目标的图片不超过两成；val、test 与不限制时完全相同 |
 | AC-10 | 全部完成 | `ruff format --check`、`ruff check`、`pytest`；`git log --oneline d3..d4` | 全部通过；每条提交符合格式，最新提交有标签 `d4` |
 
 ## 9. 完成定义

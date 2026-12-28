@@ -4,7 +4,7 @@ import click
 from verify_football_eval import _verify
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import canonical_json
 
 
@@ -16,7 +16,7 @@ def main(ref):
         with diagnostics_to_stderr():
             result = _verify(ref, logo_holdout=True)
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         KeyError,
         TypeError,

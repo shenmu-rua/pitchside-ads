@@ -5,7 +5,7 @@ from click.testing import CliRunner
 from PIL import Image
 
 from pitchside_ads.cli.football_merge import main
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import write_json
 from pitchside_ads.common.fingerprint import fingerprint_folder
 from pitchside_ads.data.convert.registry import READERS
@@ -92,13 +92,13 @@ def test_registered_merge_and_verification(tmp_path):
     run = CliRunner().invoke(main, [str(root), "--audit", str(audit), "--split", str(split)])
     assert run.exit_code == 0, run.output
     assert json.loads(audit.read_text(encoding="utf-8"))["verified_split_fingerprint"]
-    with pytest.raises(OdpError, match="覆盖"):
+    with pytest.raises(PitchsideError, match="覆盖"):
         result.save_audit(audit)
-    with pytest.raises(OdpError, match="目录之外"):
+    with pytest.raises(PitchsideError, match="目录之外"):
         result.save_audit(root / "new.json")
     assert before == fingerprint_folder(root)
     parts[next(iter(parts))] = "train" if next(iter(parts.values())) != "train" else "test"
-    with pytest.raises(OdpError, match="逐项"):
+    with pytest.raises(PitchsideError, match="逐项"):
         result.save_audit(tmp_path / "wrong.json", split=plan)
     assert not (tmp_path / "wrong.json").exists()
 
@@ -152,7 +152,7 @@ def test_merge_rejects_inconsistent_source(tmp_path, fault):
         (tmp_path / "unlisted").mkdir()
     if fault != "duplicate":
         write_json(tmp_path / "merge.json", spec)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         READERS.get("football_merge")(
             tmp_path, missing_label="no_objects" if fault == "missing_label" else "unlabeled"
         )

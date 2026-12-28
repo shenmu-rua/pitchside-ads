@@ -64,9 +64,16 @@ def _check_tracking(info, config, client):
     experiment = client.get_experiment(remote.info.experiment_id)
     _check(experiment.name == config["tracking"]["experiment"], "MLflow 实验名不符")
     expected = {"ref": info["ref"], "command": info["command"], **info["inputs"], **info["code"]}
+    # 旧训练记录使用当时的命令名作为标签前缀。整条记录只能使用同一个前缀。
+    prefix = "pitchside"
+    if info.get("env") and "pitchside_ads" not in info["env"]:
+        cli, _, args = info["command"].partition(" ")
+        if cli.isidentifier() and args.startswith(("train run ", "train rerun ")):
+            prefix = cli
     for k, v in expected.items():
         if v is not None:
-            _check(remote.data.tags.get(f"odp.{k}") == str(v), f"MLflow 标签 odp.{k} 不符")
+            tag = f"{prefix}.{k}"
+            _check(remote.data.tags.get(tag) == str(v), f"MLflow 标签 {tag} 不符")
     for k, v in _flatten(config).items():
         _check(remote.data.params.get(k) == str(v)[:500], f"MLflow 参数 {k} 不符")
     return remote

@@ -1,7 +1,7 @@
 """Web 端的数据库 var/api/app.db（D9-web 第 8 节、FR-W13）。
 
 用标准库 sqlite3：一台服务器、几个人同时用，SQLite 足够，也不用另装数据库。数据库属于应用私有运行数据，
-放在受保护的 var/ 区域（D9-4）：odp reset 不碰它。
+放在受保护的 var/ 区域（D9-4）：pitchside reset 不碰它。
 
 表结构有版本号（SQLite 的 user_version）：每次改表结构，在 MIGRATIONS 里加一段 SQL、把 SCHEMA_VERSION 加一，
 打开数据库时按顺序补上没做过的迁移。数据库比程序新（别人用新版本建的）时拒绝打开，不悄悄改表。
@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.paths import area_dir
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ DB_FILE = "app.db"
 JSON_COLUMNS = ("thresholds", "detections", "display_names")
 
 
-class DatabaseError(OdpError):
+class DatabaseError(PitchsideError):
     """数据库打不开：比程序新，或者文件损坏。"""
 
 
@@ -128,8 +128,8 @@ class Database:
             current = conn.execute("PRAGMA user_version").fetchone()[0]
             if current > SCHEMA_VERSION:
                 raise DatabaseError(
-                    f"数据库 {self.path.name} 的结构版本是 {current}，这个版本的 odp-api 只认识到 {SCHEMA_VERSION}",
-                    hint="升级 odp-api；不要用旧版本打开新版本建的数据库",
+                    f"数据库 {self.path.name} 的结构版本是 {current}，这个版本的 pitchside-api 只认识到 {SCHEMA_VERSION}",
+                    hint="升级 pitchside-api；不要用旧版本打开新版本建的数据库",
                 )
             for target in range(current + 1, SCHEMA_VERSION + 1):
                 logger.info("数据库结构：版本 %d → %d", target - 1, target)

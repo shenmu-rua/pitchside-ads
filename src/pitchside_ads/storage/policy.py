@@ -187,7 +187,7 @@ def _references(root):
                     file = folder / name
                     if checked(file, missing=True) is not None:
                         read(file, owner=folder.name if stage.name == "train" else None)
-    for folder in _directories(area_dir(".odp") / "input-archives"):
+    for folder in _directories(area_dir(".pitchside") / "input-archives"):
         manifest = folder / "manifest.json"
         if checked(manifest, missing=True) is not None:
             read(manifest)
@@ -352,6 +352,6 @@ def retain(
             require(current() == (plan, report), "运行、引用或保留计划发生变化")
 
         batch = move_to_trash(
-            plan, command=f"odp storage retain {ref} --apply {apply}", validate=recheck
+            plan, command=f"pitchside storage retain {ref} --apply {apply}", validate=recheck
         )
         return {**report, "applied": True, "trash_id": batch.id}

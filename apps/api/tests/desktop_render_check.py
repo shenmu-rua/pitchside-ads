@@ -85,8 +85,8 @@ def _check_images(dest, width, height):
 
 
 def _capture(exe: Path, job: str, port: int, root: Path, home: Path):
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ODP_")}
-    env["ODP_API_PORT"] = str(port)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PITCHSIDE_")}
+    env["PITCHSIDE_API_PORT"] = str(port)
     for mode, width, height in (("regular", 1440, 900), ("compact", 860, 570)):
         dest = root / mode
         subprocess.run(
@@ -102,14 +102,14 @@ def _capture(exe: Path, job: str, port: int, root: Path, home: Path):
 def run(root: Path, exe: Path, home: Path):
     # Explicitly isolate all service settings before loading the service.
     for name in list(os.environ):
-        if name.startswith("ODP_FOOTBALL_"):
+        if name.startswith("PITCHSIDE_FOOTBALL_"):
             del os.environ[name]
-    os.environ["ODP_HOME"] = str(home)
+    os.environ["PITCHSIDE_HOME"] = str(home)
     os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-    shutil.copyfile(ROOT / "odp-workspace.yaml", home / "odp-workspace.yaml")
+    shutil.copyfile(ROOT / "pitchside-workspace.yaml", home / "pitchside-workspace.yaml")
     import uvicorn
 
-    from odp_api.app import ApiConfig, create_app
+    from pitchside_api.app import ApiConfig, create_app
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -156,11 +156,11 @@ if __name__ == "__main__":
     target = parser.parse_args().new_local_directory.absolute()
     if str(target).startswith(("\\\\", "//")):
         parser.error("Use a new local directory")
-    name = "odp-desktop.exe" if os.name == "nt" else "odp-desktop"
+    name = "pitchside-desktop.exe" if os.name == "nt" else "pitchside-desktop"
     executable = ROOT / "apps" / "desktop" / "target" / "debug" / name
     if not executable.is_file():
         parser.error("Build the desktop application first")
     target.mkdir()
-    with tempfile.TemporaryDirectory(prefix="odp-render-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pitchside-render-") as tmp:
         run(target, executable, Path(tmp))
     sys.stdout.write(f"Checked {len(VIEWS)} native views at two sizes. Test service stopped.\n")

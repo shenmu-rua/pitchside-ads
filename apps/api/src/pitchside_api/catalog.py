@@ -7,14 +7,14 @@
 
 from __future__ import annotations
 
-from odp_api.schemas import BackendInfo, ModelInfo
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.data.core.config import load_dataset_config
 from pitchside_ads.models.catalog import ModelEntry, list_models
 from pitchside_ads.models.predictor import PREDICTORS
+from pitchside_api.schemas import BackendInfo, ModelInfo
 
 EXPORT_BACKENDS = (("onnx", "onnx"), ("tensorrt", "tensorrt"))  # （导出格式，运行它的预测器）
-THRESHOLD_HINT = "先在验证集上评估并选阈值：odp eval run <模型> --part val，再 odp eval errors <评估> --apply-thresholds"
+THRESHOLD_HINT = "先在验证集上评估并选阈值：pitchside eval run <模型> --part val，再 pitchside eval errors <评估> --apply-thresholds"
 
 
 def missing_thresholds(entry: ModelEntry) -> list[str]:
@@ -36,7 +36,7 @@ def backend_options(entry: ModelEntry) -> list[BackendInfo]:
             continue
         missing = PREDICTORS.missing(name)
         extra = PREDICTORS.entry(name).meta.get("extra", "")
-        how = f"：uv sync --package odp-api --extra {extra}" if extra else ""
+        how = f"：uv sync --package pitchside-api --extra {extra}" if extra else ""
         reason = f"需要安装 {'、'.join(missing)}{how}" if missing else None
         options.append(BackendInfo(name=name, available=not missing, reason=reason))
     return options
@@ -48,7 +48,7 @@ def class_display_names(dataset: str, cache: dict[str, dict[str, str]]) -> dict[
     if name not in cache:
         try:
             cache[name] = dict(load_dataset_config(name).display_names)
-        except OdpError:
+        except PitchsideError:
             cache[name] = {}
     return cache[name]
 

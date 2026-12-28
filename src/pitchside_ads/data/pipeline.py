@@ -1,4 +1,4 @@
-"""编排：odp data prepare 把读取、质检、清洗、划分、导出、生成版本串成一条流程（ADR 0017、0018）。
+"""编排：pitchside data prepare 把读取、质检、清洗、划分、导出、生成版本串成一条流程（ADR 0017、0018）。
 
 功能子包（convert、split、validate）互不依赖，各自可测；把它们串起来的逻辑集中在这里。它依赖各个功能子包，
 没有任何子包依赖它，只有命令行调用它。D4 把两道质检关口插进流程时，只改了这一个文件。
@@ -15,7 +15,7 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import write_json
 from pitchside_ads.common.fingerprint import HashCache, canonical_json, hash_file, short_id
 from pitchside_ads.common.paths import cache_file
@@ -50,11 +50,11 @@ REPORT = "report.json"  # 质检报告，写在这次运行的目录里
 PIPELINE_VERSION = 3
 
 
-class PrepareError(OdpError):
+class PrepareError(PitchsideError):
     """准备数据集版本时遇到的问题，例如同名的版本已经存在却核对不通过。"""
 
 
-class QualityError(OdpError):
+class QualityError(PitchsideError):
     """质检发现了清洗处理不了的错误，不生成版本。
 
     Attributes:
@@ -219,7 +219,7 @@ def prepare(cfg: DatasetConfig, *, run: Run) -> PrepareResult:
 
 
 def check_dataset(cfg: DatasetConfig, *, run: Run, light_only: bool = False) -> Report:
-    """只做前置质检、不生成版本（odp data check）：改了配置或数据之后，先看看有什么问题。
+    """只做前置质检、不生成版本（pitchside data check）：改了配置或数据之后，先看看有什么问题。
 
     只跑轻检查时，不读任何图片的内容：不算原始指纹（快照指纹只包含样本清单），也不执行重检查。
 
@@ -250,7 +250,7 @@ def check_dataset(cfg: DatasetConfig, *, run: Run, light_only: bool = False) -> 
 
 
 def reconcile_config(cfg: DatasetConfig) -> tuple[list[str], list[str]]:
-    """配置与代码对账（odp registry check）：把数据集配置里所有对不上的地方一次列全。
+    """配置与代码对账（pitchside registry check）：把数据集配置里所有对不上的地方一次列全。
 
     Returns:
         （问题，提示）。问题包括写错的检查项名、参数名、类型，停用没写原因，划分方法或参数写错，
@@ -265,11 +265,11 @@ def reconcile_config(cfg: DatasetConfig) -> tuple[list[str], list[str]]:
         SPLITTERS.check_params(
             cfg.split.method, cfg.split.params, where=f"{cfg.where} › split.params"
         )
-    except OdpError as exc:
+    except PitchsideError as exc:
         problems.append(f"{exc.message}（{exc.hint}）")
     try:
         check_policy(cfg.clean, where=cfg.where)
-    except OdpError as exc:
+    except PitchsideError as exc:
         problems.append(f"{exc.message}（{exc.hint}）")
     mentioned = set(cfg.checks or {})
     notes = [

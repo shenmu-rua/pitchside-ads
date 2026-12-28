@@ -10,10 +10,10 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from odp_api.football_store import StoreError, StoreNotFound, _json, _now, _safe
+from pitchside_api.football_store import StoreError, StoreNotFound, _json, _now, _safe
 
 if TYPE_CHECKING:
-    from odp_api.football_jobs import FootballJobs
+    from pitchside_api.football_jobs import FootballJobs
 
 
 # 使用可选扩展，不改变 FootballStore 的库版本。旧库在第一次访问时原子安装。

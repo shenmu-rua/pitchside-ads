@@ -12,9 +12,9 @@ TensorRT 引擎拷到另一块显卡上，报一串看不懂的错误。
   导出器声明可选依赖、能导出哪种预测器的模型（`accepts`），以及导出的文件用哪个预测器运行（`predictor`）。
 - 导出结果放进训练运行的 `exports/`，和模型的来历待在一起；模型说明的 `exports` 记下格式、文件、md5、参数、工具版本、运行环境。
   导出先写进临时目录，成功才移入；Ultralytics 会把结果写在权重旁边，所以在权重的副本上导出，原来的权重不动。
-- 导出之后先核对：原模型和导出的模型预测同一批测试图，比较配上的框、框的偏移、置信度差，写进导出记录；精度要用 `odp eval run --predictor` 重新评估。
+- 导出之后先核对：原模型和导出的模型预测同一批测试图，比较配上的框、框的偏移、置信度差，写进导出记录；精度要用 `pitchside eval run --predictor` 重新评估。
 - TensorRT 引擎记录编译时的显卡型号与 TensorRT 版本；加载前比较当前环境，不一致就提示重新编译。
-- `odp model bench` 用 D0 的 benchmark 比较各后端单张图的耗时分布，记录为一次运行。
+- `pitchside model bench` 用 D0 的 benchmark 比较各后端单张图的耗时分布，记录为一次运行。
 - 可选依赖分三组：`export`（导出用）、`onnx`（只运行 ONNX）、`tensorrt`（有 NVIDIA 显卡时）。
 - `tensorrt` 组只写 TensorRT 和 Ultralytics。CUDA 版 PyTorch（Windows 上 PyPI 的是 CPU 版）和半精度要用的 ModelOpt（TensorRT 11 起）
   取决于这台电脑的显卡驱动，不写进所有人共用的锁文件：在编译引擎的那台电脑上用 `uv pip install` 补装，之后的命令写成 `uv run --no-sync`；

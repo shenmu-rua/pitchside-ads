@@ -10,12 +10,12 @@ from pitchside_ads.reset import history
 
 def test_record_appends_one_line_each_time(workspace):
     """每记一次就追加一行：时间、用户、动作，加上调用方给的字段；前面的行原样保留。"""
-    history.record("reset", command="odp reset --all --yes", result="ok")
-    history.record("reset", command="odp reset --dataset helmet --yes", result="ok")
+    history.record("reset", command="pitchside reset --all --yes", result="ok")
+    history.record("reset", command="pitchside reset --dataset helmet --yes", result="ok")
     first, second = read_jsonl(paths.history_file())
     assert first["action"] == "reset"
-    assert first["command"] == "odp reset --all --yes"
-    assert second["command"] == "odp reset --dataset helmet --yes"
+    assert first["command"] == "pitchside reset --all --yes"
+    assert second["command"] == "pitchside reset --dataset helmet --yes"
     assert first["time"] and first["user"]
 
 

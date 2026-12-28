@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.reset import trash
@@ -72,7 +72,7 @@ def test_roundtrip_detached(copies):
     (c.runs[0] / "data" / c.one).write_bytes(b"changed after restore")
     assert inputs.verify(token)["verified"]
     assert hash_file(c.runs[1] / "data" / c.one) == hash_file(c.runs[2] / "data" / c.one)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         inputs.restore(token, apply=True)
 
 
@@ -122,7 +122,7 @@ def test_reject_before_moving(copies, case):
             record["inputs"]["dataset"] = "board@ffffffffffff"
         write_json(folder / "run.json", record)
     before = _files(c.ws)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         _plan(c)
     assert _files(c.ws) == before
 
@@ -138,7 +138,7 @@ def test_reject_before_moving(copies, case):
     ],
 )
 def test_invalid_identity(copies, ref, ids):
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         inputs.archive(ref or copies.ref, ids if ids is not None else copies.ids)
 
 
@@ -148,7 +148,7 @@ def test_changes_invalidate_approval(copies):
     image = c.runs[0] / "data" / c.one
     os.utime(image, ns=(1800000000000000000,) * 2)
     for bad in (True, "", token):
-        with pytest.raises(OdpError):
+        with pytest.raises(PitchsideError):
             inputs.archive(c.ref, c.ids, apply=bad)
     assert image.exists() and not archive_folder(token).exists() and not trash.list_trash()
 
@@ -157,9 +157,9 @@ def test_locked(copies):
     c = copies
     plan = _plan(c)
     with exclusive():
-        with pytest.raises(OdpError):
+        with pytest.raises(PitchsideError):
             inputs.archive(c.ref, c.ids, apply=plan["sha256"])
-        with pytest.raises(OdpError):
+        with pytest.raises(PitchsideError):
             empty_trash([], command="synthetic")
     assert _apply(c)["applied"]
 
@@ -170,12 +170,12 @@ def test_insufficient_space(copies, monkeypatch):
     monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=0))
     plan = _plan(c)
     assert plan["shortfall_bytes"] > 0
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         inputs.archive(c.ref, c.ids, apply=plan["sha256"])
     assert not archive_folder(plan["sha256"]).exists()
     monkeypatch.setattr(shutil, "disk_usage", original)
     token = _apply(c)["sha256"]
     monkeypatch.setattr(shutil, "disk_usage", lambda _: SimpleNamespace(free=0))
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         inputs.restore(token, apply=True)
     assert not (c.runs[0] / "data" / c.one).exists()

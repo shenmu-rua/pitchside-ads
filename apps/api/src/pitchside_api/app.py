@@ -1,10 +1,10 @@
-"""启动 Web 后端：命令 odp-api。
+"""启动 Web 后端：命令 pitchside-api。
 
-    odp-api                      启动，默认只监听 127.0.0.1:8000（NG-03：没有登录）
-    odp-api --web apps/web/dist  同时提供前端页面，只开一个进程
-    odp-api openapi -o FILE      把接口文档写进文件（前端据此生成 TypeScript 类型，不需要工作区）
-    odp-api backup -o DIR        备份数据库与图片（服务运行时也可以，D10）
-    odp-api restore SRC [--yes]  把备份恢复到还没有 Web 端数据的工作区；不加 --yes 只核对
+    pitchside-api                      启动，默认只监听 127.0.0.1:8000（NG-03：没有登录）
+    pitchside-api --web apps/web/dist  同时提供前端页面，只开一个进程
+    pitchside-api openapi -o FILE      把接口文档写进文件（前端据此生成 TypeScript 类型，不需要工作区）
+    pitchside-api backup -o DIR        备份数据库与图片（服务运行时也可以，D10）
+    pitchside-api restore SRC [--yes]  把备份恢复到还没有 Web 端数据的工作区；不加 --yes 只核对
 
 应用的入口只有这一个文件配置日志、解析参数；其余模块只用 logging.getLogger(__name__)。
 """
@@ -24,22 +24,22 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from odp_api import __version__
-from odp_api.backup import create_backup, plan_restore, restore
-from odp_api.batches import BatchRunner
-from odp_api.config import DEFAULT_HOST, DEFAULT_PORT, MAX_IMAGE_BYTES, MB, ApiConfig
-from odp_api.db import api_dir
-from odp_api.errors import install_error_handlers
-from odp_api.football_jobs import FootballJobs
-from odp_api.football_playback import FootballPlayback
-from odp_api.football_routes import router as football_router
-from odp_api.limits import BodyLimit
-from odp_api.routes import router
-from odp_api.state import AppState
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import atomic_write_text
 from pitchside_ads.common.logs import add_file_handler, setup_logging
 from pitchside_ads.common.paths import ENV_HOME, area_dir, clear_cache, get_workspace
+from pitchside_api import __version__
+from pitchside_api.backup import create_backup, plan_restore, restore
+from pitchside_api.batches import BatchRunner
+from pitchside_api.config import DEFAULT_HOST, DEFAULT_PORT, MAX_IMAGE_BYTES, MB, ApiConfig
+from pitchside_api.db import api_dir
+from pitchside_api.errors import install_error_handlers
+from pitchside_api.football_jobs import FootballJobs
+from pitchside_api.football_playback import FootballPlayback
+from pitchside_api.football_routes import router as football_router
+from pitchside_api.limits import BodyLimit
+from pitchside_api.routes import router
+from pitchside_api.state import AppState
 
 logger = logging.getLogger(__name__)
 API_PREFIX = "/api/v1"  # IF-APP-01：所有接口以 /api/v1/ 开头
@@ -61,7 +61,7 @@ def create_app(config: ApiConfig | None = None) -> FastAPI:
             try:
                 app.state.playback = FootballPlayback(football)
                 runner.start()
-                app.state.odp, app.state.batches = state, runner
+                app.state.pitchside, app.state.batches = state, runner
                 try:
                     yield
                 finally:
@@ -106,7 +106,7 @@ def openapi_document() -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="odp-api", description="启动 Pitchside Ads 本机分析服务，管理检测记录和备份"
+        prog="pitchside-api", description="启动 Pitchside Ads 本机分析服务，管理检测记录和备份"
     )
     parser.add_argument("--host", default=DEFAULT_HOST, help="监听地址（默认只监听本机）")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="端口（默认 8000）")
@@ -131,13 +131,15 @@ def _parser() -> argparse.ArgumentParser:
         "-o", "--out", type=Path, required=True, help="备份目录（在工作区以外），例如 /backups"
     )
     rest = sub.add_parser("restore", help="把备份恢复到一个还没有 Web 端数据的工作区")
-    rest.add_argument("source", type=Path, help="备份目录，例如 /backups/odp-api-20261215-020000")
+    rest.add_argument(
+        "source", type=Path, help="备份目录，例如 /backups/pitchside-api-20261215-020000"
+    )
     rest.add_argument("--yes", action="store_true", help="真正执行；不加时只核对并列出将要做什么")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    """odp-api 命令的入口。"""
+    """pitchside-api 命令的入口。"""
     args = _parser().parse_args(argv)
     setup_logging(args.verbose)
     _show_app_logs()
@@ -157,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
         workspace = (
             get_workspace()
         )  # 先找工作区：找不到时给出说明和提示，而不是一大段启动失败的堆栈
-    except OdpError as exc:
+    except PitchsideError as exc:
         logger.error("%s", exc.message)
         if exc.hint:
             logger.error("提示：%s", exc.hint)
@@ -188,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _backup_command(args: argparse.Namespace) -> int:
-    """odp-api backup / restore（D10）：出错时只显示说明与提示，不显示堆栈。"""
+    """pitchside-api backup / restore（D10）：出错时只显示说明与提示，不显示堆栈。"""
     try:
         if args.command == "backup":
             info = create_backup(args.out)
@@ -214,9 +216,9 @@ def _backup_command(args: argparse.Namespace) -> int:
             logger.info("只做了核对，没有改动任何文件；确认无误后加 --yes 执行")
             return 0
         restore(plan)
-        logger.info("恢复完成：启动 odp-api 即可使用")
+        logger.info("恢复完成：启动 pitchside-api 即可使用")
         return 0
-    except OdpError as exc:
+    except PitchsideError as exc:
         logger.error("%s", exc.message)
         if exc.hint:
             logger.error("提示：%s", exc.hint)
@@ -232,6 +234,6 @@ def _show_app_logs() -> None:
     handler.setLevel(logging.INFO)
     handler.addFilter(lambda record: record.levelno < logging.WARNING)
     handler.setFormatter(logging.Formatter("%(message)s"))
-    app_logger = logging.getLogger("odp_api")
+    app_logger = logging.getLogger("pitchside_api")
     app_logger.setLevel(logging.DEBUG)
     app_logger.addHandler(handler)

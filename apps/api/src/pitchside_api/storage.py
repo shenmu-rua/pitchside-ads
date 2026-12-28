@@ -16,10 +16,10 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from PIL import Image, UnidentifiedImageError
 
-from odp_api.config import IMAGE_FORMATS, MAX_IMAGE_BYTES, MAX_PIXELS, MB
-from odp_api.db import api_dir
-from odp_api.errors import ApiError
 from pitchside_ads.common.fileio import atomic_write_bytes
+from pitchside_api.config import IMAGE_FORMATS, MAX_IMAGE_BYTES, MAX_PIXELS, MB
+from pitchside_api.db import api_dir
+from pitchside_api.errors import ApiError
 
 IMAGES_DIR = "images"
 ONLY_IMAGES = "只接受 jpg、png 图片"

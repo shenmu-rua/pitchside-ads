@@ -14,7 +14,7 @@ import select_football as selector
 from verify_football_eval import _check, _quads, _run, _same, _sweep
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import read_yaml
 from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
 from pitchside_ads.common.paths import AREAS, get_workspace
@@ -472,7 +472,7 @@ def run(manifest, target, *, require_complete=False):
         try:
             return _archive(task, group, ref, mirror=mirror)
         except (
-            OdpError,
+            PitchsideError,
             OSError,
             KeyError,
             ValueError,
@@ -503,7 +503,7 @@ def main(manifest, target, require_complete):
     try:
         with diagnostics_to_stderr():
             result = run(read_yaml(manifest), target, require_complete=require_complete)
-    except (OdpError, OSError, ValueError, TypeError, KeyError, ImportError) as exc:
+    except (PitchsideError, OSError, ValueError, TypeError, KeyError, ImportError) as exc:
         raise click.ClickException(str(exc)) from exc
     state = "组别已齐" if result["complete"] else "有组或种子未齐"
     click.echo(f"{state}，验证消融表已写入 {target}")

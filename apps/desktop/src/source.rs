@@ -30,7 +30,7 @@ impl Source {
 }
 
 pub fn accepted(name: &str) -> bool {
-    odp_desktop::client::extension(std::path::Path::new(name.trim())).is_ok()
+    pitchside_desktop::client::extension(std::path::Path::new(name.trim())).is_ok()
 }
 
 #[cfg(windows)]

@@ -1,4 +1,4 @@
-"""odp init：创建或补齐工作区。"""
+"""pitchside init：创建或补齐工作区。"""
 
 from pathlib import Path
 
@@ -13,7 +13,7 @@ from pitchside_ads.common.run import start_run
 def init_cmd(directory: Path | None) -> None:
     """在 DIRECTORY 创建或补齐工作区。
 
-    不写 DIRECTORY 时，依次使用环境变量 ODP_HOME、当前目录。已存在的内容不会被修改。
+    不写 DIRECTORY 时，依次使用环境变量 PITCHSIDE_HOME、当前目录。已存在的内容不会被修改。
     """
     root, created = init_workspace(directory)  # 业务逻辑在 paths 里，这里只负责输出
     if created:
@@ -23,8 +23,8 @@ def init_cmd(directory: Path | None) -> None:
     else:
         click.echo(f"工作区已完整，无需改动：{root}")
     if not is_active_workspace(root):
-        # 这个工作区不在代码目录之上，平台默认找不到它：提醒用户设置 ODP_HOME, 也不记录运行
+        # 这个工作区不在代码目录之上，平台默认找不到它：提醒用户设置 PITCHSIDE_HOME, 也不记录运行
         click.echo(f"提示：平台不会自动找到这个工作区，请设置环境变量 {ENV_HOME}={root}", err=True)
         return
-    with start_run("init", command="odp init") as run:  # 初始化本身也是一次运行，需要留下记录
+    with start_run("init", command="pitchside init") as run:  # 初始化本身也是一次运行，需要留下记录
         run.summary["created"] = created

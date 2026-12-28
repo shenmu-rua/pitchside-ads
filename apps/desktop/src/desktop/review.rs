@@ -1,7 +1,7 @@
 //! Archived observations and temporary source replay have separate labels and selection keys.
 use super::{overview::pair, *};
 use egui::{Align2, Color32, FontId, Key as Hotkey, Pos2, Rect, Sense, Stroke, Vec2, pos2};
-use odp_desktop::{
+use pitchside_desktop::{
     evidence::{Layer, Target},
     monitor::{Key, Monitor, Picture, Source as Clip},
     timeline::{Sample, Timeline, parse_timecode, timecode},

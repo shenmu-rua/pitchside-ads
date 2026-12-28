@@ -74,7 +74,7 @@ uv run --no-sync python scripts/audit_football_regions.py @regionArgs --verify-s
 ## 合成验收
 
 ```powershell
-uv run --no-sync odp registry list football
+uv run --no-sync pitchside registry list football
 uv run --no-sync python -m pytest -q tests/football/test_regions.py
 ```
 

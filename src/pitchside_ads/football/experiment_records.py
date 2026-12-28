@@ -16,7 +16,7 @@ from pathlib import Path
 import yaml
 
 from pitchside_ads.common import paths
-from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.errors import ConfigError, PitchsideError
 from pitchside_ads.common.fileio import _StrictLoader
 from pitchside_ads.common.fingerprint import fingerprint_of, short_id
 from pitchside_ads.common.naming import is_run_id
@@ -90,7 +90,7 @@ INVALID = (
     ArithmeticError,
     RecursionError,
     OSError,
-    OdpError,
+    PitchsideError,
     csv.Error,
     yaml.YAMLError,
 )

@@ -1,4 +1,4 @@
-"""odp registry：查看注册表、从代码生成配置模板、核对配置与代码。"""
+"""pitchside registry：查看注册表、从代码生成配置模板、核对配置与代码。"""
 
 import yaml
 from click.testing import CliRunner

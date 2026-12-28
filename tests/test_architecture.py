@@ -11,7 +11,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 
-def odp_imports(path: Path) -> set[str]:
+def pitchside_imports(path: Path) -> set[str]:
     """找出一个源文件里导入的所有 pitchside_ads 模块名（只看绝对导入：相对导入已由 ruff 禁止）。"""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found: set[str] = set()
@@ -30,7 +30,7 @@ def module_name(path: Path) -> str:
 
 def all_modules() -> dict[str, set[str]]:
     """{模块名: 它导入的 pitchside_ads 模块集合}"""
-    return {module_name(p): odp_imports(p) for p in (SRC / "pitchside_ads").rglob("*.py")}
+    return {module_name(p): pitchside_imports(p) for p in (SRC / "pitchside_ads").rglob("*.py")}
 
 
 def test_common_depends_only_on_itself():
@@ -209,14 +209,21 @@ def app_imports(package_dir):
     return found
 
 
-APP_AND_UI_PACKAGES = ("odp_desktop", "odp_api", "PySide6", "fastapi", "starlette", "uvicorn")
+APP_AND_UI_PACKAGES = (
+    "pitchside_desktop",
+    "pitchside_api",
+    "PySide6",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+)
 
 
 def test_core_does_not_depend_on_any_app():
     """核心库不导入任何应用，也不导入界面库和 Web 框架：核心库没有界面代码，也不知道界面的存在（D9）。
 
     要看全部导入（包括函数内部的），不能用 all_modules()：它只留下 pitchside_ads 自己的模块，
-    拿它查 odp_desktop、PySide6 永远查不到，测试会一直通过。
+    拿它查 pitchside_desktop、PySide6 永远查不到，测试会一直通过。
     """
     imports = app_imports(SRC / "pitchside_ads")
     assert any("PIL" in names for names in imports.values()), (
@@ -271,13 +278,13 @@ INFERENCE_LIBRARIES = ("ultralytics", "onnxruntime", "tensorrt", "torch", "cv2")
 
 def test_api_uses_only_the_listed_core_modules():
     """Web 后端只用列出的核心库模块：不碰命令行、不直接用预测器的实现、不导入推理框架（FR-W15）。"""
-    imports = app_imports(APPS / "api" / "src" / "odp_api")
+    imports = app_imports(APPS / "api" / "src" / "pitchside_api")
     assert imports, "没有找到 Web 后端的代码：这条测试在空转"
     for module, names in imports.items():
         core = {n for n in names if n.split(".")[0] == "pitchside_ads"}
         bad = {n for n in core if n not in API_ALLOWED}
         assert not bad, f"Web 后端的 {module} 不应导入 {sorted(bad)}"
-        others = {n for n in names if n.split(".")[0] in ("odp_desktop", "PySide6")}
+        others = {n for n in names if n.split(".")[0] in ("pitchside_desktop", "PySide6")}
         assert not others, f"Web 后端的 {module} 不应导入别的应用和界面库 {sorted(others)}"
         engines = {n for n in names if n.split(".")[0] in INFERENCE_LIBRARIES}
         assert not engines, (
@@ -287,7 +294,7 @@ def test_api_uses_only_the_listed_core_modules():
 
 def test_football_api_calls_domain_services_only():
     """专门防止领域接口的例外被通用 Web 接口或插件实现滥用。"""
-    for module, names in app_imports(APPS / "api" / "src" / "odp_api").items():
+    for module, names in app_imports(APPS / "api" / "src" / "pitchside_api").items():
         for name in names:
             if name.startswith("pitchside_ads.football"):
                 assert module.startswith("football_"), (module, name)

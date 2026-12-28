@@ -1,4 +1,4 @@
-"""Web 端数据的备份与恢复（D10，FR-DP13，ADR 0034）：odp-api backup、odp-api restore。
+"""Web 端数据的备份与恢复（D10，FR-DP13，ADR 0034）：pitchside-api backup、pitchside-api restore。
 
 备份（服务运行时也可以做）：
 - 先用 SQLite 的在线备份接口给数据库拍一份一致的快照，再复制 images/。顺序不能反：库里引用的图一定都已在磁盘上，
@@ -27,21 +27,21 @@ from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path, PurePosixPath
 
-from odp_api.db import DB_FILE, SCHEMA_VERSION, Database, api_dir
-from odp_api.storage import IMAGES_DIR
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import atomic_write_text, read_json, write_json
 from pitchside_ads.common.paths import get_workspace
+from pitchside_api.db import DB_FILE, SCHEMA_VERSION, Database, api_dir
+from pitchside_api.storage import IMAGES_DIR
 
 logger = logging.getLogger(__name__)
-BACKUP_PREFIX = "odp-api-"
+BACKUP_PREFIX = "pitchside-api-"
 MANIFEST = "manifest.json"
 SUMS = "SHA256SUMS"
 FORMAT = 1  # 备份目录的格式版本：格式变了加一，旧程序拒绝读新格式
 DB_SIDE_FILES = ("-wal", "-shm")  # SQLite 的 WAL 文件：旧的留着会被套到新恢复的库上
 
 
-class BackupError(OdpError):
+class BackupError(PitchsideError):
     """备份或恢复做不了：位置不对、备份不完整、版本不对、目标已经有数据。"""
 
 
@@ -80,7 +80,7 @@ def _snapshot(source: Path, target: Path) -> tuple[int, int]:
 
 
 def create_backup(out_dir: Path, *, now: datetime | None = None) -> BackupInfo:
-    """做一份备份，放在 out_dir/odp-api-<时间>/。
+    """做一份备份，放在 out_dir/pitchside-api-<时间>/。
 
     Raises:
         BackupError: 工作区里还没有数据库；out_dir 在工作区里；同名备份已经存在。
@@ -89,7 +89,7 @@ def create_backup(out_dir: Path, *, now: datetime | None = None) -> BackupInfo:
     if not source.is_file():
         raise BackupError(
             "工作区里还没有 Web 端的数据库",
-            hint="确认 ODP_HOME 指向正在使用的工作区；odp-api 启动过一次才会建库",
+            hint="确认 PITCHSIDE_HOME 指向正在使用的工作区；pitchside-api 启动过一次才会建库",
         )
     workspace = get_workspace().resolve()
     out_dir = Path(out_dir).expanduser().resolve()
@@ -123,7 +123,7 @@ def create_backup(out_dir: Path, *, now: datetime | None = None) -> BackupInfo:
             tmp / MANIFEST,
             {
                 "format": FORMAT,
-                "app_version": version("odp-api"),
+                "app_version": version("pitchside-api"),
                 "core_version": version("pitchside-ads"),
                 "schema_version": schema,
                 "records": records,
@@ -169,20 +169,20 @@ def plan_restore(source: Path) -> RestorePlan:
     source = Path(source).expanduser().resolve()
     if not (source / MANIFEST).is_file() or not (source / SUMS).is_file():
         raise BackupError(
-            f"{source} 不是 odp-api 的备份目录（没有 {MANIFEST} 或 {SUMS}）",
-            hint="给出 odp-api backup 生成的 odp-api-<时间> 目录",
+            f"{source} 不是 pitchside-api 的备份目录（没有 {MANIFEST} 或 {SUMS}）",
+            hint="给出 pitchside-api backup 生成的 pitchside-api-<时间> 目录",
         )
     manifest = read_json(source / MANIFEST)
     if manifest.get("format") != FORMAT:
         raise BackupError(
             f"备份格式 {manifest.get('format')} 不认识（这个版本只认 {FORMAT}）",
-            hint="用做这份备份的 odp-api 版本来恢复",
+            hint="用做这份备份的 pitchside-api 版本来恢复",
         )
     schema = int(manifest["schema_version"])
     if schema > SCHEMA_VERSION:
         raise BackupError(
-            f"备份的表结构版本是 {schema}，这个版本的 odp-api 只认识到 {SCHEMA_VERSION}",
-            hint="升级 odp-api 之后再恢复",
+            f"备份的表结构版本是 {schema}，这个版本的 pitchside-api 只认识到 {SCHEMA_VERSION}",
+            hint="升级 pitchside-api 之后再恢复",
         )
     files = []
     for line in (source / SUMS).read_text(encoding="utf-8").splitlines():
@@ -204,7 +204,7 @@ def plan_restore(source: Path) -> RestorePlan:
     if any(path.exists() for path in existing):
         raise BackupError(
             f"这个工作区已经有 Web 端的数据库（{target / DB_FILE}）",
-            hint="只恢复到新的工作区：odp init 一个空工作区，ODP_HOME 指过去；恢复时停掉 odp-api",
+            hint="只恢复到新的工作区：pitchside init 一个空工作区，PITCHSIDE_HOME 指过去；恢复时停掉 pitchside-api",
         )
     files.sort(key=lambda rel: rel == DB_FILE)  # 数据库放最后：它是“恢复完成”的标志
     size = sum((source / rel).stat().st_size for rel in files)
@@ -226,13 +226,13 @@ def restore(plan: RestorePlan) -> None:
     """按计划恢复。图片先放，数据库最后放；放之前再确认一次目标还没有数据库。
 
     Raises:
-        BackupError: 核对之后有人在目标工作区建了数据库（比如启动了 odp-api）。
+        BackupError: 核对之后有人在目标工作区建了数据库（比如启动了 pitchside-api）。
     """
     for rel in plan.files:
         if rel == DB_FILE and (plan.target / DB_FILE).exists():
             raise BackupError(
-                "恢复期间工作区里出现了数据库：可能有 odp-api 在运行",
-                hint="停掉 odp-api 再恢复；已经拷好的图片会被下次恢复原样覆盖",
+                "恢复期间工作区里出现了数据库：可能有 pitchside-api 在运行",
+                hint="停掉 pitchside-api 再恢复；已经拷好的图片会被下次恢复原样覆盖",
             )
         _place(plan.source / rel, plan.target / rel)
     Database(plan.target / DB_FILE)  # 打开一次：旧版本的备份在这里补上迁移，打不开就在这里报错

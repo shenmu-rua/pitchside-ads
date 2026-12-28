@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from pitchside_ads.common.errors import ConfigError, OdpError, WorkspaceError
+from pitchside_ads.common.errors import ConfigError, PitchsideError, WorkspaceError
 from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
 from pitchside_ads.common.naming import check_name
 from pitchside_ads.common.paths import runs_dir
@@ -41,7 +41,7 @@ def _checked(message="模型来源或校准记录无效，请重新核对"):
     try:
         yield
     except (
-        OdpError,
+        PitchsideError,
         OSError,
         TypeError,
         KeyError,
@@ -480,7 +480,9 @@ class FootballModels:
         self._bundles = {}
         self._galleries = {}
         location = (
-            config_path if config_path is not None else os.environ.get("ODP_FOOTBALL_MODEL_CONFIG")
+            config_path
+            if config_path is not None
+            else os.environ.get("PITCHSIDE_FOOTBALL_MODEL_CONFIG")
         )
         if location is not None:
             with _checked("本机足球模型配置无效"):

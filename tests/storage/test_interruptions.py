@@ -7,7 +7,7 @@ import pytest
 from click.testing import CliRunner
 
 from pitchside_ads.cli import cli
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.reset import trash
 from pitchside_ads.reset.restore import restore as restore_trash
@@ -42,7 +42,7 @@ def test_restore_fails_closed(copies, what):
     else:
         (c.runs[-1] / "data" / c.one).write_bytes(b"user change")
     before = _files(c.ws)
-    with pytest.raises(OdpError):
+    with pytest.raises(PitchsideError):
         inputs.restore(token, apply=True)
     assert _files(c.ws) == before
 
@@ -112,7 +112,7 @@ def test_detect_reparse_point(copies, monkeypatch):
         st_file_attributes = stat.FILE_ATTRIBUTE_REPARSE_POINT
 
     monkeypatch.setattr(Path, "lstat", lambda p: Marker() if p == trap else old(p))
-    with pytest.raises(OdpError, match="重解析点"):
+    with pytest.raises(PitchsideError, match="重解析点"):
         _plan(copies)
 
 
@@ -120,6 +120,6 @@ def test_detect_reparse_point(copies, monkeypatch):
 def test_alternate_data_stream(copies):
     file = copies.runs[-1] / "data" / copies.one
     Path(str(file) + ":keep").write_bytes(b"private data")
-    with pytest.raises(OdpError, match="额外数据流"):
+    with pytest.raises(PitchsideError, match="额外数据流"):
         _plan(copies)
     assert Path(str(file) + ":keep").read_bytes() == b"private data"

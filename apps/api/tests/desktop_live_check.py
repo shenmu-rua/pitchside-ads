@@ -73,21 +73,21 @@ def video(path):
 
 def isolated_fixture(home):
     for key in list(os.environ):
-        if key.startswith("ODP_FOOTBALL_"):
+        if key.startswith("PITCHSIDE_FOOTBALL_"):
             del os.environ[key]
-    os.environ["ODP_HOME"] = str(home)
+    os.environ["PITCHSIDE_HOME"] = str(home)
     os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
-    shutil.copyfile(ROOT / "odp-workspace.yaml", home / "odp-workspace.yaml")
+    shutil.copyfile(ROOT / "pitchside-workspace.yaml", home / "pitchside-workspace.yaml")
     video(home / "fixture.avi")
     fixture = {"test_id": "fixture-" + secrets.token_hex(16)}
     for role, user in [("ISSUER", "issuer"), ("A", "buyer"), ("B", "seller")]:
         key = fixture[user] = secrets.token_urlsafe(32)
-        prefix = "ODP_FOOTBALL_ACCEPTANCE_" + role + "_"
+        prefix = "PITCHSIDE_FOOTBALL_ACCEPTANCE_" + role + "_"
         os.environ[prefix + "ID"] = user
         os.environ[prefix + "TOKEN_SHA256"] = hashlib.sha256(key.encode()).hexdigest()
-    os.environ["ODP_FOOTBALL_AUTH_ENABLED"] = "1"
+    os.environ["PITCHSIDE_FOOTBALL_AUTH_ENABLED"] = "1"
     for role, name in [("ADMIN", "access"), ("READ", "readonly")]:
-        os.environ[f"ODP_FOOTBALL_{role}_KEY"] = fixture[name] = secrets.token_urlsafe(32)
+        os.environ[f"PITCHSIDE_FOOTBALL_{role}_KEY"] = fixture[name] = secrets.token_urlsafe(32)
     return fixture
 
 
@@ -95,7 +95,7 @@ def check(home: Path, exe: Path):
     fixture = isolated_fixture(home)
     import uvicorn
 
-    from odp_api.app import ApiConfig, create_app
+    from pitchside_api.app import ApiConfig, create_app
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
         sock.bind(("127.0.0.1", 0))
@@ -121,7 +121,7 @@ def check(home: Path, exe: Path):
                     raise RuntimeError("Test service not ready")
                 time.sleep(0.05)
             app.state.football.models = Models(fixture["test_id"])
-            env = {k: v for k, v in os.environ.items() if not k.startswith("ODP_FOOTBALL_")}
+            env = {k: v for k, v in os.environ.items() if not k.startswith("PITCHSIDE_FOOTBALL_")}
             subprocess.run(
                 [str(exe)],
                 input=json.dumps(fixture).encode("utf8"),
@@ -150,6 +150,6 @@ if __name__ == "__main__":
     executable = ROOT / "apps" / "desktop" / "target" / "debug" / "examples" / name
     if not executable.is_file():
         raise SystemExit("Build the check_acceptance example first.")
-    with tempfile.TemporaryDirectory(prefix="odp-acceptance-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="pitchside-acceptance-") as tmp:
         check(Path(tmp), executable)
     sys.stdout.write("Local Rust/API acceptance check passed. Synthetic fixture removed.\n")

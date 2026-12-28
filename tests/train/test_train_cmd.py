@@ -1,4 +1,4 @@
-"""odp train check / run：预检一次列全问题、不留记录；训练成功后给出指标、权重和每轮指标的位置。"""
+"""pitchside train check / run：预检一次列全问题、不留记录；训练成功后给出指标、权重和每轮指标的位置。"""
 
 from click.testing import CliRunner
 
@@ -45,7 +45,7 @@ def test_train_run_reports_where_things_are(dataset_version, write_recipe):
     )
 
 
-# ---------------------------------------------------------------- odp train rerun
+# ---------------------------------------------------------------- pitchside train rerun
 def test_rerun_uses_the_actual_config_and_the_locked_version(
     dataset_version, write_recipe, workspace
 ):

@@ -283,4 +283,4 @@ def inventory(ref, ids):
 
 def archive_folder(token):
     require(type(token) is str and HEX.fullmatch(token), "请提供完整的清单 SHA-256")
-    return area_dir(".odp") / "input-archives" / token[:24]
+    return area_dir(".pitchside") / "input-archives" / token[:24]

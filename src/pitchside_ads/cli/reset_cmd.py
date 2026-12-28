@@ -1,4 +1,4 @@
-"""odp reset：清理工作区里的生成物（ADR 0012）。
+"""pitchside reset：清理工作区里的生成物（ADR 0012）。
 
 默认 dry-run（演练模式）：只列出将要处理的内容，不改动任何文件；加 --yes 才执行，
 执行时移入回收区，不直接删除。
@@ -29,7 +29,7 @@ def _total(plan: Plan) -> str:
 def _command(dataset: str | None, all_areas: bool) -> str:
     """这次执行对应的完整命令，写进清单和操作历史。"""
     scope = "--all" if all_areas else f"--dataset {dataset}"
-    return f"odp reset {scope} --yes"
+    return f"pitchside reset {scope} --yes"
 
 
 @click.command("reset")
@@ -51,11 +51,13 @@ def reset_cmd(dataset: str | None, all_areas: bool, yes: bool) -> None:
         for line in _plan_lines(plan):
             click.echo(line)
         click.echo(_total(plan))
-        click.echo("确认无误后加 --yes 执行：内容会移入回收区，可以用 odp trash restore 恢复。")
+        click.echo(
+            "确认无误后加 --yes 执行：内容会移入回收区，可以用 pitchside trash restore 恢复。"
+        )
         return
     batch = move_to_trash(plan, command=_command(dataset, all_areas))
     click.echo(f"已移入回收区，编号 {batch.id}：")
     for line in _plan_lines(plan):
         click.echo(line)
     click.echo(_total(plan))
-    click.echo(f"需要恢复时执行：odp trash restore {batch.id}")
+    click.echo(f"需要恢复时执行：pitchside trash restore {batch.id}")

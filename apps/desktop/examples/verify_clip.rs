@@ -1,6 +1,6 @@
 //! Explicit local smoke test for a short, authorized recording.
 //! No service credentials, external requests, alias switches or acceptance writes.
-use odp_desktop::{
+use pitchside_desktop::{
     client::Client,
     evidence::{Layer, Target},
     wire::{Job, Selection, Status},
@@ -14,8 +14,8 @@ use std::{
 
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args().skip(1).collect();
-    let port = env::var("ODP_API_PORT")
-        .map_err(|_| "须显式指定测试端口 ODP_API_PORT")?
+    let port = env::var("PITCHSIDE_API_PORT")
+        .map_err(|_| "须显式指定测试端口 PITCHSIDE_API_PORT")?
         .parse()
         .map_err(|_| "端口无效")?;
     let c = Client::new(port, "")?;

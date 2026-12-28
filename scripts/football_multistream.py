@@ -22,16 +22,16 @@ from zipfile import ZipFile
 
 from PIL import Image
 
-from odp_api.errors import ApiError
-from odp_api.football_inputs import local
-from odp_api.football_jobs import FootballJobs
-from odp_api.football_store import StoreNotFound
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fileio import write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.football.brand_gallery import local_path
 from pitchside_ads.football.bundle import new_output
 from pitchside_ads.football.export_verify import digest, verify_bundle
+from pitchside_api.errors import ApiError
+from pitchside_api.football_inputs import local
+from pitchside_api.football_jobs import FootballJobs
+from pitchside_api.football_store import StoreNotFound
 
 FPS = {"red": 10, "blue": 5}
 SIZE = (96, 48)
@@ -674,7 +674,7 @@ def main(args=None):
     except ImportError:
         sys.stderr.write("请安装现有 API、NumPy 与具备 FFmpeg 的 OpenCV。\n")
         return 1
-    except (OSError, ValueError, ApiError, OdpError):
+    except (OSError, ValueError, ApiError, PitchsideError):
         sys.stderr.write("双路合成验收未完成，请核对本机临时目录、解码器及回环连接。\n")
         return 1
     for mode, record in report["modes"].items():

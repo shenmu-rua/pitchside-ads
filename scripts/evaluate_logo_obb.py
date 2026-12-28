@@ -5,7 +5,7 @@ import json
 import click
 
 from pitchside_ads.common.diagnostics import diagnostics_to_stderr
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.logs import setup_logging
 from pitchside_ads.eval.gate import GateError
 from pitchside_ads.eval.logo_obb import evaluate_logo_obb
@@ -24,7 +24,7 @@ def main(model, part, calibration, device):
             report = evaluate_logo_obb(model, part=part, device=device, calibration=calibration)
     except GateError as exc:
         raise click.ClickException("\n".join(exc.problems)) from exc
-    except OdpError as exc:
+    except PitchsideError as exc:
         raise click.ClickException(exc.message) from exc
     fields = (
         "ref",

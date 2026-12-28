@@ -39,7 +39,7 @@ def test_mlflow_and_the_run_record_point_to_each_other(dataset_version, fake_mlf
         and read_card(run.dir).mlflow_run == "4c2e9a1f"
     )
     [start] = [c for c in fake_mlflow.calls if c[0] == "start_run"]
-    assert start[2]["tags"]["odp.ref"] == run.ref
+    assert start[2]["tags"]["pitchside.ref"] == run.ref
     [uri] = [c[1][0] for c in fake_mlflow.calls if c[0] == "set_tracking_uri"]
     assert uri == f"sqlite:///{(workspace / 'mlflow' / 'mlflow.db').as_posix()}"
     [create] = [c for c in fake_mlflow.calls if c[0] == "create_experiment"]
@@ -112,9 +112,9 @@ def test_ultralytics_logs_into_the_same_mlflow_run(
     )
 
 
-# ---------------------------------------------------------------- odp train ui
+# ---------------------------------------------------------------- pitchside train ui
 def test_train_ui_points_mlflow_at_the_workspace(workspace, fake_mlflow, monkeypatch):
-    """odp train ui：用当前的 Python 运行 mlflow ui，数据和文件都指向工作区的 mlflow/。"""
+    """pitchside train ui：用当前的 Python 运行 mlflow ui，数据和文件都指向工作区的 mlflow/。"""
     commands = []
     monkeypatch.setattr(subprocess, "run", lambda command, check: commands.append(command))
     result = CliRunner().invoke(cli, ["train", "ui", "--port", "5050"])

@@ -135,7 +135,7 @@ def load_dataset_config(name: str) -> DatasetConfig:
     if not path.is_file():
         raise ConfigError(
             f"找不到数据集 {name} 的配置：{where}",
-            hint=f"先执行 odp data new {name} --format <格式> 生成初稿，确认后再用",
+            hint=f"先执行 pitchside data new {name} --format <格式> 生成初稿，确认后再用",
         )
     return parse_dataset_config(read_yaml(path), name=name, where=where)
 

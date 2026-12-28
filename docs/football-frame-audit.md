@@ -30,7 +30,7 @@ checks:
   box-outliers: {params: {min_count: 12, min_score: 4, top_k: 30}}
 ```
 
-- `odp data check` 执行前置清晰度与亮度检查，重复解码结果可复用内容缓存。默认只告警。只有显式 clean 策略才执行删除，首轮应保留原图并按过暗、过亮、模糊和正常分层抽样。对失焦和白色广告牌的误判需单列，阈值只能在开发数据上校准。
-- `odp data prepare` 的后置检查比较跨划分相似画面，报告全量对数和限量案例。内容完全相同继续交给原生 duplicates，近似重复只告警。应按完整比赛或同源片段复核后再准备新版本，比较两个版本的 `near_pair_count`。合成测试有 3 对近似跨划分样本，同源图归组后为 0。相同或低纹理画面高度集中时索引最坏仍会退化为两两比较。
+- `pitchside data check` 执行前置清晰度与亮度检查，重复解码结果可复用内容缓存。默认只告警。只有显式 clean 策略才执行删除，首轮应保留原图并按过暗、过亮、模糊和正常分层抽样。对失焦和白色广告牌的误判需单列，阈值只能在开发数据上校准。
+- `pitchside data prepare` 的后置检查比较跨划分相似画面，报告全量对数和限量案例。内容完全相同继续交给原生 duplicates，近似重复只告警。应按完整比赛或同源片段复核后再准备新版本，比较两个版本的 `near_pair_count`。合成测试有 3 对近似跨划分样本，同源图归组后为 0。相同或低纹理画面高度集中时索引最坏仍会退化为两两比较。
 - 异常框仅由训练分区中非难例、非群体的有效框建立各类别参考。对数宽高比和对数全图面积占比各计算到中位数的绝对偏差，以 1.4826 倍中位绝对偏差和 log(1.1) 中较大值为尺度，两项标准化偏差取最大。仅报告最高分候选，不自动删框。人工核查后用确认异常数除以已核查数，分母为零时记为空。
 - 复现命令为 `uv run pytest tests/data/test_football_frame_audit.py tests/football/test_frame_import.py tests/data/test_validate.py tests/data/test_checks.py tests/data/test_prepare.py`，MJPEG 需要本地 OpenCV 编码器。旧配置回归测试会移除新增插件再比较设置，防止无意改变原版本。

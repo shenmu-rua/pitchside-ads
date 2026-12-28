@@ -234,8 +234,8 @@ def test_controller_timeout_drops_partial_output_without_touching_user_settings(
     markers = [
         "HTTP_PROXY",
         "OPENCV_FFMPEG_CAPTURE_OPTIONS",
-        "ODP_FOOTBALL_STREAMS",
-        "ODP_FOOTBALL_ACCEPTANCE_ISSUER_TOKEN_SHA256",
+        "PITCHSIDE_FOOTBALL_STREAMS",
+        "PITCHSIDE_FOOTBALL_ACCEPTANCE_ISSUER_TOKEN_SHA256",
     ]
     for key in markers:
         monkeypatch.setenv(key, "do-not-forward")
@@ -244,7 +244,7 @@ def test_controller_timeout_drops_partial_output_without_touching_user_settings(
         assert kw["timeout"] == 420 and kw["env"]["NO_PROXY"] == probe.HOST
         assert all(k not in kw["env"] for k in markers)
         scratch = kw["cwd"]
-        assert scratch.parent == tmp_path and kw["env"]["ODP_HOME"] == str(scratch)
+        assert scratch.parent == tmp_path and kw["env"]["PITCHSIDE_HOME"] == str(scratch)
         (scratch / "incomplete").write_bytes(b"partial")
         raise subprocess.TimeoutExpired(command, kw["timeout"])
 

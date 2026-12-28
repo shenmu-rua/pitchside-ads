@@ -197,7 +197,7 @@ def _move(data, token):
         for file, _, info in rows
     )
     plan = Plan(f"dataset:{dataset}", items)
-    batch = trash.create_batch(plan, command=f"odp storage archive --apply {token}")
+    batch = trash.create_batch(plan, command=f"pitchside storage archive --apply {token}")
     history.record("input-archive-moving", sha256=token, trash_id=batch.id)
     for i, ((file, _, info), item) in enumerate(zip(rows, items, strict=True), 1):
         require(
@@ -265,7 +265,7 @@ def archive(ref: str, ids, *, apply: str | None = None, details=False):
             if isinstance(exc, Exception):
                 raise MaintenanceError(
                     "独立归档已保留，输入回收中断",
-                    hint=f"先核对回收批次，再执行 odp storage restore {token} 预检",
+                    hint=f"先核对回收批次，再执行 pitchside storage restore {token} 预检",
                 ) from exc
             raise
         history.record("input-archive-complete", sha256=token, trash_id=batch.id)
@@ -316,7 +316,7 @@ def restore(token: str, *, apply: bool = False):
             require(not space["shortfall_bytes"], "空间不足，不能恢复全部独立输入")
             objects = archive_folder(token) / "objects"
             history.record("input-restore-start", sha256=token, files=len(pending))
-            with TemporaryDirectory(dir=area_dir(".odp"), prefix=".restore-") as tmp:
+            with TemporaryDirectory(dir=area_dir(".pitchside"), prefix=".restore-") as tmp:
                 for file, info in pending:
                     _restore_one(objects / info["sha256"], file, info, Path(tmp))
             history.record("input-restore-complete", sha256=token, files=len(pending))

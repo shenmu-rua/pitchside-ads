@@ -9,8 +9,8 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "odp-api",
     "pitchside-ads",
+    "pitchside-api",
 ]
 
 [[package]]
@@ -1180,40 +1180,6 @@ wheels = [
 ]
 
 [[package]]
-name = "odp-api"
-version = "0.2.0"
-source = { editable = "apps/api" }
-dependencies = [
-    { name = "fastapi" },
-    { name = "pitchside-ads" },
-    { name = "python-multipart" },
-    { name = "uvicorn" },
-]
-
-[package.optional-dependencies]
-onnx = [
-    { name = "pitchside-ads", extra = ["onnx"] },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "httpx" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.165.0" },
-    { name = "pitchside-ads", editable = "." },
-    { name = "pitchside-ads", extras = ["onnx"], marker = "extra == 'onnx'", editable = "." },
-    { name = "python-multipart", specifier = ">=0.0.34" },
-    { name = "uvicorn", specifier = ">=0.55.0" },
-]
-provides-extras = ["onnx"]
-
-[package.metadata.requires-dev]
-dev = [{ name = "httpx", specifier = ">=0.29.0" }]
-
-[[package]]
 name = "onnx"
 version = "1.24.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1458,6 +1424,40 @@ dev = [
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.7" },
 ]
+
+[[package]]
+name = "pitchside-api"
+version = "0.2.0"
+source = { editable = "apps/api" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "pitchside-ads" },
+    { name = "python-multipart" },
+    { name = "uvicorn" },
+]
+
+[package.optional-dependencies]
+onnx = [
+    { name = "pitchside-ads", extra = ["onnx"] },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.165.0" },
+    { name = "pitchside-ads", editable = "." },
+    { name = "pitchside-ads", extras = ["onnx"], marker = "extra == 'onnx'", editable = "." },
+    { name = "python-multipart", specifier = ">=0.0.34" },
+    { name = "uvicorn", specifier = ">=0.55.0" },
+]
+provides-extras = ["onnx"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "httpx", specifier = ">=0.29.0" }]
 
 [[package]]
 name = "pluggy"

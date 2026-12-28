@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.errors import PitchsideError
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.common.naming import check_name
 from pitchside_ads.common.paths import runs_dir
@@ -18,11 +18,11 @@ from pitchside_ads.models.card import MODEL_JSON, ModelCard, read_card, write_ca
 EXPORTS_DIR = "exports"  # 导出结果放在训练运行目录的 exports/ 下，和模型的来历待在一起（D7）
 
 
-class ModelNotFoundError(OdpError):
+class ModelNotFoundError(PitchsideError):
     """找不到指定的模型。"""
 
 
-class ExportNotFoundError(OdpError):
+class ExportNotFoundError(PitchsideError):
     """模型还没有导出成指定的格式。"""
 
 
@@ -163,7 +163,7 @@ def find_export(entry: ModelEntry, fmt: str, file: str | None = None) -> dict:
     if not found:
         raise ExportNotFoundError(
             f"模型 {entry.card.ref} 还没有导出成 {fmt}" + (f"（{file}）" if file else ""),
-            hint=f"先执行 odp model export {entry.card.display_name} --format {fmt}",
+            hint=f"先执行 pitchside model export {entry.card.display_name} --format {fmt}",
         )
     return found[-1]
 
