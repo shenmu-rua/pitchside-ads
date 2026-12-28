@@ -119,6 +119,28 @@ def _run(root, **kwargs):
     return run_analysis(**(defaults | kwargs))
 
 
+def test_edge_review_never_credits_even_a_matched_brand(tmp_path):
+    class EdgeLogo(Logo):
+        def predict(self, image, size):
+            return [{"score": 0.95, "quad": [-1, 4, 19, 4, 19, 19, -1, 19]}]
+
+    result = _run(
+        tmp_path,
+        logo=EdgeLogo(),
+        gallery=Gallery(MATCH),
+        config={"board_logos": {"edge_review": True}},
+    )
+    row = result.frames[0]
+    item = row["logos"][0]
+    assert item["review_reason"] == "tile_edge"
+    assert item["match"]["best_id"] == "A"
+    assert item["match"]["reason"] == "edge_review"
+    assert item["brand_id"] is item["match"]["brand_id"] is None
+    assert row["brand_status"] == "unknown"
+    assert not result.report["brands"]
+    assert result.report["unknown_ms"] == 500
+
+
 def _roundtrip(result):
     payload = asdict(result)
     assert json.loads(json.dumps(payload, allow_nan=False)) == payload
@@ -135,6 +157,51 @@ def _roundtrip(result):
             assert candidate.evidence_ref == f"frame:{frame['frame_index']}"
         observations.append(Observation(**(row | {"candidates": candidates})))
     assert STAGES.get("exposure")()("broadcast", observations, RULES, rates=RATES) == result.report
+
+
+@pytest.mark.parametrize("ratio", [True, 0, -1, 1.1, float("nan"), float("inf"), "1"])
+def test_board_visibility_invalid_ratios(ratio):
+    with pytest.raises(ConfigError):
+        STAGES.get("board-visibility")(min_area_ratio=ratio)
+
+
+def test_visibility_checks_counts_and_inclusive_boundary():
+    gate = STAGES.get("board-visibility")(min_area_ratio=0.001)
+    assert not gate(0, 1000)
+    assert not gate(1, 1001)
+    assert gate(1, 1000)
+    for bad in [(-1, 1), (0, 0), (2, 1), (True, 1), (1, 2.0)]:
+        with pytest.raises(ConfigError):
+            gate(*bad)
+
+
+@pytest.mark.parametrize("ratio,visible", [(None, True), (0.55, True), (0.56, False)])
+def test_board_visibility_controls_evidence_timing_and_inference(tmp_path, ratio, visible):
+    logo = Logo()
+    gallery = Gallery(MATCH)
+    gate = None if ratio is None else {"min_area_ratio": ratio}
+    result = _run(
+        tmp_path,
+        logo=logo,
+        gallery=gallery,
+        config=AnalysisConfig(board_visibility=gate, calibrated=True),
+    )
+    _roundtrip(result)
+    row = result.frames[0]
+    assert ("board_visibility" in row) == (ratio is not None)
+    assert result.summary["calibrated"] == (ratio is None)
+    if ratio is not None:
+        assert row["board_visibility"] == {
+            "min_area_ratio": ratio,
+            "filtered": not visible,
+            "raw_pixels": 2112,
+        }
+    assert logo.calls == gallery.calls == int(visible)
+    assert result.report["observed_ms"] == 500
+    assert result.report["board_visible_ms"] == result.report["known_ms"] == 500 * visible
+    assert row["board_visible"] is visible
+    with Image.open(tmp_path / row["mask"]) as mask:
+        assert np.count_nonzero(mask) == row["board_pixels"] == 2112 * visible
 
 
 def test_area_union_two_marks_one_brand_and_atomic_evidence(tmp_path):

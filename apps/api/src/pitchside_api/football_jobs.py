@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import hashlib
+import math
+import os
 import re
 from collections import deque
 from contextlib import contextmanager, suppress
@@ -140,6 +142,18 @@ class FootballJobs(FootballReports):
         self._max_pending = max_pending
         self._upload = max_upload_bytes
         self._evidence = max_evidence_bytes
+        self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
+        self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
+        ratio = os.environ.get("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO")
+        self._visibility = None
+        if ratio is not None:
+            try:
+                value = float(ratio)
+            except ValueError:
+                value = math.nan
+            if not 0 < value <= 1:
+                raise ApiError(400, "栏面最低占比须在 (0, 1] 内")
+            self._visibility = {"min_area_ratio": value}
         self._changed = Condition()
         self._queue: deque[_Task] = deque()
         self._active: _Task | None = None
@@ -238,6 +252,12 @@ class FootballJobs(FootballReports):
             "rules": asdict(policy),
             "rates": [asdict(p) for p in prices],
         }
+        if logo and self._edge_recheck:
+            config["board_logos"] = {"edge_recheck": True}
+        if logo and brand and self._edge_review:
+            config.setdefault("board_logos", {})["edge_review"] = True
+        if self._visibility:
+            config["board_visibility"] = dict(self._visibility)
         folder = job_dir(self.root, job_id)
         with self._changed:
             self._available()
@@ -366,7 +386,11 @@ class FootballJobs(FootballReports):
                     rules=Rules(**config["rules"]),
                     rates=[Rate(**v) for v in config["rates"]],
                     source_sha256=config["source"].get("sha256"),
-                    config=AnalysisConfig(max_evidence_bytes=config["max_evidence_bytes"]),
+                    config=AnalysisConfig(
+                        max_evidence_bytes=config["max_evidence_bytes"],
+                        board_logos=config.get("board_logos", {}),
+                        board_visibility=config.get("board_visibility"),
+                    ),
                     stop=task.cancel,
                     on_progress=progress,
                     on_frame=_Budget(),

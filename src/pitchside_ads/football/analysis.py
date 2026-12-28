@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from copy import deepcopy
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from io import BytesIO
 from pathlib import Path
 from threading import Event
@@ -37,12 +37,15 @@ class AnalysisCancelled(PitchsideError):
 class AnalysisConfig:
     media: dict = field(default_factory=dict)
     board_logos: dict = field(default_factory=dict)
+    board_visibility: dict | None = None
     quality: dict = field(default_factory=dict)
     tracks: dict = field(default_factory=dict)
     max_evidence_bytes: int = 512 * 1024 * 1024
     calibrated: bool = False
 
     def __post_init__(self):
+        if self.board_visibility is not None and not isinstance(self.board_visibility, dict):
+            raise ConfigError("栏面过滤参数须为字典")
         if not all(
             isinstance(v, dict) for v in (self.media, self.board_logos, self.quality, self.tracks)
         ):
@@ -239,6 +242,11 @@ class _Pipeline:
         self.board, self.logo, self.rules, self.stop = board, logo, rules, stop
         self.brand_info = gallery.evidence() if gallery is not None else {}
         self.gallery = None if self.brand_info.get("references") == 0 else gallery
+        self.visibility = (
+            _stage("board-visibility", config.board_visibility)
+            if config.board_visibility is not None
+            else None
+        )
         self.locate = _stage("board-logos", config.board_logos)
         self.measure = _stage("visibility-quality", config.quality)
         self.track = _stage("brand-tracks", config.tracks)
@@ -252,8 +260,12 @@ class _Pipeline:
             return [], []
         result = self.locate(image, mask, self.logo)
         _check_stop(self.stop)
-        valid = [v.patch for v in result.candidates if v.patch is not None]
-        matches = _matches(valid, self.gallery)
+        valid = [v for v in result.candidates if v.patch is not None]
+        matches = _matches([v.patch for v in valid], self.gallery)
+        matches = [
+            replace(m, brand_id=None, reason="edge_review") if v.review_reason and m else m
+            for v, m in zip(valid, matches, strict=True)
+        ]
         _check_stop(self.stop)
         if not result.tiles:
             status = "no_tiles"
@@ -273,6 +285,8 @@ class _Pipeline:
         ref = f"frame:{row['frame_index']}"
         for i, item in enumerate(result.candidates):
             details = _candidate_details(item, i, ref)
+            if item.review_reason:
+                details["review_reason"] = item.review_reason
             row["logos"].append(details)
             if item.patch is None:
                 continue
@@ -314,7 +328,10 @@ class _Pipeline:
             or mask.shape != (image.height, image.width)
         ):
             raise ConfigError("栏面预测须为与原帧同尺寸的二维 bool 并集掩膜")
-        pixels = int(mask.sum())
+        raw_pixels = pixels = int(mask.sum())
+        if self.visibility is not None and pixels and not self.visibility(pixels, mask.size):
+            mask = np.zeros_like(mask)
+            pixels = 0
         row = {
             "frame_index": sample.frame_index,
             "start_ms": sample.start_ms,
@@ -334,6 +351,12 @@ class _Pipeline:
             "ignored_components": 0,
             "skipped_tiles": 0,
         }
+        if self.visibility is not None:
+            row["board_visibility"] = {
+                "raw_pixels": raw_pixels,
+                "min_area_ratio": self.visibility.min_area_ratio,
+                "filtered": pixels != raw_pixels,
+            }
         candidates, tracks = self._logos(image, mask, row)
         observation = None
         if not image_only:
@@ -395,6 +418,12 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         limits.append("缺少源文件摘要，不能完整复核来源。")
     if evidence.missing:
         limits.append(f"图片证据预算不足，{evidence.missing} 帧只保存分析数据。")
+    if model.visibility is not None:
+        filtered = sum(f["board_visibility"]["filtered"] for f in frames)
+        limits.append(
+            f"已按栏面最低占比 {model.visibility.min_area_ratio:.4%} 过滤 {filtered} 个采样，"
+            "远景小栏面可能漏计。"
+        )
     if model.logo is None:
         limits.append("未加载标志模型，栏面没有候选不能证明没有标志。")
     if model.gallery is None:
@@ -406,6 +435,7 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
     info = model.brand_info
     calibrated = bool(
         config.calibrated
+        and model.visibility is None
         and model.logo is not None
         and model.gallery is not None
         and info.get("brands", 0) >= 2
@@ -425,6 +455,8 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "tracks": "not_run" if image else "brand-tracks",
         "exposure": "not_applicable" if image else "exposure",
     }
+    if model.visibility is not None:
+        stages["board_visibility"] = "board-visibility"
     return {
         "media": media,
         "source_sha256": source_sha256,

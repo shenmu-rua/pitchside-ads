@@ -141,6 +141,26 @@ def _facts(svc, job, archive):
     return facts
 
 
+@pytest.mark.parametrize("ratio", ["", "bad", "-1", "nan", "1.2"])
+def test_invalid_visibility_limit_refused(tmp_path, monkeypatch, ratio):
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO", ratio)
+    with pytest.raises(ApiError, match="栏面最低占比"):
+        FootballJobs(tmp_path / "f", models=Models())
+
+
+def test_visibility_limit_is_pinned_at_start(tmp_path, monkeypatch, video):
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO", "0.001")
+    service = FootballJobs(tmp_path / "f", models=Models())
+    try:
+        monkeypatch.delenv("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO")
+        job = service.submit_file(BytesIO(video), filename="match.avi", board="a")
+        row = _done(service, job["id"])
+        assert row["config"]["board_visibility"] == {"min_area_ratio": 0.001}
+        assert "board_logos" not in row["config"]
+    finally:
+        service.close()
+
+
 def test_independent_video_has_no_fake_brands_and_archive_is_verifiable(service, video):
     submitted = service.submit_file(BytesIO(video), filename="match.avi", title="上半场", board="a")
     job = submitted["id"]

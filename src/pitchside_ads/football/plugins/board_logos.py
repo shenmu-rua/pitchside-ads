@@ -30,6 +30,7 @@ class LogoCandidate:
     reasons: tuple[str, ...]
     duplicate_of: int | None = None
     patch: Image.Image | None = field(default=None, repr=False, compare=False)
+    review_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,7 +104,11 @@ def _rectify(pixels: np.ndarray, q: np.ndarray) -> Image.Image:
 
 
 def _resolve(
-    image: Image.Image, candidates: list[LogoCandidate], threshold: float
+    image: Image.Image,
+    candidates: list[LogoCandidate],
+    threshold: float,
+    *,
+    edge_review: bool = False,
 ) -> tuple[LogoCandidate, ...]:
     """仅抑制跨切片重复，完整框优先于被截断的高分框。"""
     import numpy as np
@@ -130,6 +135,9 @@ def _resolve(
                 break
         else:
             kept[i] = True
+            if edge_review and item.reasons == ("tile_edge",):
+                # 原图中仍完整且通过覆盖检查。只供复核，不能自动归属。
+                item = replace(item, reasons=(), review_reason="tile_edge")
             if not item.reasons:
                 if pixels is None:
                     pixels = np.asarray(image)
@@ -156,7 +164,13 @@ class BoardLogos:
         max_tiles: int = 16,
         min_coverage: float = 0.70,
         duplicate_iou: float = 0.50,
+        edge_recheck: bool = False,
+        edge_review: bool = False,
     ) -> None:
+        if type(edge_recheck) is not bool or type(edge_review) is not bool:
+            raise ConfigError("边缘复检开关须为布尔值")
+        self.edge_recheck = edge_recheck
+        self.edge_review = edge_review
         if any(type(n) is not int or n <= 0 for n in (min_area, min_side, tile_size, max_tiles)):
             raise ConfigError("栏面面积、最短边、窗口大小和数量上限须为正整数")
         if tile_size < min_side:
@@ -266,13 +280,45 @@ class BoardLogos:
             raise ConfigError("需要已校准的标志 OBB 预测器")
         windows, ignored, skipped = self._windows(mask)
         candidates = []
+        retry = []
         for i, (tile, board) in enumerate(windows):
             crop = image.crop(tile)
+            edge = []
             for row in predictor.predict(crop, crop.size):
-                candidates.append(self._candidate(row, i, tile, board, mask))
+                item = self._candidate(row, i, tile, board, mask)
+                candidates.append(item)
+                if self.edge_recheck and item.reasons == ("tile_edge",):
+                    edge.append(item.quad)
+            if edge:
+                x, y, right, bottom = tile
+                padded = (
+                    max(0, x - 16),
+                    max(0, y - 16),
+                    min(image.width, right + 16),
+                    min(image.height, bottom + 16),
+                )
+                if padded != tile:
+                    retry.append((padded, board, edge))
+        if retry:
+            from pitchside_ads.eval.logo_obb import _quad, quad_iou
+
+            for tile, board, edge in retry:
+                if len(windows) >= self.max_tiles:
+                    skipped += 1
+                    continue
+                i = len(windows)
+                windows.append((tile, board))
+                crop = image.crop(tile)
+                targets = [_quad(q) for q in edge]
+                for row in predictor.predict(crop, crop.size):
+                    item = self._candidate(row, i, tile, board, mask)
+                    if not item.reasons and any(
+                        quad_iou(_quad(item.quad), q) >= 0.5 for q in targets
+                    ):
+                        candidates.append(item)
         return LogoFrame(
             tuple(tile for tile, _ in windows),
-            _resolve(image, candidates, self.duplicate_iou),
+            _resolve(image, candidates, self.duplicate_iou, edge_review=self.edge_review),
             ignored,
             skipped,
         )

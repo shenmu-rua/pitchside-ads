@@ -58,6 +58,7 @@ def test_discovery_and_optional_dependencies(monkeypatch):
         {"duplicate_iou": 0},
         {"min_coverage": 1.01},
         {"unknown": 5},
+        {"edge_recheck": 1},
     ],
 )
 def test_bad_parameters(options):
@@ -172,6 +173,24 @@ def test_fractional_overlap_occlusion_and_offscreen_denominator(np):
     assert tiny.reasons == ("too_small",)
     assert missed.coverage == 0
     assert all(c.patch is None for c in result.candidates[1:])
+
+
+def test_edge_recheck_requires_independent_full_detection_and_budget(np):
+    image = Image.new("RGB", (100, 80))
+    mask = np.zeros((80, 100), dtype=bool)
+    mask[30:50, 20:80] = True
+    initial = [box(-1, 2, 19, 18)]
+    follow = [box(15, 18, 35, 34), box(46, 18, 65, 34), box(15, 2, 35, 12)]
+    result = stage(edge_recheck=True)(image, mask, Predictor(initial, follow))
+    assert len(result.tiles) == 2
+    assert len(result.candidates) == 2
+    assert result.candidates[0].patch is not None
+    assert result.candidates[0].tile_index == 1
+    assert result.candidates[1].reasons == ("tile_edge", "duplicate")
+    for config, skipped in [({}, 0), ({"edge_recheck": True, "max_tiles": 1}, 1)]:
+        result = stage(**config)(image, mask, Predictor(initial))
+        assert result.candidates[0].patch is None
+        assert result.skipped_tiles == skipped
 
 
 def test_diamond_coverage_uses_quad_not_bounding_box(np):
