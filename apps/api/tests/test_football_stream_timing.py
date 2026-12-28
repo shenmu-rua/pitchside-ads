@@ -174,6 +174,24 @@ def test_cli_never_accepts_or_echoes_external_input(probe, option, capsys, monke
     assert exc.value.code == 2 and "private" not in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "status,export_status,message",
+    [
+        ("failed", "none", "合成分析任务未完成"),
+        ("finished", "failed", "报告自动导出失败"),
+        ("finished", "preparing", "未收到报告发布确认"),
+        ("finished", "ready", "核验包数量不为一"),
+    ],
+)
+def test_archive_failure_distinguishes_stages_without_echoing_input(
+    probe, status, export_status, message
+):
+    row = dict(status=status, export_status=export_status, exports=[], error="private")
+    with pytest.raises(probe.ProbeError, match=message) as caught:
+        probe._archive(None, row)
+    assert "private" not in str(caught.value)
+
+
 @pytest.mark.parametrize("count", [False, 0, 5, 1.5, "1"])
 def test_no_unbounded_or_invalid_runs(probe, count):
     with pytest.raises(probe.ProbeError):

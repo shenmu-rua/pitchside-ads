@@ -261,12 +261,10 @@ class _TimedJobs(FootballJobs):
 
 
 def _archive(service, row):
-    _check(
-        row["status"] == "finished"
-        and row["export_status"] == "ready"
-        and len(row["exports"]) == 1,
-        "合成任务或自动导出失败",
-    )
+    _check(row["status"] == "finished", "合成分析任务未完成")
+    _check(row["export_status"] != "failed", "分析已完成，但报告自动导出失败")
+    _check(row["export_status"] == "ready", "分析完成后未收到报告发布确认")
+    _check(len(row["exports"]) == 1, "自动导出的核验包数量不为一")
     entry = row["exports"][0]
     archive = service.archive(row["id"], entry["archive"])
     folder = archive.with_suffix("")
@@ -340,7 +338,10 @@ def _execute(root, rate, case, file, server, presets):
             )
         end, used = perf_counter_ns(), process_time_ns() - cpu
         row = service.get(job, detail=True)
-        frames, archive = _archive(service, row)
+        try:
+            frames, archive = _archive(service, row)
+        except ProbeError as exc:
+            raise ProbeError(f"{case} / {rate} fps：{exc}") from None
         _check(
             case == "file" or row["config"]["source"] == {"stream_id": ALIAS},
             "直播任务须只登记别名",
