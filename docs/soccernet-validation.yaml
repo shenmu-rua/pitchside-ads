@@ -79,3 +79,9 @@ groups:
     - football-board-sn/mask-eval/20261227-025817-85ac
   fullhd:
     - football-board-sn/mask-eval/20261227-031141-9acb
+    - football-board-sn/mask-eval/20261227-225229-a7ff
+    - football-board-sn/mask-eval/20261227-230739-f432
+hflip:
+  - football-board-sn/mask-eval/20261227-232117-cfeb
+  - football-board-sn/mask-eval/20261227-232227-1aed
+  - football-board-sn/mask-eval/20261227-232334-873d
