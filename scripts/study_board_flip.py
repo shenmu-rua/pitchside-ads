@@ -10,6 +10,7 @@ from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.common.paths import raw_source_dir
 from pitchside_ads.data.core.version import load_version, verify_version
+from pitchside_ads.eval.board_vote import MODES, load_vote
 from pitchside_ads.eval.tile_study import board_variants
 from pitchside_ads.football.bundle import new_output
 from pitchside_ads.football.model_sources import FootballModels
@@ -18,7 +19,7 @@ from pitchside_ads.football.registry import STAGES
 PIN = "df5248ab195c6ba9c922ed68841e92c8ef4cbcc77e961c9402bcfeed2c31b113"
 
 
-def measure(config, windows, device, min_ratio):
+def measure(config, windows, device, min_ratio, vote_choice=None):
     import numpy as np
 
     if hash_file(windows) != PIN:
@@ -39,6 +40,13 @@ def measure(config, windows, device, min_ratio):
         raise ConfigError("验证清单不符")
     gate = STAGES.get("board-visibility")(min_area_ratio=min_ratio)
     loaded = models.load(snap)
+    vote = load_vote(models, snap, loaded, read_json(vote_choice)) if vote_choice else None
+
+    def variants(frame):
+        if vote:
+            return vote.predict(frame, gate)
+        return board_variants(frame, loaded.board, gate, flip=True)
+
     records = []
     for row in rows:
         key = row["image"]
@@ -48,7 +56,7 @@ def measure(config, windows, device, min_ratio):
         if int(truth.sum()) != row["target_pixels"] or image.size != (1920, 1080):
             raise ConfigError("原始标签或分辨率不符")
         results = {}
-        for mode, mask in board_variants(image, loaded.board, gate, flip=True).items():
+        for mode, mask in variants(image).items():
             results[mode] = dict(
                 pixels=int(mask.sum()),
                 intersection=int((mask & truth).sum()),
@@ -61,12 +69,13 @@ def measure(config, windows, device, min_ratio):
             patch = image.crop((x, y, x + 960, y + 540)).resize(
                 image.size, Image.Resampling.BILINEAR
             )
-            for mode, mask in board_variants(patch, loaded.board, gate, flip=True).items():
+            for mode, mask in variants(patch).items():
                 results[mode]["negative"] = int(mask.sum())
         records.append(dict(image=key, scene=row["scene"], results=results))
-    loaded.verify()
+    (vote or loaded).verify()
     return dict(
-        schema="football-board-flip-study-v1",
+        schema="football-board-vote-study-v1" if vote else "football-board-flip-study-v1",
+        **({"vote": vote.evidence} if vote else {}),
         models=snap,
         part="val",
         min_ratio=min_ratio,
@@ -85,13 +94,18 @@ def measure(config, windows, device, min_ratio):
     "--config", type=click.Path(path_type=Path, exists=True, dir_okay=False), required=True
 )
 @click.option("--device", default="cpu")
+@click.option(
+    "--vote-choice",
+    type=click.Path(path_type=Path, exists=True, dir_okay=False),
+    help="指定冻结选模表时改做三种子对照",
+)
 @click.option("--min-ratio", type=float, required=True)
 def main(target, **kwargs):
     """使用冻结验证窗口，输出配对像素计数。"""
     with new_output(target) as root:
         report = measure(**kwargs)
         write_json(root / "report.json", report)
-        for mode in ("baseline", "consistent", "union"):
+        for mode in MODES if kwargs["vote_choice"] else ("baseline", "consistent", "union"):
             rows = [r["results"][mode] for r in report["records"]]
             click.echo(
                 dict(

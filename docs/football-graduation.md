@@ -98,7 +98,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | V03 | 切镜与缺口分段 | 已完成 | P0 | 跨缺口不补时，保留重连次数和缺失毫秒 | football/plugins/media_sampler.py | 2cab7a3 |
 | V04 | 授权流重连 | 已完成 | P0 | 限预登记地址，打开超时、重连、手动停止和异常结束实测 | football/media.py | docs/football-stream-timing.md · 本机 HTTP 合成流，超时、重连、手动停止已验 |
 | V05 | 连续帧推理 | 已完成 | P0 | 一次加载校准模型，输出所有抽样帧和真实处理时延 | football/analysis.py | da03583 · 合成画面实测 |
-| V06 | 栏面切片与回映 | 已完成 | P0 | 连通域长边切片、交叠、四角坐标回映与透视校正 | football/plugins/board_logos.py | 2de80dd · [原图对照](football-tile-study.md)和[录像复核](football-tile-audit.md)，保留默认窗口 |
+| V06 | 栏面切片与回映 | 已完成 | P0 | 连通域长边切片、交叠、四角坐标回映与透视校正 | football/plugins/board_logos.py | 2de80dd · [原图对照](football-tile-study.md)、[录像复核](football-tile-audit.md)和[三种子补检](football-board-vote.md)，保留默认窗口，补检仅供离线复核 |
 | V07 | 区域筛选与去重 | 已完成 | P0 | 保留遮挡孔、跨片去重索引、低覆盖和边缘截断原因 | football/plugins/board_logos.py | tests/football/test_board_logos.py |
 | V08 | 品牌图库核验 | 已完成 | P0 | 核验来源、图像指纹、重复和排除列表，空库不加载网络 | football/brand_gallery.py | 38a458b |
 | V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数和品牌分差双约束，不沿用上一帧身份 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
