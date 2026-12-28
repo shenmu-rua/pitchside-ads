@@ -162,6 +162,8 @@ def test_fractional_overlap_occlusion_and_offscreen_denominator(np):
     result = stage(min_coverage=0.8)(image, mask, Predictor(rows))
     good, hole, outside, tiny, missed = result.candidates
     assert good.coverage == pytest.approx(0.8)
+    assert type(good.coverage) is float
+    assert type(hole.coverage) is float
     assert good.patch is not None and not good.reasons
     assert hole.coverage == outside.coverage == pytest.approx(0.5)
     assert hole.reasons == ("low_coverage",)

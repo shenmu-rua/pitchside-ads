@@ -79,7 +79,8 @@ def _coverage(mask: np.ndarray, q: np.ndarray, area: float) -> float:
         cols = np.minimum(xx.astype(np.intp), w - 1)
         lengths = prefix[rows, cols] + (xx - cols) * region[rows, cols]
         total += dy * float(np.dot(lengths, np.diff(t)[inside]))
-    return min(1.0, abs(total) / area)
+    # dy 是 NumPy 标量，部分遮挡时也要向业务层返回原生 float。
+    return float(min(1.0, abs(total) / area))
 
 
 def _rectify(pixels: np.ndarray, q: np.ndarray) -> Image.Image:
