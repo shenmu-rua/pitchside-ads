@@ -315,6 +315,17 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
             {
                 pair(ui, "近邻候选", hint);
             }
+            if let Some(m) = &logo.recognition {
+                match m["reason"].as_str() {
+                    Some("edge_review") => {
+                        ui.label(text("切片边缘候选，仅供复核。请对照完整原帧。", 12., GOLD));
+                    }
+                    Some("uncalibrated") => {
+                        ui.label(text("图库尚未校准，近邻结果不自动计时。", 12., GOLD));
+                    }
+                    _ => {}
+                }
+            }
             if !logo.reasons.is_empty() {
                 ui.label(text(logo.reasons.join(" · "), 12., GOLD));
             }

@@ -279,6 +279,10 @@ impl Dashboard {
     pub(super) fn inspect(&mut self, delivery: bool) {
         self.page = if delivery { Page::Output } else { Page::Checks };
     }
+    #[cfg(debug_assertions)]
+    pub(super) fn inspect_brands(&mut self) {
+        self.page = Page::Brands;
+    }
     fn nav(&mut self, ui: &mut Ui, d: &Detail, out: &mut Response) {
         ui.horizontal_wrapped(|ui| {
             ui.label(text(&d.job.match_name, 22., TYPE).strong());

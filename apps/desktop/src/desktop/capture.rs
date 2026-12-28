@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-const FILES: [&str; 12] = [
+const FILES: [&str; 13] = [
     "import",
     "results",
     "overlay",
@@ -21,6 +21,7 @@ const FILES: [&str; 12] = [
     "checks",
     "delivery",
     "candidates",
+    "brands",
 ];
 
 struct Capture {
@@ -69,6 +70,11 @@ impl Capture {
         }
         if self.current == 1 {
             return d.space == Space::Results && d.review.monitor.timeline.is_some();
+        }
+        if FILES[self.current] == "brands" {
+            d.space = Space::Results;
+            d.dashboard.inspect_brands();
+            return d.work.acceptance.is_some();
         }
         if self.current == 11 {
             d.space = Space::Revision;

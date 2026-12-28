@@ -10,7 +10,7 @@ fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [port, dest, action, rest @ ..] = args.as_slice() else {
         return Err(
-            "PORT OUTPUT_DIR (upload VIDEO TITLE BOARD LOGO_OR_DASH DEVICE | inspect JOB)".into(),
+            "PORT OUTPUT_DIR (upload VIDEO TITLE BOARD LOGO_OR_DASH DEVICE [GALLERY] | inspect JOB)".into(),
         );
     };
     let dir = Path::new(dest);
@@ -20,13 +20,14 @@ fn main() -> Result<(), String> {
     let client = Client::new(port.parse().map_err(|_| "端口无效")?, "")?;
     let id = match (action.as_str(), rest) {
         ("inspect", [id]) => id.clone(),
-        ("upload", [file, title, board, logo, device]) => {
+        ("upload", [file, title, board, logo, device, gallery @ ..]) if gallery.len() <= 1 => {
             let catalog = client.catalog()?;
             let settings = Selection {
                 title: title.clone(),
                 match_name: title.clone(),
                 board: board.clone(),
                 logo: (logo != "-").then(|| logo.clone()),
+                brand: gallery.first().cloned(),
                 device: device.clone(),
                 ..Default::default()
             };
@@ -36,6 +37,10 @@ fn main() -> Result<(), String> {
                     .logo
                     .as_ref()
                     .is_some_and(|id| !catalog.logo.iter().any(|c| &c.id == id))
+                || settings
+                    .brand
+                    .as_ref()
+                    .is_some_and(|id| !catalog.brand.iter().any(|c| &c.id == id))
             {
                 return Err("目录中未找到指定模型".into());
             }
