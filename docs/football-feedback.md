@@ -25,7 +25,7 @@
 同一比赛的不同播出必须共用 match_id。matches 按整个实验登记三份分区，recordings 只列允许开发的训练录像，每份录像只登记一个当前报告。reserved_sha256 用于已知保留来源或截图摘要，必须提供列表，缺少已知保留样本时可为空。名单核对不识别未如实登记的比赛，也不能证明许可合法性。对训练和保留集另做近重复检查。
 
 ```powershell
-uv run --no-sync python -m odplatform.cli.football_feedback --approval permits.json --target runs/review-03 report-a report-b
+uv run --no-sync python -m pitchside_ads.cli.football_feedback --approval permits.json --target runs/review-03 report-a report-b
 ```
 
 默认仅提取人工复核中 exclude=true 的原始帧。额外指定 `--all-frames` 时对已获授权录像提取全部观察，便于对尚未标注的图片做主动选图。源文件每个摘要、报告重算、帧标识、像素尺寸与文件摘要都要匹配。选中的帧缺图、未登记、重复来源、直播、单图、跨分区、缺少源文件指纹和摘要冲突会停止发布。再次执行必须选用新目录。

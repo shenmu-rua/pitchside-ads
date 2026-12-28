@@ -65,7 +65,7 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 | FR-W12 | M | 前端页面：检测（拖拽上传单图，显示画好的图和结果列表）、批量（上传、进度、结果）、历史（筛选、分页、详情）、统计（折线或柱状图）、模型（列表、当前模型、切换） | FR-APP-02 |
 | FR-W13 | M | 数据放在 `var/api/`：数据库 `var/api/app.db`（SQLite），上传的原图和画好的图按日期分目录保存在 `var/api/images/`；文件名由程序生成（不用上传时的文件名） | FR-APP-05 |
 | FR-W14 | M | 一致性：同一张图、同一个模型和阈值，Web 端的检测结果与 `odp infer run` 完全一致（写成测试） | FR-APP-04 |
-| FR-W15 | M | 架构测试：核心库不导入 `odp_api`；`odp_api` 只导入第 6 节列出的核心库模块，不导入 `odplatform.cli`、`odp_desktop`、PySide6，不直接导入任何预测器的实现 | IF-APP-04 |
+| FR-W15 | M | 架构测试：核心库不导入 `odp_api`；`odp_api` 只导入第 6 节列出的核心库模块，不导入 `pitchside_ads.cli`、`odp_desktop`、PySide6，不直接导入任何预测器的实现 | IF-APP-04 |
 | FR-W16 | S | 统计与历史页面可以导出 CSV | — |
 | FR-W17 | C | 端到端测试（Playwright）覆盖“上传一张图、看到结果、在历史里找到它” | — |
 
@@ -75,13 +75,13 @@ Web 端分两部分：后端（FastAPI）调用核心库，对外提供 HTTP 接
 
 | 用途 | 核心库接口 |
 | --- | --- |
-| 工作区与 var/ | `odplatform.common.paths`：`get_workspace()`、`area_dir("var")` |
-| 错误 | `odplatform.common.errors.OdpError`（`message`、`hint`） |
-| 模型 | `odplatform.models.catalog`：`list_models()`、`find_model(name)`；`ModelEntry.card` 的字段 |
-| 准备推理 | `odplatform.infer.config.parse_infer_config(…)`（帧源随便写一个，后端不用它读帧）；`odplatform.infer.service.plan_inference(config)` |
-| 单张图检测 | 先把上传的原图存进 `var/api/images/`，再用 `odplatform.infer.frames.Frame(image, 0, 0.0, 文件名, path=保存的路径)` 包装（图像用下一行的 `load_image` 读入），调用 `odplatform.infer.service.predict_frame(plan, frame)` 与 `render_frame(plan, frame, detections)`。带上 path，预测器拿到的输入与命令行的图片帧源完全相同，FR-W14 才能成立。`plan.thresholds` 就是要写进历史的阈值 |
+| 工作区与 var/ | `pitchside_ads.common.paths`：`get_workspace()`、`area_dir("var")` |
+| 错误 | `pitchside_ads.common.errors.OdpError`（`message`、`hint`） |
+| 模型 | `pitchside_ads.models.catalog`：`list_models()`、`find_model(name)`；`ModelEntry.card` 的字段 |
+| 准备推理 | `pitchside_ads.infer.config.parse_infer_config(…)`（帧源随便写一个，后端不用它读帧）；`pitchside_ads.infer.service.plan_inference(config)` |
+| 单张图检测 | 先把上传的原图存进 `var/api/images/`，再用 `pitchside_ads.infer.frames.Frame(image, 0, 0.0, 文件名, path=保存的路径)` 包装（图像用下一行的 `load_image` 读入），调用 `pitchside_ads.infer.service.predict_frame(plan, frame)` 与 `render_frame(plan, frame, detections)`。带上 path，预测器拿到的输入与命令行的图片帧源完全相同，FR-W14 才能成立。`plan.thresholds` 就是要写进历史的阈值 |
 | 显示名 | `plan.renderer.names`（类别 → 显示名，与画在图上的一致） |
-| 读图 | 建议复用 `odplatform.infer.sources.files.load_image`（按 EXIF 转正），保证与命令行一致 |
+| 读图 | 建议复用 `pitchside_ads.infer.sources.files.load_image`（按 EXIF 转正），保证与命令行一致 |
 
 四条硬性约束：
 

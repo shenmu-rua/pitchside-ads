@@ -15,8 +15,8 @@
 
 | 层 | 职责和约束 |
 | --- | --- |
-| Python 核心库 | 在 `src/odplatform/` 实现数据、训练、评估、导出和推理。CLI 负责参数、调用和展示。核心库不得反向依赖 CLI、FastAPI、Web 或桌面端。 |
-| 足球领域 | 在 `src/odplatform/football/` 维护契约、规则与插件。复用平台运行记录、注册表和模型归档。不要把业务规则散落在路由及界面中。 |
+| Python 核心库 | 在 `src/pitchside_ads/` 实现数据、训练、评估、导出和推理。CLI 负责参数、调用和展示。核心库不得反向依赖 CLI、FastAPI、Web 或桌面端。 |
+| 足球领域 | 在 `src/pitchside_ads/football/` 维护契约、规则与插件。复用平台运行记录、注册表和模型归档。不要把业务规则散落在路由及界面中。 |
 | FastAPI | `apps/api/` 承担请求校验、服务编排和持久化。对外使用版本化的 `/api/v1`。长任务应支持进度、取消、失败恢复及有界队列。 |
 | Rust 桌面端 | `apps/desktop/` 使用 Cargo、egui 和 eframe，按 [ADR 0035](docs/adr/0035-rust-desktop.md) 访问本机 API。网络和耗时工作离开 UI 线程。不得直接读写 SQLite、运行目录或嵌入 Python 模型。 |
 | Web | `apps/web/` 使用 Vue 3 和 TypeScript。由 OpenAPI 生成接口类型，处理加载、空数据、失败和重试状态。不得在客户端另算业务指标。 |
@@ -34,9 +34,9 @@
 | 标注格式、划分和质检 | `readers`、`writers`、`splitters`、`checks` |
 | 训练、预测和导出 | `trainers`、`predictors`、`exporters` |
 | 帧源和输出 | `sources`、`outputs` |
-| 足球业务处理阶段 | `football`，对应 `odplatform.football.registry.STAGES` |
+| 足球业务处理阶段 | `football`，对应 `pitchside_ads.football.registry.STAGES` |
 
-1. 对照同类实现和 [领域契约](src/odplatform/football/contracts.py) 定义输入输出。足球插件放入 `src/odplatform/football/plugins/`，用 `@STAGES.register(...)` 登记，一个模块承担一种职责。
+1. 对照同类实现和 [领域契约](src/pitchside_ads/football/contracts.py) 定义输入输出。足球插件放入 `src/pitchside_ads/football/plugins/`，用 `@STAGES.register(...)` 登记，一个模块承担一种职责。
 2. 使用稳定的小写英文名称和明确说明。可配置参数写在关键字专用参数中，声明类型和默认值，复用签名校验。可选依赖缺失时给出原因，不能拖垮其他插件。
 3. 通过 `uv run --no-sync odp registry list football` 或对应表名检查发现结果。测试要经注册表构建实现，并覆盖正常输入、错误配置及关键边界。未实现的阶段保持空缺，禁止登记返回假数据的占位算法。
 4. 修改注册表、插件或配置后执行 `uv run --no-sync odp registry doctor` 核对十张表，再用 `uv run --no-sync odp registry check <数据集名>` 核对受影响的数据配置。模块导入失败必须回滚该次注册，不能留下半注册组件。导入或签名错误必须使诊断失败。缺失可选依赖仅提示，对应能力仍需在装齐依赖后验证。

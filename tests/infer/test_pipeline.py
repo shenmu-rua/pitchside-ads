@@ -6,13 +6,13 @@ import time
 
 import pytest
 
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.common.run import start_run
-from odplatform.infer.config import parse_infer_config
-from odplatform.infer.draw import Renderer
-from odplatform.infer.pipeline import PipelineError, run_pipeline
-from odplatform.infer.service import STAGES, plan_inference
-from odplatform.models.predictors.demo import DemoPredictor
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.common.run import start_run
+from pitchside_ads.infer.config import parse_infer_config
+from pitchside_ads.infer.draw import Renderer
+from pitchside_ads.infer.pipeline import PipelineError, run_pipeline
+from pitchside_ads.infer.service import STAGES, plan_inference
+from pitchside_ads.models.predictors.demo import DemoPredictor
 
 
 def plan(mode="offline", queue_size=2, outputs=("json", "images")):

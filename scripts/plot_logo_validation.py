@@ -6,16 +6,16 @@ import click
 from diagnose_logo import _validated
 from verify_football_eval import _check, _run
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_yaml
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.common.paths import run_dir, runs_dir
-from odplatform.common.run import CONFIG_FILE
-from odplatform.common.runs import RUN_REF
-from odplatform.eval.logo_figures import write_report
-from odplatform.eval.logo_validation import NAME, Validation, build_report
-from odplatform.football.bundle import new_output
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.common.paths import run_dir, runs_dir
+from pitchside_ads.common.run import CONFIG_FILE
+from pitchside_ads.common.runs import RUN_REF
+from pitchside_ads.eval.logo_figures import write_report
+from pitchside_ads.eval.logo_validation import NAME, Validation, build_report
+from pitchside_ads.football.bundle import new_output
 
 
 def _load(ref: str) -> Validation:

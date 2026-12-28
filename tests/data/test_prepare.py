@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_yaml
-from odplatform.common.run import start_run
-from odplatform.data.convert.service import new_dataset_config
-from odplatform.data.core.config import load_dataset_config
-from odplatform.data.core.version import VersionNotFoundError, list_versions, verify_version
-from odplatform.data.pipeline import QualityError, prepare
+from pitchside_ads.cli import cli
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_yaml
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.convert.service import new_dataset_config
+from pitchside_ads.data.core.config import load_dataset_config
+from pitchside_ads.data.core.version import VersionNotFoundError, list_versions, verify_version
+from pitchside_ads.data.pipeline import QualityError, prepare
 
 
 def run_prepare():
@@ -177,7 +177,7 @@ def test_freeze_from_unknown_version_is_a_user_error(workspace, raw_helmet, writ
 # ---------------------------------------------------------------- D4：原始指纹使用文件哈希缓存
 def test_second_prepare_reads_no_raw_file_again(workspace, raw_helmet, monkeypatch):
     """第二次 prepare：原始数据一个字节没变，原始指纹全部来自缓存，一个文件都不用重新读。"""
-    import odplatform.common.fingerprint as fingerprint
+    import pitchside_ads.common.fingerprint as fingerprint
 
     run_prepare()
     calls = []
@@ -190,7 +190,7 @@ def test_second_prepare_reads_no_raw_file_again(workspace, raw_helmet, monkeypat
 
 def test_changed_file_is_read_again(workspace, raw_helmet, monkeypatch):
     """只改了一张图：重新计算的只有这一张。"""
-    import odplatform.common.fingerprint as fingerprint
+    import pitchside_ads.common.fingerprint as fingerprint
 
     run_prepare()
     image = workspace / "data" / "raw" / "helmet" / "JPEGImages" / raw_helmet[0].id

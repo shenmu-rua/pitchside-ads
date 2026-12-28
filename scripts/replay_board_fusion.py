@@ -8,16 +8,16 @@ import compare_board_masks as pairs
 from PIL import Image
 from verify_football_eval import _check, _run, _same
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ExitCode, OdpError
-from odplatform.common.fileio import read_yaml
-from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_file
-from odplatform.common.paths import get_workspace, raw_source_dir
-from odplatform.common.run import CONFIG_FILE
-from odplatform.eval import board_geometry as geometry
-from odplatform.eval import board_masks, board_pairs
-from odplatform.eval.football_holdout import BOARD
-from odplatform.models import board_union
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
+from pitchside_ads.common.paths import get_workspace, raw_source_dir
+from pitchside_ads.common.run import CONFIG_FILE
+from pitchside_ads.eval import board_geometry as geometry
+from pitchside_ads.eval import board_masks, board_pairs
+from pitchside_ads.eval.football_holdout import BOARD
+from pitchside_ads.models import board_union
 
 GRID = [i / 20 for i in range(1, 20)]
 RGB_FP = "fp1:sha256:a877eee7f31f6b61c12adc0c31f956a937a8c8ac732ecf1d8ea4f8722bd0985c"

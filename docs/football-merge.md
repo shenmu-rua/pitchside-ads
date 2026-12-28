@@ -30,7 +30,7 @@
 ## 操作
 
 ```powershell
-uv run --no-sync python -m odplatform.cli.football_merge data/raw/cup --audit runs/cup-merge-01.json
+uv run --no-sync python -m pitchside_ads.cli.football_merge data/raw/cup --audit runs/cup-merge-01.json
 ```
 
 数据集配置选择 `source.format: football_merge`、`source.missing_label: unlabeled`、`split.method: preset`，类别与合并表一致。使用常规 `odp data check`、`prepare`、`verify --deep`、`report` 发布和复核版本，追加 `--split <已发布版本的 split.json>` 并换用新审计路径，核对全部样本身份和分区。合并清单不允许任意删样重分。若质检需要清洗，应在新来源版本上显式处理并重新审计。未核对前不能据此训练。

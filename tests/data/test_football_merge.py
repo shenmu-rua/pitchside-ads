@@ -4,13 +4,13 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.cli.football_merge import main
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import fingerprint_folder
-from odplatform.data.convert.registry import READERS
-from odplatform.data.core.manifest import write_split
-from odplatform.data.core.model import Split
+from pitchside_ads.cli.football_merge import main
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import fingerprint_folder
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.data.core.manifest import write_split
+from pitchside_ads.data.core.model import Split
 
 
 def _source(root):

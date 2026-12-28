@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from odplatform.train import prototype_audit as audit
+from pitchside_ads.train import prototype_audit as audit
 
 
 def _record():
@@ -96,11 +96,11 @@ def test_audit_import_and_verify_without_training_dependencies(tmp_path):
     _write(tmp_path, data)
     # 即使其他测试已导入 torch，也让本次冷导入拒绝训练栈。
     blocked = dict.fromkeys(
-        ("torch", "torchvision", "ultralytics", "cv2", "odplatform.train.logo_prototype")
+        ("torch", "torchvision", "ultralytics", "cv2", "pitchside_ads.train.logo_prototype")
     )
     with (
         patch.dict(sys.modules, blocked),
-        patch.object(sys.modules["odplatform.train"], "prototype_audit", audit),
+        patch.object(sys.modules["pitchside_ads.train"], "prototype_audit", audit),
     ):
         sys.modules.pop(audit.__name__, None)
         bare = import_module(audit.__name__)

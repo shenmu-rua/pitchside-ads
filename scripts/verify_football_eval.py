@@ -9,22 +9,22 @@ from pathlib import Path
 import click
 from PIL import Image
 
-from odplatform.common.errors import ConfigError, ExitCode, OdpError
-from odplatform.common.fileio import read_json, read_jsonl, read_yaml
-from odplatform.common.fingerprint import (
+from pitchside_ads.common.errors import ConfigError, ExitCode, OdpError
+from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
+from pitchside_ads.common.fingerprint import (
     canonical_json,
     fingerprint_folder,
     fingerprint_of,
     hash_file,
 )
-from odplatform.common.paths import run_dir
-from odplatform.common.run import CONFIG_FILE, RUN_FILE
-from odplatform.common.runs import RUN_REF
-from odplatform.eval import board_masks, football_holdout, logo_obb
-from odplatform.eval.gate import EvalTarget, GateError, check_gate
-from odplatform.eval.metrics import IOU_THRESHOLDS, MAX_DETS
-from odplatform.eval.service import METRICS, PREDICTIONS, EvalParams
-from odplatform.models.card import read_card
+from pitchside_ads.common.paths import run_dir
+from pitchside_ads.common.run import CONFIG_FILE, RUN_FILE
+from pitchside_ads.common.runs import RUN_REF
+from pitchside_ads.eval import board_masks, football_holdout, logo_obb
+from pitchside_ads.eval.gate import EvalTarget, GateError, check_gate
+from pitchside_ads.eval.metrics import IOU_THRESHOLDS, MAX_DETS
+from pitchside_ads.eval.service import METRICS, PREDICTIONS, EvalParams
+from pitchside_ads.models.card import read_card
 
 
 def _check(ok, message):
@@ -387,7 +387,7 @@ def _verify(
     if on_logo_val is not None or logo_holdout:
         sizes = {s.id: (s.width, s.height) for s in target.samples}
         if logo_holdout:
-            from odplatform.eval.logo_errors import holdout_summary
+            from pitchside_ads.eval.logo_errors import holdout_summary
 
             summary = {**summary, "diagnosis": holdout_summary(rows, sizes, report)}
         else:

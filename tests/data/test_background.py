@@ -2,14 +2,14 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.run import start_run
-from odplatform.data.convert.registry import WRITERS
-from odplatform.data.core.config import load_dataset_config, parse_dataset_config
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.data.core.version import verify_version
-from odplatform.data.pipeline import prepare
-from odplatform.data.split.service import split_samples
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.convert.registry import WRITERS
+from pitchside_ads.data.core.config import load_dataset_config, parse_dataset_config
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.data.core.version import verify_version
+from pitchside_ads.data.pipeline import prepare
+from pitchside_ads.data.split.service import split_samples
 
 
 def config(**split):

@@ -8,14 +8,14 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json, write_jsonl
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.common.paths import raw_source_dir
-from odplatform.common.run import start_run
-from odplatform.eval import board_masks
-from odplatform.eval.board_geometry import BoardGeometry, RotationStudy, _angle_counts
-from odplatform.eval.football_holdout import BOARD
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json, write_jsonl
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.common.paths import raw_source_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.eval import board_masks
+from pitchside_ads.eval.board_geometry import BoardGeometry, RotationStudy, _angle_counts
+from pitchside_ads.eval.football_holdout import BOARD
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")
@@ -354,7 +354,7 @@ def test_reject_corruption_even_after_rehash(archive, case):
 
 
 def test_label_roundtrip_counts_only_visible_board_and_handles_ties():
-    from odplatform.eval.board_geometry import LabelRoundTrip
+    from pitchside_ads.eval.board_geometry import LabelRoundTrip
 
     study = LabelRoundTrip((3, 2))
     source = np.array([[1, 2, 3]], dtype=np.uint8)
@@ -376,7 +376,7 @@ def test_label_roundtrip_counts_only_visible_board_and_handles_ties():
 
 
 def test_label_roundtrip_empty_and_bad_grids():
-    from odplatform.eval.board_geometry import LabelRoundTrip
+    from pitchside_ads.eval.board_geometry import LabelRoundTrip
 
     for sizes in ((), (2, 2), (-1,), (True,), (2.5,)):
         with pytest.raises(ConfigError):

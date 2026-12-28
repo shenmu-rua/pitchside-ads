@@ -2,14 +2,14 @@
 
 import pytest
 
-from odplatform.data.core.fingerprints import (
+from pitchside_ads.data.core.fingerprints import (
     dataset_fingerprint,
     processed_fingerprint,
     raw_fingerprint,
     split_fingerprint,
 )
-from odplatform.data.core.model import Box, Obj, Sample, Split
-from odplatform.data.core.version import (
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.core.version import (
     VersionNotFoundError,
     find_version,
     list_versions,

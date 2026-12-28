@@ -22,8 +22,8 @@
 `brand_id` 是稳定标识，同一品牌多变体共用一个标识。标识仅有大小写或全半角差异时拒绝建库。请用字母、数字、下划线、点和短横线，第一个字符用字母或数字。来源 `source` 限官方素材 `official`、授权素材 `licensed`、自制素材 `original`。每项都要提供相同字符规范的可追溯 `origin` 编号和 `split="reference"`。图像路径相对清单目录，使用正斜杠。只接收单帧 PNG、JPEG、WebP、BMP、TIFF。透明部分合成到灰色背景，按 EXIF 纠正朝向。
 
 ```python
-from odplatform.common import paths
-from odplatform.football.registry import STAGES
+from pitchside_ads.common import paths
+from pitchside_ads.football.registry import STAGES
 
 factory = STAGES.get("brand-dino")
 stage = factory(gallery=str(paths.get_workspace() / "models/brands/gallery.json"))

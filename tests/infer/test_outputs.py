@@ -3,10 +3,10 @@
 import pytest
 from PIL import Image
 
-from odplatform.common.fileio import read_jsonl
-from odplatform.infer.frames import Frame
-from odplatform.infer.output import OUTPUTS, StopRequested, open_output
-from odplatform.models.prediction import Detection
+from pitchside_ads.common.fileio import read_jsonl
+from pitchside_ads.infer.frames import Frame
+from pitchside_ads.infer.output import OUTPUTS, StopRequested, open_output
+from pitchside_ads.models.prediction import Detection
 
 DET = [Detection("helmet", 0.9, 1, 2, 11, 12)]
 

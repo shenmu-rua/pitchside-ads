@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common.fingerprint import hash_file
+from pitchside_ads.common.fingerprint import hash_file
 
 cv2 = pytest.importorskip("cv2")
 pytest.importorskip("numpy")

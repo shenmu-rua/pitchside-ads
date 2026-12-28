@@ -1,0 +1,550 @@
+"""组装足球分析各阶段，处理一次播出或一张图片，不加载模型或访问服务端。"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable, Iterable
+from contextlib import nullcontext
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
+from io import BytesIO
+from pathlib import Path
+from threading import Event
+from typing import TYPE_CHECKING
+
+from PIL import Image, ImageDraw
+
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import atomic_write_bytes
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.football.bundle import new_output
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Rules
+from pitchside_ads.football.media import MediaReader, MediaSample, MediaStats, _Stream, open_media
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.football.tracks import TrackCandidate
+
+if TYPE_CHECKING:
+    from pitchside_ads.football.inference import CalibratedPredictor
+    from pitchside_ads.football.plugins.brand_dino import BrandDino
+
+
+class AnalysisCancelled(OdpError):
+    """停止后不发布帧和报告。"""
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AnalysisConfig:
+    media: dict = field(default_factory=dict)
+    board_logos: dict = field(default_factory=dict)
+    quality: dict = field(default_factory=dict)
+    tracks: dict = field(default_factory=dict)
+    max_evidence_bytes: int = 512 * 1024 * 1024
+    calibrated: bool = False
+
+    def __post_init__(self):
+        if not all(
+            isinstance(v, dict) for v in (self.media, self.board_logos, self.quality, self.tracks)
+        ):
+            raise ConfigError("分析阶段参数须为字典")
+        if type(self.max_evidence_bytes) is not int or self.max_evidence_bytes < 0:
+            raise ConfigError("证据预算须为非负整数字节数")
+        if type(self.calibrated) is not bool:
+            raise ConfigError("校准状态须为布尔值")
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisResult:
+    frames: list[dict]
+    observations: list[dict]
+    summary: dict
+    report: dict
+
+
+def _stage(name, params):
+    return STAGES.get(name)(**STAGES.check_params(name, params, where="football.analysis"))
+
+
+def _check_stop(stop):
+    if stop is not None and stop.is_set():
+        raise AnalysisCancelled("足球分析已停止")
+
+
+def _reader(source, reader, config, stop):
+    if (source is None) == (reader is None):
+        raise ConfigError("请在 source 和 reader 中恰选一个")
+    if reader is not None:
+        if not isinstance(reader, MediaReader) or reader.stats.kind not in ("file", "stream"):
+            raise ConfigError("reader 需要已打开的录像或直播 MediaReader")
+        if config.media:
+            raise ConfigError("已打开的 reader 不能再指定采样参数")
+        return nullcontext(reader)
+    if isinstance(source, Image.Image):
+        image = source.convert("RGB")
+        stats = MediaStats(
+            "image",
+            "none",
+            False,
+            0.0,
+            width=image.width,
+            height=image.height,
+            decoded_frames=1,
+            sampled_frames=1,
+            stop_reason="image",
+        )
+        return nullcontext(
+            MediaReader(stats, iter([MediaSample(image, 0, 0, 0, 0, False, 0, None)]))
+        )
+    return open_media(source, stop=stop, **config.media)
+
+
+def _check_sample(sample, frames, image):
+    if (
+        not isinstance(sample, MediaSample)
+        or not isinstance(sample.image, Image.Image)
+        or min(sample.image.size) < 1
+        or sample.image.mode != "RGB"
+    ):
+        raise ConfigError("请提供带非空 RGB 原帧的媒体采样")
+    numbers = (sample.frame_index, sample.start_ms, sample.end_ms, sample.gap_before_ms)
+    if sample.source_ms is not None:
+        numbers += (sample.source_ms,)
+    if (
+        any(type(n) is not int or n < 0 for n in numbers)
+        or sample.frame_index >= 10**20
+        or type(sample.end_estimated) is not bool
+        or not (
+            (type(sample.cut_id) is int and sample.cut_id >= 0)
+            or (isinstance(sample.cut_id, str) and sample.cut_id.strip())
+        )
+    ):
+        raise ConfigError("采样帧编号、时间或镜头无效")
+    if (not image and sample.start_ms >= sample.end_ms) or (
+        frames
+        and (
+            frames[-1]["frame_index"] >= sample.frame_index
+            or frames[-1]["end_ms"] > sample.start_ms
+        )
+    ):
+        raise ConfigError("采样帧编号或时间倒退、重复或重叠")
+
+
+def _encoded(image, kind):
+    buffer = BytesIO()
+    if kind == "mask":
+        image.save(buffer, format="PNG")
+    else:
+        image.save(buffer, format="JPEG", quality=92)
+    return buffer.getvalue()
+
+
+def _overlay(image, binary, logos):
+    tint = Image.blend(image, Image.new("RGB", image.size, (0, 206, 182)), 0.4)
+    preview = Image.composite(tint, image, binary)
+    draw = ImageDraw.Draw(preview)
+    for item in logos:
+        if not item["reasons"]:
+            color = "#99ff73" if item["brand_id"] is not None else "#ffbd3e"
+            draw.polygon(item["quad"], outline=color, width=max(1, image.width // 480))
+    return preview
+
+
+@dataclass(slots=True)
+class _Evidence:
+    target: Path
+    budget: int
+    used: int = 0
+    missing: int = 0
+
+    def save(self, row, image, mask):
+        # 三张一起判定，预算耗尽后跳过后续编码，继续统计全部帧。
+        for name in ("original", "overlay", "mask"):
+            row[name] = row[name + "_sha256"] = None
+        if self.missing or self.used >= self.budget:
+            self.missing += 1
+            return
+        binary = Image.fromarray(mask.astype("uint8") * 255)
+        preview = _overlay(image, binary, row["logos"])
+        files = {
+            "original": _encoded(image, "original"),
+            "overlay": _encoded(preview, "overlay"),
+            "mask": _encoded(binary, "mask"),
+        }
+        size = sum(map(len, files.values()))
+        if self.used + size > self.budget:
+            self.missing += 1
+            return
+        for key, payload in files.items():
+            suffix = "png" if key == "mask" else "jpg"
+            path = Path(f"{row['frame_index']:09d}") / f"{key}.{suffix}"
+            atomic_write_bytes(self.target / path, payload)
+            row[key] = "frames/" + path.as_posix()
+            row[key + "_sha256"] = hashlib.sha256(payload).hexdigest()
+        self.used += size
+
+
+def _matches(crops, gallery):
+    if not crops:
+        return []
+    if gallery is None:
+        return [None] * len(crops)
+    matches = gallery.match(crops)
+    if len(matches) != len(crops):
+        raise ConfigError("品牌匹配数量与裁正标志不一致")
+    for match in matches:
+        if (
+            (match.reason == "matched") != (match.brand_id is not None)
+            or (match.brand_id is not None and match.score is None)
+            or (
+                match.score is not None
+                and (type(match.score) not in (float, int) or not -1 <= match.score <= 1)
+            )
+        ):
+            raise ConfigError("品牌匹配状态或相似度无效")
+    return matches
+
+
+def _candidate_details(logo, index, ref):
+    return {
+        "id": f"{ref}:logo:{index}",
+        "tile_index": logo.tile_index,
+        "quad": list(logo.quad),
+        "score": logo.score,
+        "coverage": logo.coverage,
+        "reasons": list(logo.reasons),
+        "duplicate_of": logo.duplicate_of,
+        "match": None,
+        "brand_id": None,
+        "quality": None,
+    }
+
+
+def _brand_status(matches):
+    if not matches:
+        return "no_logo"
+    if all(m is None or m.reason == "no_gallery" for m in matches):
+        return "no_gallery"
+    count = sum(m.brand_id is not None for m in matches)
+    if not count:
+        return "unknown"
+    return "recognized" if count == len(matches) else "mixed"
+
+
+class _Pipeline:
+    def __init__(self, board, logo, gallery, rules, config, stop):
+        if getattr(board, "task", None) != "segment" or (
+            logo is not None and getattr(logo, "task", None) != "obb"
+        ):
+            raise ConfigError("栏面和标志模型须分别支持 segment 和 obb")
+        self.board, self.logo, self.rules, self.stop = board, logo, rules, stop
+        self.brand_info = gallery.evidence() if gallery is not None else {}
+        self.gallery = None if self.brand_info.get("references") == 0 else gallery
+        self.locate = _stage("board-logos", config.board_logos)
+        self.measure = _stage("visibility-quality", config.quality)
+        self.track = _stage("brand-tracks", config.tracks)
+
+    def _logos(self, image, mask, row):
+        if not row["board_pixels"]:
+            row.update(logo_status="no_board", brand_status="no_board")
+            return [], []
+        if self.logo is None:
+            row.update(logo_status="no_model", brand_status="no_logo_model")
+            return [], []
+        result = self.locate(image, mask, self.logo)
+        _check_stop(self.stop)
+        valid = [v.patch for v in result.candidates if v.patch is not None]
+        matches = _matches(valid, self.gallery)
+        _check_stop(self.stop)
+        if not result.tiles:
+            status = "no_tiles"
+        elif not result.candidates:
+            status = "no_logo"
+        else:
+            status = "detected" if valid else "rejected"
+        row.update(
+            logo_status=status,
+            brand_status=_brand_status(matches),
+            tiles=[list(tile) for tile in result.tiles],
+            ignored_components=result.ignored_components,
+            skipped_tiles=result.skipped_tiles,
+        )
+        brands = {m.brand_id for m in matches if m is not None and m.brand_id is not None}
+        candidates, tracks = [], []
+        ref = f"frame:{row['frame_index']}"
+        for i, item in enumerate(result.candidates):
+            details = _candidate_details(item, i, ref)
+            row["logos"].append(details)
+            if item.patch is None:
+                continue
+            match = matches[len(candidates)]
+            brand = match.brand_id if match is not None else None
+            score = match.score if match is not None else None
+            quality = self.measure(
+                image, mask, item.quad, rules=self.rules, other_brands=len(brands - {brand})
+            )
+            details.update(
+                match=match.to_dict() if match is not None else None,
+                brand_id=brand,
+                quality=asdict(quality),
+            )
+            # 规则要求归一化品牌分数。保留原始余弦，不用 OBB 置信度替代品牌分数。
+            candidates.append(
+                Candidate(
+                    details["id"],
+                    brand,
+                    max(0.0, score or 0.0),
+                    quality.area_ratio,
+                    quality.position,
+                    quality.clarity,
+                    ref,
+                )
+            )
+            tracks.append(TrackCandidate(details["id"], brand, item.quad, quality.quality))
+        return candidates, tracks
+
+    def process(self, sample, evidence, image_only):
+        import numpy as np
+
+        image = sample.image
+        mask = self.board.predict(image, image.size)
+        _check_stop(self.stop)
+        if (
+            not isinstance(mask, np.ndarray)
+            or mask.dtype != bool
+            or mask.shape != (image.height, image.width)
+        ):
+            raise ConfigError("栏面预测须为与原帧同尺寸的二维 bool 并集掩膜")
+        pixels = int(mask.sum())
+        row = {
+            "frame_index": sample.frame_index,
+            "start_ms": sample.start_ms,
+            "end_ms": sample.end_ms,
+            "cut_id": sample.cut_id,
+            "source_ms": sample.source_ms,
+            "gap_before_ms": sample.gap_before_ms,
+            "end_estimated": sample.end_estimated,
+            "width": image.width,
+            "height": image.height,
+            "board_pixels": pixels,
+            "area_ratio": pixels / (image.width * image.height),
+            "board_visible": pixels > 0,
+            "logos": [],
+            "tracks": [],
+            "tiles": [],
+            "ignored_components": 0,
+            "skipped_tiles": 0,
+        }
+        candidates, tracks = self._logos(image, mask, row)
+        observation = None
+        if not image_only:
+            start, end, cut = sample.start_ms, sample.end_ms, str(sample.cut_id)
+            observation = Observation(start, end, cut, pixels > 0, tuple(candidates))
+            for point in self.track(start, end, cut, tracks):
+                row["tracks"].append(
+                    {
+                        **asdict(point),
+                        "quad": list(point.quad),
+                        "candidate_ids": list(point.candidate_ids),
+                    }
+                )
+        evidence.save(row, image, mask)
+        return row, observation
+
+
+def _summary(frames, stats, config, source_sha256, model, evidence, report):
+    media = asdict(stats)
+    image = stats.kind == "image"
+    gaps, gap_ms, unsearched, unknown = 0, 0, 0, 0
+    previous_end = stats.first_ms
+    for frame in frames:
+        gap = max(
+            frame["gap_before_ms"],
+            frame["start_ms"] - previous_end if previous_end is not None else 0,
+        )
+        if gap:
+            gaps += 1
+            gap_ms += gap
+        previous_end = frame["end_ms"]
+        duration = frame["end_ms"] - frame["start_ms"]
+        if frame["brand_status"] in ("no_logo_model", "no_gallery"):
+            unsearched += duration
+        elif frame["brand_status"] in ("unknown", "mixed"):
+            unknown += duration
+    gaps, gap_ms = max(gaps, stats.gaps), max(gap_ms, stats.gap_ms)
+    limits = []
+    if image:
+        limits.append("单张图片只提供定位与匹配，不计时、不计价。")
+    if stats.stop_reason == "duration_limit" or stats.duration_limited:
+        limits.append("已按时长上限停止，仅覆盖指定片段。")
+    if stats.stop_reason == "frame_limit":
+        limits.append("已达到帧数或记录容量上限，仅统计已分析片段。")
+    if stats.stop_reason == "operator_stop":
+        limits.append("已手动结束直播，仅统计结束前已采样的有效片段。")
+    if stats.stop_reason == "disconnected" or stats.disconnects:
+        limits.append("直播有断流，未观察的时间不参与统计。")
+    if stats.declared_mismatch:
+        limits.append("解码帧数与文件声明不符，播出可能不完整。")
+    if stats.clock_estimated:
+        limits.append("使用到达时钟估算时间，不能替代完整播出时间戳。")
+    if gaps or gap_ms or stats.dropped_tails:
+        limits.append("时间轴有间断或无法确认的尾帧，未补记曝光。")
+    coverage = not limits and stats.kind == "file" and stats.stop_reason == "eof"
+    if stats.kind == "stream":
+        limits.append("直播只覆盖已接收片段，无法确认完整播出。")
+    if source_sha256 is None:
+        limits.append("缺少源文件摘要，不能完整复核来源。")
+    if evidence.missing:
+        limits.append(f"图片证据预算不足，{evidence.missing} 帧只保存分析数据。")
+    if model.logo is None:
+        limits.append("未加载标志模型，栏面没有候选不能证明没有标志。")
+    if model.gallery is None:
+        limits.append("无品牌图库，未执行品牌检索。")
+    if any(f["skipped_tiles"] for f in frames):
+        limits.append("部分栏面超过切片上限，未检查全部区域。")
+    if any(f["ignored_components"] for f in frames):
+        limits.append("低于尺寸或面积门槛的栏面区域未执行标志定位。")
+    info = model.brand_info
+    calibrated = bool(
+        config.calibrated
+        and model.logo is not None
+        and model.gallery is not None
+        and info.get("brands", 0) >= 2
+        and info.get("threshold") is not None
+        and info.get("margin") is not None
+    )
+    if not calibrated:
+        limits.append("分析未完整校准，质量与估值仅供试算。")
+    stages = {
+        "media": "image" if image else "media-sampler",
+        "board": "segment",
+        "logo": "board-logos" if model.logo is not None else "no_model",
+        "brand": "no_logo_model"
+        if model.logo is None
+        else ("brand-dino" if model.gallery is not None else "no_gallery"),
+        "quality": "visibility-quality" if model.logo is not None else "not_run",
+        "tracks": "not_run" if image else "brand-tracks",
+        "exposure": "not_applicable" if image else "exposure",
+    }
+    return {
+        "media": media,
+        "source_sha256": source_sha256,
+        "frames_sha256": hashlib.sha256(canonical_json(frames).encode("utf-8")).hexdigest(),
+        "stages": stages,
+        "limitations": limits,
+        "calibrated": calibrated,
+        "coverage_complete": coverage,
+        "gap_ms": gap_ms,
+        "gaps": gaps,
+        "evidence_complete": evidence.missing == 0,
+        "evidence_bytes": evidence.used,
+        "max_evidence_bytes": evidence.budget,
+        "missing_evidence_frames": evidence.missing,
+        "observed_ms": report["observed_ms"],
+        "board_visible_ms": report["board_visible_ms"],
+        "board_visible_seconds": report["board_visible_ms"] / 1000,
+        "board_visible_frames": sum(row["board_visible"] for row in frames),
+        "estimated_end_frames": sum(row["end_estimated"] for row in frames),
+        "unsearched_ms": unsearched,
+        "unknown_brand_ms": unknown,
+        "brand_evidence": info,
+    }
+
+
+def _options(config):
+    if config is None:
+        return AnalysisConfig()
+    if isinstance(config, AnalysisConfig):
+        return config
+    if isinstance(config, dict):
+        try:
+            return AnalysisConfig(**config)
+        except TypeError:
+            pass
+    raise ConfigError("请提供有效的 AnalysisConfig 或同名字段字典")
+
+
+def run_analysis(
+    *,
+    media_root: Path,
+    video_id: str,
+    board: CalibratedPredictor,
+    rules: Rules,
+    source: Path | _Stream | Image.Image | None = None,
+    reader: MediaReader | None = None,
+    logo: CalibratedPredictor | None = None,
+    gallery: BrandDino | None = None,
+    rates: Iterable[Rate] = (),
+    source_sha256: str | None = None,
+    config: AnalysisConfig | dict | None = None,
+    stop: Event | None = None,
+    on_progress: Callable | None = None,
+    on_frame: Callable[[dict], bool | None] | None = None,
+) -> AnalysisResult:
+    """单遍处理本地录像、受控直播或已解码图片。调用方持有模型与外部 reader。
+
+    on_frame 收到已处理帧的独立副本。仅返回 False 表示达到记录预算，保留本帧后结束。
+    外部直播 reader 可用 operator_stop 标记正常结束片段。stop 仍表示取消且不发布。
+    """
+    _check_stop(stop)
+    options = _options(config)
+    if source_sha256 is not None and (
+        not isinstance(source_sha256, str) or not re.fullmatch("[0-9a-f]{64}", source_sha256)
+    ):
+        raise ConfigError("源文件摘要须为小写 SHA-256")
+    model = _Pipeline(board, logo, gallery, rules, options, stop)
+    compute = _stage("exposure", {})
+    prices = () if isinstance(source, Image.Image) else tuple(rates)
+    empty = compute(video_id, [], rules, rates=prices)
+    frames, observations = [], []
+    elapsed = 0
+    with new_output(Path(media_root) / "frames") as folder:
+        evidence = _Evidence(folder, options.max_evidence_bytes)
+        with _reader(source, reader, options, stop) as opened:
+            stats = opened.stats
+            image = stats.kind == "image"
+            for sample in opened:
+                _check_stop(stop)
+                _check_sample(sample, frames, image)
+                row, observation = model.process(sample, evidence, image)
+                frames.append(row)
+                if observation is not None:
+                    observations.append(observation)
+                elapsed += sample.end_ms - sample.start_ms
+                _check_stop(stop)
+                if on_progress is not None:
+                    ratio = None
+                    if stats.declared_frames and stats.declared_frames > 0:
+                        ratio = min(0.999, (sample.frame_index + 1) / stats.declared_frames)
+                    on_progress(
+                        processed_frames=len(frames), processed_ms=elapsed, progress_ratio=ratio
+                    )
+                _check_stop(stop)
+                if on_frame is not None and on_frame(deepcopy(row)) is False and not image:
+                    if stats.stop_reason not in ("stopped", "operator_stop"):
+                        stats.stop_reason = "frame_limit"
+                    break
+            _check_stop(stop)
+            if stats.stop_reason == "operator_stop" and stats.kind != "stream":
+                raise ConfigError("只有直播允许手动结束并保留结果")
+            if stats.stop_reason == "stopped":
+                raise AnalysisCancelled("足球分析已停止")
+            if not frames or stats.stop_reason not in {
+                "eof",
+                "image",
+                "duration_limit",
+                "frame_limit",
+                "operator_stop",
+                "disconnected",
+            }:
+                raise ConfigError("没有有效采样或解码未正常结束")
+            if stats.sampled_frames != len(frames):
+                raise ConfigError("采样总数与分析帧数不符")
+        report = empty if image else compute(video_id, observations, rules, rates=prices)
+        summary = _summary(frames, stats, options, source_sha256, model, evidence, report)
+        rows = []
+        for obs in observations:
+            data = asdict(obs)
+            data["candidates"] = list(data["candidates"])
+            rows.append(data)
+        _check_stop(stop)
+        return AnalysisResult(frames, rows, summary, report)

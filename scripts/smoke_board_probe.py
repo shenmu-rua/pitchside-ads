@@ -11,21 +11,21 @@ from unittest.mock import patch
 import click
 from PIL import Image
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json, write_yaml
-from odplatform.common.fingerprint import canonical_json, hash_file
-from odplatform.data.core.manifest import SPLIT, write_split
-from odplatform.data.core.model import Split
-from odplatform.data.core.version import DatasetVersion
-from odplatform.models import board_probe as probe
-from odplatform.models import dino_features as dino
-from odplatform.models.board_union import probability_map
-from odplatform.models.card import ModelCard
-from odplatform.models.catalog import ModelEntry
-from odplatform.models.predictor import load_predictor
-from odplatform.train.registry import TRAINERS, TrainJob
-from odplatform.train.trainers import board_probe as loop
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json, write_yaml
+from pitchside_ads.common.fingerprint import canonical_json, hash_file
+from pitchside_ads.data.core.manifest import SPLIT, write_split
+from pitchside_ads.data.core.model import Split
+from pitchside_ads.data.core.version import DatasetVersion
+from pitchside_ads.models import board_probe as probe
+from pitchside_ads.models import dino_features as dino
+from pitchside_ads.models.board_union import probability_map
+from pitchside_ads.models.card import ModelCard
+from pitchside_ads.models.catalog import ModelEntry
+from pitchside_ads.models.predictor import load_predictor
+from pitchside_ads.train.registry import TRAINERS, TrainJob
+from pitchside_ads.train.trainers import board_probe as loop
 
 
 def _job(folder, shape, args):

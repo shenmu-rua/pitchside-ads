@@ -13,8 +13,8 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import (
     read_json,
     read_jsonl,
     read_yaml,
@@ -22,9 +22,9 @@ from odplatform.common.fileio import (
     write_jsonl,
     write_yaml,
 )
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.eval import board_masks, logo_obb
-from odplatform.eval.football_selection import (
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.eval import board_masks, logo_obb
+from pitchside_ads.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
@@ -32,8 +32,8 @@ from odplatform.eval.football_selection import (
     SEEDS,
     context_conditions,
 )
-from odplatform.eval.metrics import IOU_THRESHOLDS
-from odplatform.models import board_context, board_union
+from pitchside_ads.eval.metrics import IOU_THRESHOLDS
+from pitchside_ads.models import board_context, board_union
 
 ROOT = Path(__file__).resolve().parents[2]
 CODE = {"dirty": False, "git_commit": "abc1234", "lock": "sha256:" + "3" * 64}

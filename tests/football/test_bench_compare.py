@@ -15,14 +15,14 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json, read_yaml, write_json, write_yaml
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.common.run import start_run
-from odplatform.eval import board_masks, logo_obb
-from odplatform.football import bench, bench_compare, bench_profile
-from odplatform.models.card import write_card
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json, read_yaml, write_json, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.eval import board_masks, logo_obb
+from pitchside_ads.football import bench, bench_compare, bench_profile
+from pitchside_ads.models.card import write_card
 
 HERE = Path(__file__).resolve()
 boards = run_path(str(HERE.parents[1] / "eval/test_board_masks.py"))["boards"]

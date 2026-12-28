@@ -9,8 +9,8 @@ from PIL import Image
 from odp_api.app import main
 from odp_api.backup import MANIFEST, SUMS, BackupError, create_backup, plan_restore, restore
 from odp_api.db import DB_FILE, SCHEMA_VERSION, Database, api_dir
-from odplatform.common import paths
-from odplatform.common.fileio import read_json, write_json
+from pitchside_ads.common import paths
+from pitchside_ads.common.fileio import read_json, write_json
 
 DAY = "2026-12-15"
 

@@ -21,10 +21,10 @@ else:
     from ultralytics.cfg import get_cfg
     from ultralytics.models.yolo.obb import OBBTrainer
 
-    from odplatform.common.fingerprint import fingerprint_of
-    from odplatform.train import logo_prototype as proto
-    from odplatform.train.logo_strip import LogoStripTrainer
-    from odplatform.train.logo_window import LogoWindowTrainer
+    from pitchside_ads.common.fingerprint import fingerprint_of
+    from pitchside_ads.train import logo_prototype as proto
+    from pitchside_ads.train.logo_strip import LogoStripTrainer
+    from pitchside_ads.train.logo_window import LogoWindowTrainer
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -364,9 +364,9 @@ def test_invalid_obb(tmp_path, label):
     "bad", [None, "fraction", "version", "pretrained", "nbs", "optimizer_trace"]
 )
 def test_prototype_requires_matching_registered_task_and_full_copy(workspace, bad):
-    from odplatform.common.paths import pretrained_dir
-    from odplatform.train.prototype_audit import VERSION
-    from odplatform.train.registry import TRAINERS
+    from pitchside_ads.common.paths import pretrained_dir
+    from pitchside_ads.train.prototype_audit import VERSION
+    from pitchside_ads.train.registry import TRAINERS
 
     name, release = VERSION.split("@")
     cfg = {

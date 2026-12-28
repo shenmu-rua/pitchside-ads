@@ -4,9 +4,9 @@ from pathlib import Path
 
 import click
 
-from odplatform.common.errors import OdpError
-from odplatform.common.fingerprint import canonical_json
-from odplatform.football.bundle import pack
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.football.bundle import pack
 
 
 @click.command()

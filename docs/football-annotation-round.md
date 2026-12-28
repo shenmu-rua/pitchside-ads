@@ -11,9 +11,9 @@
 先用[回流工具](football-feedback.md)创建授权待标池。固定独立保存的 pool_sha256，每次写入新目录。以下示例使用 PowerShell。
 
 ```powershell
-uv run --no-sync python -m odplatform.cli.football_round propose pool --pool-sha256 $poolSha --budget 60 --seed 42 --target round01
-uv run --no-sync python -m odplatform.cli.football_round review pool round01 --plan-sha256 $planSha --arm active --submitted reviewed.json --target reviewed01
-uv run --no-sync python -m odplatform.cli.football_round review pool round01 --plan-sha256 $planSha --arm active --baseline reviewed.json --submitted corrected.json --target corrected01
+uv run --no-sync python -m pitchside_ads.cli.football_round propose pool --pool-sha256 $poolSha --budget 60 --seed 42 --target round01
+uv run --no-sync python -m pitchside_ads.cli.football_round review pool round01 --plan-sha256 $planSha --arm active --submitted reviewed.json --target reviewed01
+uv run --no-sync python -m pitchside_ads.cli.football_round review pool round01 --plan-sha256 $planSha --arm active --baseline reviewed.json --submitted corrected.json --target corrected01
 ```
 
 1. 默认复用原分析器在获准帧上的标志四角，只提议统一类别 logo，不把图库猜测当人工类别。也可给 propose 增加 `--model <归档模型名>`，使用本地 detect 预测器的绝对像素水平框。拒绝模拟模型及归档目录外的权重，按归档核对权重并记录 SHA-256，模型必须支持 CPU 和 conf，预筛为 0.05。标志检测原分数与模型引用需连同上游记录备查。
@@ -28,7 +28,7 @@ uv run --no-sync python -m odplatform.cli.football_round review pool round01 --p
 
 ## 复算登记的对照实验
 
-`uv run --no-sync python -m odplatform.cli.football_round compare round01 counts.json --plan-sha256 $planSha --target comparison01`
+`uv run --no-sync python -m pitchside_ads.cli.football_round compare round01 counts.json --plan-sha256 $planSha --target comparison01`
 
 命令只复算独立实验登记的汇总计数。它不访问真实帧、模型或训练目录，不会证明登记来自真实运行。在引用结果之前，须另行核验归档运行、指标文件摘要、训练来源和验证清单。原表归档留存，输出 `comparison.json` 记录原表摘要、输入、各组统计及变化量，`independently_verified` 固定为 false。
 

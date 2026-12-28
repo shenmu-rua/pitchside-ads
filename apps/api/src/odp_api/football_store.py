@@ -15,8 +15,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
 
-from odplatform.common.errors import FileFormatError, OdpError
-from odplatform.common.fileio import read_json, write_json
+from pitchside_ads.common.errors import FileFormatError, OdpError
+from pitchside_ads.common.fileio import read_json, write_json
 
 _APP_ID = 0x4F445046  # ODPF，防止误把单图历史库当成业务库升级
 SCHEMA_VERSION = 2

@@ -2,8 +2,8 @@
 
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.eval.compare import group_by_comparable, list_evaluations
+from pitchside_ads.cli import cli
+from pitchside_ads.eval.compare import group_by_comparable, list_evaluations
 
 
 def evaluate(*args):

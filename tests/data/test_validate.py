@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import HashCache
-from odplatform.data.core.config import parse_dataset_config
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.data.validate.cache import ConclusionCache
-from odplatform.data.validate.clean import apply_clean, check_policy, handles
-from odplatform.data.validate.report import Issue, Report
-from odplatform.data.validate.runner import run_pre
-from odplatform.data.validate.snapshot import take_snapshot
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import HashCache
+from pitchside_ads.data.core.config import parse_dataset_config
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.data.validate.cache import ConclusionCache
+from pitchside_ads.data.validate.clean import apply_clean, check_policy, handles
+from pitchside_ads.data.validate.report import Issue, Report
+from pitchside_ads.data.validate.runner import run_pre
+from pitchside_ads.data.validate.snapshot import take_snapshot
 
 
 # ---------------------------------------------------------------- 只读快照

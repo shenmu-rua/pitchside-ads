@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.common import fileio
-from odplatform.common.fileio import atomic_write_bytes
+from pitchside_ads.common import fileio
+from pitchside_ads.common.fileio import atomic_write_bytes
 
 
 def test_writes_bytes_as_is_and_creates_parents(tmp_path):

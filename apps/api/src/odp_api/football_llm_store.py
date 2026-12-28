@@ -8,9 +8,9 @@ from pathlib import Path
 
 from odp_api.errors import ApiError
 from odp_api.football_inputs import local, regular
-from odplatform.common.errors import WorkspaceError
-from odplatform.common.fileio import atomic_write_bytes
-from odplatform.common.paths import area_dir
+from pitchside_ads.common.errors import WorkspaceError
+from pitchside_ads.common.fileio import atomic_write_bytes
+from pitchside_ads.common.paths import area_dir
 
 
 def _path() -> Path:

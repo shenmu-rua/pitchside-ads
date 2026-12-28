@@ -3,8 +3,8 @@
 import click
 from click.testing import CliRunner
 
-from odplatform.cli.app import OdpGroup
-from odplatform.common.errors import ExitCode, OdpError
+from pitchside_ads.cli.app import OdpGroup
+from pitchside_ads.common.errors import ExitCode, OdpError
 
 
 @click.group(cls=OdpGroup)

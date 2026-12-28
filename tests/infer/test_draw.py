@@ -2,9 +2,9 @@
 
 from PIL import Image
 
-from odplatform.common import draw as common_draw
-from odplatform.infer.draw import PALETTE, Renderer, _overlap
-from odplatform.models.prediction import Detection
+from pitchside_ads.common import draw as common_draw
+from pitchside_ads.infer.draw import PALETTE, Renderer, _overlap
+from pitchside_ads.models.prediction import Detection
 
 NAMES = {"helmet": "已戴安全帽", "head": "未戴安全帽"}
 

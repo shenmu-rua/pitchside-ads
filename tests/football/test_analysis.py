@@ -8,20 +8,20 @@ from threading import Event
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import canonical_json, hash_file
-from odplatform.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
-from odplatform.football.exposure import Candidate, Observation, Rate, Rules
-from odplatform.football.media import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import canonical_json, hash_file
+from pitchside_ads.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Rules
+from pitchside_ads.football.media import (
     DecodedFrame,
     MediaReader,
     MediaSample,
     MediaStats,
     stream_source,
 )
-from odplatform.football.plugins import media_sampler
-from odplatform.football.plugins.brand_dino import BrandMatch
-from odplatform.football.registry import STAGES
+from pitchside_ads.football.plugins import media_sampler
+from pitchside_ads.football.plugins.brand_dino import BrandMatch
+from pitchside_ads.football.registry import STAGES
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")

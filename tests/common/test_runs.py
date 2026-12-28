@@ -5,11 +5,11 @@ import json
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.errors import RunNotFoundError
-from odplatform.common.fileio import read_json
-from odplatform.common.run import start_run
-from odplatform.common.runs import find_run, list_runs
+from pitchside_ads.cli import cli
+from pitchside_ads.common.errors import RunNotFoundError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.run import start_run
+from pitchside_ads.common.runs import find_run, list_runs
 
 
 @pytest.fixture

@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.runs import list_runs
-from odplatform.eval import thresholds
-from odplatform.models.catalog import find_model
+from pitchside_ads.cli import cli
+from pitchside_ads.common.runs import list_runs
+from pitchside_ads.eval import thresholds
+from pitchside_ads.models.catalog import find_model
 
 
 def test_simulated_validation_cannot_update_real_card(monkeypatch):

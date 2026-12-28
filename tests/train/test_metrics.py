@@ -2,7 +2,7 @@
 
 import pytest
 
-from odplatform.train.metrics import COLUMNS, append_epoch, best_epoch, read_metrics
+from pitchside_ads.train.metrics import COLUMNS, append_epoch, best_epoch, read_metrics
 
 
 def test_metrics_csv_has_fixed_columns_and_bom(tmp_path):

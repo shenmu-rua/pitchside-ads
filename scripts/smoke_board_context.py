@@ -12,17 +12,17 @@ from unittest.mock import patch
 import click
 from PIL import Image
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json
-from odplatform.common.fingerprint import canonical_json, hash_file
-from odplatform.data.core.version import DatasetVersion
-from odplatform.models import board_context, board_union, dino_features
-from odplatform.models.card import ModelCard
-from odplatform.models.catalog import ModelEntry
-from odplatform.models.predictor import PREDICTORS
-from odplatform.train.registry import TRAINERS, TrainJob
-from odplatform.train.trainers import board_union as loop
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.fingerprint import canonical_json, hash_file
+from pitchside_ads.data.core.version import DatasetVersion
+from pitchside_ads.models import board_context, board_union, dino_features
+from pitchside_ads.models.card import ModelCard
+from pitchside_ads.models.catalog import ModelEntry
+from pitchside_ads.models.predictor import PREDICTORS
+from pitchside_ads.train.registry import TRAINERS, TrainJob
+from pitchside_ads.train.trainers import board_union as loop
 
 # 已发布的 YOLO11s-seg 初始化文件，见 docs/soccernet-training.md。
 YOLO_SHA256 = "1caa81c0195412efa411b632bcfb8c184939dddb6ae41f6a80c41b211ff257c3"

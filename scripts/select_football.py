@@ -8,14 +8,14 @@ import click
 from verify_football_eval import verify as verify_evaluation
 from verify_training import verify as verify_training
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json, read_yaml
-from odplatform.common.fingerprint import canonical_json, fingerprint_of
-from odplatform.common.paths import run_dir
-from odplatform.common.runs import RUN_REF
-from odplatform.eval.football_holdout import BOARD, LOGO
-from odplatform.eval.football_selection import (
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json, read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of
+from pitchside_ads.common.paths import run_dir
+from pitchside_ads.common.runs import RUN_REF
+from pitchside_ads.eval.football_holdout import BOARD, LOGO
+from pitchside_ads.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
@@ -32,9 +32,9 @@ from odplatform.eval.football_selection import (
     verify_lineage,
     verify_logo_conditions,
 )
-from odplatform.train.overrides import merge
-from odplatform.train.recipe import load_recipe
-from odplatform.train.registry import TRAINERS
+from pitchside_ads.train.overrides import merge
+from pitchside_ads.train.recipe import load_recipe
+from pitchside_ads.train.registry import TRAINERS
 
 # 第一份历史归档缺两个字段。外部摘要原样保存在 docs/soccernet-training.md。
 LEGACY = {

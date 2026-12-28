@@ -2,7 +2,7 @@
 
 import pytest
 
-from odplatform.eval.gate import GateError, check_gate
+from pitchside_ads.eval.gate import GateError, check_gate
 
 
 def test_default_is_the_test_split_of_the_training_version(trained_model, dataset_version):

@@ -32,7 +32,11 @@ _SECRET = re.compile(
     r"\b(?:password|passwd|secret|api[_-]?key|access[_-]?token)\s*[:=]\s*"
     r"[\"']?(?!<|none\b|null\b|changeme\b|\$\{)[a-z0-9+/_.=-]{8,}"
 )
-_ALLOWED_PREFIXES = ("src/odplatform/", "apps/api/src/odp_api/")
+_ALLOWED_PREFIXES = (
+    "src/pitchside_ads/",
+    "src/odplatform/",  # 兼容更名前的提交和已交付的源码包
+    "apps/api/src/odp_api/",
+)
 _ALLOWED_FILES = frozenset(
     {
         "AGENT.md",

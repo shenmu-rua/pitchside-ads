@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from odplatform.common import paths
-from odplatform.common.errors import ConfigError
-from odplatform.football.registry import STAGES
-from odplatform.models import dino_features as dino
+from pitchside_ads.common import paths
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.models import dino_features as dino
 
 RED = (255, 0, 0)
 GREEN = (0, 255, 0)

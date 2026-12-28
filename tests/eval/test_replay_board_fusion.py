@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import fingerprint_of
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import fingerprint_of
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")

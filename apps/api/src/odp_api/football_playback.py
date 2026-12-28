@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from odp_api.errors import ApiError
 from odp_api.football_inputs import VIDEO_EXT, regular, verified
 from odp_api.football_store import StoreError
-from odplatform.football.playback import (
+from pitchside_ads.football.playback import (
     PlaybackError,
     PlaybackFrame,
     PlaybackSource,

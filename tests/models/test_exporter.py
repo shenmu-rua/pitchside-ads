@@ -2,9 +2,9 @@
 
 import pytest
 
-from odplatform.models.card import write_card
-from odplatform.models.catalog import find_model
-from odplatform.models.exporter import EXPORTERS, Exported, ExportError, run_export
+from pitchside_ads.models.card import write_card
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.exporter import EXPORTERS, Exported, ExportError, run_export
 
 
 @pytest.fixture

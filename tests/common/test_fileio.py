@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common import fileio
-from odplatform.common.errors import ConfigError, FileFormatError
+from pitchside_ads.common import fileio
+from pitchside_ads.common.errors import ConfigError, FileFormatError
 
 
 # ---------------------------------------------------------------- 原子写入

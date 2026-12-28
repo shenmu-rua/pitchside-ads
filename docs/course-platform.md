@@ -101,7 +101,7 @@ docker compose ps                        # 状态是 healthy 就好了
 ```
 pitchside-ads/
 ├── odp-workspace.yaml   工作区标记文件：仓库根目录就是工作区
-├── src/odplatform/      平台代码
+├── src/pitchside_ads/      平台代码
 │   ├── cli/             命令行：根命令与子命令
 │   ├── reset/           功能模块：清理与回收区
 │   ├── data/            功能模块：数据（core 核心、convert 转换、split 划分、validate 质检、pipeline 编排）
@@ -126,7 +126,7 @@ pitchside-ads/
 
 运行时生成、不进 git：`runs/`（运行记录，可清理）、`.odp/`（操作历史与回收区，永不清理）、
 `data/raw/`（原始数据，永不清理）、`data/processed/`（处理结果，可清理）、`cache/`（缓存，删了只会变慢）、`models/pretrained/`（预训练权重，永不清理）、`mlflow/`（本地 MLflow）。人写的数据集配置在 `configs/datasets/`，进 git。
-工作区里的区域登记在 `src/odplatform/common/paths.py` 的 `AREAS` 中。
+工作区里的区域登记在 `src/pitchside_ads/common/paths.py` 的 `AREAS` 中。
 
 ## 开发规则
 

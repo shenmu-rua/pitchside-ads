@@ -3,11 +3,11 @@
 import click
 from compare_football_bench import audit_benchmark, validation
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fingerprint import canonical_json
-from odplatform.common.logs import setup_logging
-from odplatform.football import bench, bench_profile
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.common.logs import setup_logging
+from pitchside_ads.football import bench, bench_profile
 
 
 def measure(model, calibration, *, warmup=15, passes=None, sample_ms=0):

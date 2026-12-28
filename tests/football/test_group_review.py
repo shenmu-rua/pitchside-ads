@@ -7,18 +7,18 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_jsonl, write_json, write_jsonl
-from odplatform.common.paths import run_dir
-from odplatform.common.run import start_run
-from odplatform.data.convert.registry import WRITERS
-from odplatform.data.core.config import parse_dataset_config
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.data.pipeline import prepare
-from odplatform.eval.metrics import evaluate
-from odplatform.eval.service import EvalParams, comparable_fingerprint
-from odplatform.football.registry import STAGES
-from odplatform.models.prediction import Detection
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_jsonl, write_json, write_jsonl
+from pitchside_ads.common.paths import run_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.convert.registry import WRITERS
+from pitchside_ads.data.core.config import parse_dataset_config
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.data.pipeline import prepare
+from pitchside_ads.eval.metrics import evaluate
+from pitchside_ads.eval.service import EvalParams, comparable_fingerprint
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.models.prediction import Detection
 
 
 @pytest.fixture

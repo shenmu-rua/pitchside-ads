@@ -9,8 +9,8 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import (
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import (
     read_json,
     read_jsonl,
     read_yaml,
@@ -18,9 +18,9 @@ from odplatform.common.fileio import (
     write_jsonl,
     write_yaml,
 )
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.eval import board_masks, logo_obb
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.eval import board_masks, logo_obb
 
 # 仓库使用 pytest --import-mode=importlib。直接复用两个临时工作区夹具，避免复制数据发布代码。
 HERE = Path(__file__).resolve()
@@ -295,7 +295,7 @@ def test_dense_archive_pixel_sweep_without_instances(boards, monkeypatch, flip):
 
     import numpy as np
 
-    from odplatform.models.card import write_card
+    from pitchside_ads.models.card import write_card
 
     boards.card.predictor = "board-union"
     write_card(boards.root, boards.card)

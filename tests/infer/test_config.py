@@ -2,9 +2,14 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.infer.config import Part, load_infer_config, parse_infer_config, resolve_thresholds
-from odplatform.models.card import ModelCard
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.infer.config import (
+    Part,
+    load_infer_config,
+    parse_infer_config,
+    resolve_thresholds,
+)
+from pitchside_ads.models.card import ModelCard
 
 GOOD = {
     "source": {"type": "folder", "params": {"path": "pics"}},

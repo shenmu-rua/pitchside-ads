@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.models import dino_features as dino
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.models import dino_features as dino
 
 
 @pytest.mark.parametrize(

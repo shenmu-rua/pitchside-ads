@@ -2,9 +2,9 @@
 
 import pytest
 
-from odplatform.data.convert.registry import READERS
-from odplatform.data.core.errors import AnnotationError
-from odplatform.data.core.model import Box, Obj
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.data.core.errors import AnnotationError
+from pitchside_ads.data.core.model import Box, Obj
 
 BOX = "0 0.3125 0.25 0.3125 0.25\n"  # 64×48 的图上是 Box(10, 6, 30, 18)
 

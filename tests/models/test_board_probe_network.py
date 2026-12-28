@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.models import board_probe as probe
-from odplatform.models import dino_features as dino
-from odplatform.models.predictor import PREDICTORS
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.models import board_probe as probe
+from pitchside_ads.models import dino_features as dino
+from pitchside_ads.models.predictor import PREDICTORS
 
 
 def test_predictor_contract_and_lazy_load(tmp_path):

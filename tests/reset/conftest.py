@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common.paths import get_workspace
-from odplatform.common.run import start_run
-from odplatform.reset import trash
+from pitchside_ads.common.paths import get_workspace
+from pitchside_ads.common.run import start_run
+from pitchside_ads.reset import trash
 
 
 @pytest.fixture

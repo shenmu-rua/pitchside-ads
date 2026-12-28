@@ -7,11 +7,11 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image, ImageDraw
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.data.convert.registry import READERS, WRITERS
-from odplatform.data.core.errors import AnnotationError
-from odplatform.data.split.registry import SPLITTERS
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.data.convert.registry import READERS, WRITERS
+from pitchside_ads.data.core.errors import AnnotationError
+from pitchside_ads.data.split.registry import SPLITTERS
 
 
 @pytest.fixture

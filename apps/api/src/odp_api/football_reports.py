@@ -27,10 +27,10 @@ from odp_api.football_store import (
     _now,
     _safe,
 )
-from odplatform.common.errors import ConfigError
-from odplatform.football.export import check_portable
-from odplatform.football.exposure import Candidate, Observation, Rate, Review, Rules
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.export import check_portable
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
+from pitchside_ads.football.registry import STAGES
 
 MAX_MANIFEST = 64 * MB
 MAX_REPORT = 56 * MB

@@ -7,17 +7,17 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import append_csv_row, read_yaml, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.models.board_union import ARCH
-from odplatform.train.board_data import _resize
-from odplatform.train.board_exposure import LocalExposure, local_exposure
-from odplatform.train.metrics import append_epoch
-from odplatform.train.overrides import merge
-from odplatform.train.registry import TRAINERS
-from odplatform.train.trainers.board_union import _batches, _training_frames
-from odplatform.train.trainers.board_union_refine import BoardRefinementTrainer
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import append_csv_row, read_yaml, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models.board_union import ARCH
+from pitchside_ads.train.board_data import _resize
+from pitchside_ads.train.board_exposure import LocalExposure, local_exposure
+from pitchside_ads.train.metrics import append_epoch
+from pitchside_ads.train.overrides import merge
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.trainers.board_union import _batches, _training_frames
+from pitchside_ads.train.trainers.board_union_refine import BoardRefinementTrainer
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")

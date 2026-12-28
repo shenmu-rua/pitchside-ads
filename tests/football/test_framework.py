@@ -5,16 +5,16 @@ from shutil import copytree
 import pytest
 from PIL import Image
 
-from odplatform.cli.registry_cmd import load_table
-from odplatform.common.errors import NotRegisteredError
-from odplatform.data.convert.export import export_training
-from odplatform.data.core.config import load_dataset_config
-from odplatform.data.core.model import Box, Obj, Sample, Split
-from odplatform.data.pipeline import settings_of
-from odplatform.football.contracts import Exposure
-from odplatform.football.registry import STAGES
-from odplatform.infer.config import load_infer_config
-from odplatform.train.recipe import load_recipe
+from pitchside_ads.cli.registry_cmd import load_table
+from pitchside_ads.common.errors import NotRegisteredError
+from pitchside_ads.data.convert.export import export_training
+from pitchside_ads.data.core.config import load_dataset_config
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.pipeline import settings_of
+from pitchside_ads.football.contracts import Exposure
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.infer.config import load_infer_config
+from pitchside_ads.train.recipe import load_recipe
 
 
 def test_extension_contract():
@@ -61,7 +61,7 @@ def test_training_export_retains_corners(tmp_path, task):
 
 
 def test_demo_labels():
-    from odplatform.models.predictors.demo import _label_box
+    from pitchside_ads.models.predictors.demo import _label_box
 
     assert _label_box("0 0.1 0.2 0.9 0.2 0.9 0.4 0.1 0.4", 100, 100) == pytest.approx(
         (0, 10, 20, 80, 20)

@@ -4,11 +4,11 @@ import json
 
 import click
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.logs import setup_logging
-from odplatform.eval.board_negatives import evaluate_board_negatives
-from odplatform.eval.gate import GateError
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.logs import setup_logging
+from pitchside_ads.eval.board_negatives import evaluate_board_negatives
+from pitchside_ads.eval.gate import GateError
 
 
 @click.command()

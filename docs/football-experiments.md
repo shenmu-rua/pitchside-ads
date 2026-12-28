@@ -1,11 +1,11 @@
 # 本机足球实验目录
 
-G28 与 G62 的只读入口为 `odplatform.football.experiments.FootballExperiments`。它在构造时绑定 `common.paths.get_workspace()`，读取操作前核对工作区。构造、浏览、预检和比较均不启动训练或操作已有进程。
+G28 与 G62 的只读入口为 `pitchside_ads.football.experiments.FootballExperiments`。它在构造时绑定 `common.paths.get_workspace()`，读取操作前核对工作区。构造、浏览、预检和比较均不启动训练或操作已有进程。
 
 ## 调用
 
 ```python
-from odplatform.football.experiments import FootballExperiments
+from pitchside_ads.football.experiments import FootballExperiments
 
 experiments = FootballExperiments()
 listing = experiments.catalog(dataset="football-board-sn", limit=30)
@@ -14,7 +14,7 @@ if listing["runs"]:
     curve = experiments.curve(listing["runs"][0]["ref"], limit=150)
 ```
 
-服务端应先校验回环、同源和本机读取权限，在工作线程调用上述方法。此补丁不含路由或应用生命周期逻辑。接入时按 ADR 0040 仅允许足球入口模块导入 `odplatform.football.experiments`，并在 API 架构清单登记这一模块。禁止从请求接收工作区、磁盘路径、命令、环境变量或透传训练参数。
+服务端应先校验回环、同源和本机读取权限，在工作线程调用上述方法。此补丁不含路由或应用生命周期逻辑。接入时按 ADR 0040 仅允许足球入口模块导入 `pitchside_ads.football.experiments`，并在 API 架构清单登记这一模块。禁止从请求接收工作区、磁盘路径、命令、环境变量或透传训练参数。
 
 - `catalog(*, dataset=None, simulated=False, limit=30)` 分开返回可选 `datasets`、已登记 `versions`、四段配方 `recipes`、训练 `runs`、专项 `validations`、`truncated` 和 `limitations`。每类运行展示 1 至 100 条，按运行编号从新到旧。有效版本编号为 12 位小写十六进制，版本列表按编号排列。只有运行时配方指纹与当前配方相同时才补充配方名，配方变更后仍可按旧指纹追溯。
 - `curve(ref, *, simulated=False, limit=150)` 接收完整训练运行引用，返回 `run` 和最近 1 至 500 条 `points`。记录含原轮次和存在的规范指标。模拟记录仅在显式选择 `simulated=True` 时可见。空曲线或残缺尾行不补零。训练中最后一行未换行时等到下次读取。训练框架的像素或实例指标不能代替原图掩膜、裁剪图四角点评估。

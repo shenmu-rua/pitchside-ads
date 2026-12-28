@@ -3,9 +3,9 @@
 import pytest
 from PIL import Image, ImageOps
 
-from odplatform.data.core.errors import AnnotationError, ImageReadError
-from odplatform.data.core.image import align_to_display, orient_box, read_image_info
-from odplatform.data.core.model import Box, Obj
+from pitchside_ads.data.core.errors import AnnotationError, ImageReadError
+from pitchside_ads.data.core.image import align_to_display, orient_box, read_image_info
+from pitchside_ads.data.core.model import Box, Obj
 
 
 def red_box(image: Image.Image) -> Box:

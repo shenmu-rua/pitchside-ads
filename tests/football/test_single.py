@@ -12,11 +12,11 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image, ImageOps
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.eval import logo_obb
-from odplatform.football import bundle, inference, single
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.eval import logo_obb
+from pitchside_ads.football import bundle, inference, single
 
 HERE = Path(__file__).resolve().parent
 fixtures = run_path(str(HERE / "test_bundle.py"))
@@ -193,7 +193,7 @@ def framework_imread():
 
 @pytest.mark.parametrize("kind", ["gray16", "cmyk", "exif"])
 def test_normalized_pixels_match_validation(framework_imread, packed, monkeypatch, kind):
-    from odplatform.models.predictors.yolo import UltralyticsPredictor
+    from pitchside_ads.models.predictors.yolo import UltralyticsPredictor
 
     imread = framework_imread
     dest, image, out, _ = packed

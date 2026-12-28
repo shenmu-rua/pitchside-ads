@@ -20,9 +20,9 @@ from odp_api.football_store import (
     _safe,
     _version,
 )
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import fingerprint_of
-from odplatform.football.exposure import Rules
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.football.exposure import Rules
 
 if TYPE_CHECKING:
     from odp_api.football_jobs import FootballJobs

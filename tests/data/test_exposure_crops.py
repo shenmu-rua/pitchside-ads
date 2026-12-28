@@ -6,10 +6,10 @@ import pytest
 from click import ClickException
 from PIL import Image
 
-from odplatform.common.fileio import read_json
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.data.convert.registry import READERS
-from odplatform.data.split.registry import SPLITTERS
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.data.split.registry import SPLITTERS
 
 
 @pytest.fixture

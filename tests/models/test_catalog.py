@@ -3,8 +3,8 @@
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.models.catalog import (
+from pitchside_ads.cli import cli
+from pitchside_ads.models.catalog import (
     ModelNotFoundError,
     find_model,
     list_models,

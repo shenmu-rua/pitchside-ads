@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.eval.metrics import (
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.eval.metrics import (
     GroundTruth,
     average_precision,
     confusion_matrix,
@@ -11,7 +11,7 @@ from odplatform.eval.metrics import (
     iou,
     match_image,
 )
-from odplatform.models.prediction import Detection
+from pitchside_ads.models.prediction import Detection
 
 
 def test_iou_by_hand():

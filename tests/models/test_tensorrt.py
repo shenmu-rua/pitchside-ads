@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.models.card import write_card
-from odplatform.models.catalog import find_model
-from odplatform.models.exporter import ExportError, run_export
-from odplatform.models.gpu import GpuUnavailableError, mismatch
-from odplatform.models.predictor import load_predictor
-from odplatform.models.predictors.tensorrt import EngineMismatchError
+from pitchside_ads.models.card import write_card
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.exporter import ExportError, run_export
+from pitchside_ads.models.gpu import GpuUnavailableError, mismatch
+from pitchside_ads.models.predictor import load_predictor
+from pitchside_ads.models.predictors.tensorrt import EngineMismatchError
 
 
 @pytest.fixture

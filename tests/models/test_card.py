@@ -1,6 +1,6 @@
 """模型说明：列出、筛选模型要用的信息；不认识的字段忽略。"""
 
-from odplatform.models.card import ModelCard, display_name_of, read_card, write_card
+from pitchside_ads.models.card import ModelCard, display_name_of, read_card, write_card
 
 CARD = ModelCard(
     ref="helmet/train/20261214-103012-a7c1",

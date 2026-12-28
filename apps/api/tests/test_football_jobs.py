@@ -16,11 +16,11 @@ from odp_api import football_recovery as recovery
 from odp_api.errors import ApiError
 from odp_api.football_jobs import FootballJobs
 from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.export_verify import verify_bundle
-from odplatform.football.media import DecodedFrame
-from odplatform.football.plugins import media_sampler
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.export_verify import verify_bundle
+from pitchside_ads.football.media import DecodedFrame
+from pitchside_ads.football.plugins import media_sampler
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")
@@ -336,7 +336,7 @@ def test_output_pair_rollback_when_store_commit_fails(service, monkeypatch):
 
 
 def test_budget_counts_utf8_and_keeps_final_complete_frame(monkeypatch):
-    from odplatform.common.fingerprint import canonical_json
+    from pitchside_ads.common.fingerprint import canonical_json
 
     frames = [{"logos": [], "name": "中文"}, {"logos": [{}], "name": "第二个"}]
     size = len(canonical_json(frames).encode("utf-8"))

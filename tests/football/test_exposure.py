@@ -5,10 +5,10 @@ from dataclasses import replace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import fingerprint_of
-from odplatform.football.exposure import Candidate, Observation, Rate, Review, Rules
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
+from pitchside_ads.football.registry import STAGES
 
 
 def _candidate(key, brand="A", **kwargs):

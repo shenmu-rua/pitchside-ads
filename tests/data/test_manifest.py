@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.data.core.manifest import read_manifest, read_split, write_manifest, write_split
-from odplatform.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.core.manifest import read_manifest, read_split, write_manifest, write_split
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
 
 SAMPLES = [
     Sample("site02/b.jpg", 64, 48, "no_objects"),

@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.errors import OdpError
-from odplatform.common.fingerprint import hash_file
-from odplatform.reset import trash
-from odplatform.reset.restore import restore as restore_trash
-from odplatform.storage import inputs
-from odplatform.storage.inventory import archive_folder
+from pitchside_ads.cli import cli
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.reset import trash
+from pitchside_ads.reset.restore import restore as restore_trash
+from pitchside_ads.storage import inputs
+from pitchside_ads.storage.inventory import archive_folder
 
 
 def _files(folder):

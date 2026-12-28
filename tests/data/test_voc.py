@@ -4,10 +4,10 @@ import logging
 
 import pytest
 
-from odplatform.common.errors import NotRegisteredError
-from odplatform.data.convert.registry import READERS
-from odplatform.data.core.errors import AnnotationError
-from odplatform.data.core.model import Box, Obj, Sample
+from pitchside_ads.common.errors import NotRegisteredError
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.data.core.errors import AnnotationError
+from pitchside_ads.data.core.model import Box, Obj, Sample
 
 
 def voc_xml(width, height, *objects):

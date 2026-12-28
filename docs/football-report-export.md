@@ -15,7 +15,7 @@
 
 在业务层先用签认服务核对是否为最新已发布版本，再传入未改写的签认快照。导出阶段验证其中的任务、报告修订号、签认版本、原始摘要和归档摘要。报告验收仅记录对本次业务结论的确认，素材使用和再分发仍需另外取得授权。
 
-核验包解压后，用可信的 Python 3.12 或更高版本执行 `python -I -B verify.py`。可通过独立可信渠道取得清单摘要并执行 `python -I -B verify.py --manifest-sha256 摘要`。运行前先核对校验器来源，或从可信安装中执行 `python -m odplatform.football.export_verify 解压目录 --manifest-sha256 摘要`。清单能检查文件变化，不能单独证明来源或代替数字签名。
+核验包解压后，用可信的 Python 3.12 或更高版本执行 `python -I -B verify.py`。可通过独立可信渠道取得清单摘要并执行 `python -I -B verify.py --manifest-sha256 摘要`。运行前先核对校验器来源，或从可信安装中执行 `python -m pitchside_ads.football.export_verify 解压目录 --manifest-sha256 摘要`。清单能检查文件变化，不能单独证明来源或代替数字签名。
 
 ## PDF 和明细使用
 

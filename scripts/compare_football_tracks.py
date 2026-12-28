@@ -4,8 +4,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from odplatform.common.errors import OdpError
-from odplatform.football.track_replay import replay_tracks
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.football.track_replay import replay_tracks
 
 
 def main(args=None) -> int:

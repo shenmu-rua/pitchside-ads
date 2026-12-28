@@ -6,8 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from odplatform.common.paths import get_workspace
-from odplatform.train.tracking import tracking_uri
+from pitchside_ads.common.paths import get_workspace
+from pitchside_ads.train.tracking import tracking_uri
 
 
 def main():
@@ -16,7 +16,7 @@ def main():
     root = get_workspace()
 
     def odp(*args):
-        subprocess.run([sys.executable, "-m", "odplatform", *args], cwd=root, check=True)
+        subprocess.run([sys.executable, "-m", "pitchside_ads", *args], cwd=root, check=True)
 
     def new_run(stage, *args):
         folder = root / "runs/football-smoke" / stage

@@ -44,7 +44,7 @@ class Health(BaseModel):
 
     status: str = Field(description="ok")
     version: str = Field(description="Web 后端 odp-api 的版本")
-    core_version: str = Field(description="核心库 odplatform 的版本")
+    core_version: str = Field(description="足球广告分析核心库的版本")
     current_model: CurrentModel | None = Field(description="还没有可用的模型时为空")
     limits: Limits
 

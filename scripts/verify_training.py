@@ -10,21 +10,21 @@ from pathlib import Path
 
 import click
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.fileio import read_csv, read_json, read_yaml
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.common.paths import area_dir, pretrained_dir, run_dir
-from odplatform.common.run import CONFIG_FILE, RUN_FILE
-from odplatform.common.runs import RUN_REF
-from odplatform.data.core.model import PARTS
-from odplatform.data.core.version import find_version, verify_version
-from odplatform.models.card import MODEL_JSON, read_card
-from odplatform.models.catalog import ModelEntry, verify_weights
-from odplatform.train.metrics import METRICS_CSV, read_metrics
-from odplatform.train.prototype_audit import verify_prototype
-from odplatform.train.registry import TRAINERS
-from odplatform.train.tracking import MLFLOW_DB, _flatten
-from odplatform.train.trainers.yolo import METRIC_KEYS, valid_logo_validation
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.fileio import read_csv, read_json, read_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.common.paths import area_dir, pretrained_dir, run_dir
+from pitchside_ads.common.run import CONFIG_FILE, RUN_FILE
+from pitchside_ads.common.runs import RUN_REF
+from pitchside_ads.data.core.model import PARTS
+from pitchside_ads.data.core.version import find_version, verify_version
+from pitchside_ads.models.card import MODEL_JSON, read_card
+from pitchside_ads.models.catalog import ModelEntry, verify_weights
+from pitchside_ads.train.metrics import METRICS_CSV, read_metrics
+from pitchside_ads.train.prototype_audit import verify_prototype
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.tracking import MLFLOW_DB, _flatten
+from pitchside_ads.train.trainers.yolo import METRIC_KEYS, valid_logo_validation
 
 
 def _check(ok, message):
@@ -135,7 +135,7 @@ def _sha256(value):
 
 def _check_boundary(folder, config, inputs, args):
     """训练损失只在内存中替换，另查回调计数、源码摘要和监督网格尺寸。"""
-    from odplatform.train.board_boundary import BoundarySpec
+    from pitchside_ads.train.board_boundary import BoundarySpec
 
     params = config["trainer"]["params"]
     spec = BoundarySpec(**{k: params[k] for k in BoundarySpec.__annotations__ if k in params})
@@ -162,7 +162,7 @@ def _check_boundary(folder, config, inputs, args):
 
 def _check_optimizer(folder, config, inputs, args, *, train_images):
     """旧配方不追认 step。新配方按训练样本数重建应有序列，核对完整记录。"""
-    from odplatform.train.optimizer_trace import verify_trace
+    from pitchside_ads.train.optimizer_trace import verify_trace
 
     path = folder / "framework" / "optimizer_trace.json"
     key = "optimizer_trace_sha256"
@@ -400,7 +400,7 @@ def _check_union_shape(shape, imgsz, samples, split):
 
 def _refinement_counts(doc, args):
     """核对几何加权的实际激活量。仅由形状可以导出上界，不能替代逐帧重算。"""
-    from odplatform.train.board_refinement import geometry
+    from pitchside_ads.train.board_refinement import geometry
 
     report = doc["refinement"]
     expected = {
@@ -489,7 +489,7 @@ def _exposure_counts(doc, args, inputs):
 def _refine_evidence(entry, config, args, inputs, counts, client, trusted):
     from types import SimpleNamespace
 
-    from odplatform.train.trainers.board_union_refine import BoardRefinementTrainer
+    from pitchside_ads.train.trainers.board_union_refine import BoardRefinementTrainer
 
     trainer = BoardRefinementTrainer(**config["trainer"]["params"])
     _check(
@@ -518,7 +518,7 @@ def _refine_evidence(entry, config, args, inputs, counts, client, trusted):
 
 def _context_counts(doc, args, inputs, model=None):
     """核对语义分支是否真实启用。可信回读时逐张量复核冻结特征没有漂移。"""
-    from odplatform.models import dino_features as features
+    from pitchside_ads.models import dino_features as features
 
     fusion, phase = args["fusion"], args["phase"]
     expected_sha = features.SHA256 if fusion else None
@@ -580,8 +580,8 @@ def _union_evidence(
     """按逐像素指标核对缩放验证记录、优化步数、最佳轮次和张量归档。"""
     from functools import partial
 
-    from odplatform.models.board_union import ARCH, PHASE_ARCH, load_network
-    from odplatform.train.trainers.board_union import TRAIN_METRICS, VAL_METRICS, _issues
+    from pitchside_ads.models.board_union import ARCH, PHASE_ARCH, load_network
+    from pitchside_ads.train.trainers.board_union import TRAIN_METRICS, VAL_METRICS, _issues
 
     framework = config["framework"]
     card, folder = entry.card, entry.dir
@@ -597,8 +597,8 @@ def _union_evidence(
     exposure = config["trainer"]["params"].get("local_exposure", False)
     _check(type(exposure) is bool and (refine or not exposure), "局部光照只能由微调训练器启用")
     if context:
-        from odplatform.models import board_context, dino_features
-        from odplatform.train.trainers.board_union_context import context_issues
+        from pitchside_ads.models import board_context, dino_features
+        from pitchside_ads.train.trainers.board_union_context import context_issues
 
         fusion = config["trainer"]["params"]["fusion"]
         expected["fusion"] = fusion
@@ -608,7 +608,7 @@ def _union_evidence(
         issues = partial(context_issues, fusion=fusion)
         loader = board_context.load_context
     if refine:
-        from odplatform.train.trainers.board_union_refine import refinement_issues
+        from pitchside_ads.train.trainers.board_union_refine import refinement_issues
 
         expected.update({k: config["trainer"]["params"][k] for k in ("parent", "parent_sha256")})
         arch = PHASE_ARCH if framework["phase"] else ARCH
@@ -700,9 +700,9 @@ def _union_evidence(
 
 
 def _probe_evidence(entry, config, args, inputs, counts, client, trusted):
-    from odplatform.train.board_probe_audit import verify_probe
-    from odplatform.train.trainers.board_probe import METRICS
-    from odplatform.train.trainers.board_union import VAL_METRICS
+    from pitchside_ads.train.board_probe_audit import verify_probe
+    from pitchside_ads.train.trainers.board_probe import METRICS
+    from pitchside_ads.train.trainers.board_union import VAL_METRICS
 
     epochs = _check_epochs(
         entry.dir,

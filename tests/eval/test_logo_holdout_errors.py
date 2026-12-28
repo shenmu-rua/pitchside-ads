@@ -8,14 +8,14 @@ from runpy import run_path
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common import run
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.eval import football_holdout as gate
-from odplatform.eval import logo_errors, logo_obb
-from odplatform.eval.football_selection import select_logo_protocol
+from pitchside_ads.common import run
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.eval import football_holdout as gate
+from pitchside_ads.eval import logo_errors, logo_obb
+from pitchside_ads.eval.football_selection import select_logo_protocol
 
 pytest.importorskip("cv2")
 HERE = Path(__file__).resolve()

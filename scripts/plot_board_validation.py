@@ -14,11 +14,11 @@ import compare_board_masks as pairs
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 from verify_football_eval import _check, _same
 
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_yaml
-from odplatform.common.paths import get_workspace
-from odplatform.eval import board_masks
-from odplatform.eval.football_selection import ALL_BOARD_GROUPS, SEEDS
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.paths import get_workspace
+from pitchside_ads.eval import board_masks
+from pitchside_ads.eval.football_selection import ALL_BOARD_GROUPS, SEEDS
 
 NAMES = {
     "ratio4": "实例掩膜下采样 ×4",

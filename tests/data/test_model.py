@@ -4,7 +4,7 @@ import dataclasses
 
 import pytest
 
-from odplatform.data.core.model import Box, Obj, Sample, Split, check_sample_id
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split, check_sample_id
 
 
 def test_box_is_rounded_to_hundredths():

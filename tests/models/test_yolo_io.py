@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from odplatform.models.yolo_io import Letterbox, decode, letterbox, nms
+from pitchside_ads.models.yolo_io import Letterbox, decode, letterbox, nms
 
 
 def test_letterbox_keeps_the_aspect_ratio(tmp_path):

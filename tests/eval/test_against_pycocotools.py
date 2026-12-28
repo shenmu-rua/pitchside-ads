@@ -12,9 +12,9 @@ import pytest
 from pycocotools.coco import COCO
 from pycocotools.cocoeval import COCOeval
 
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.eval.metrics import evaluate
-from odplatform.models.prediction import Detection
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.eval.metrics import evaluate
+from pitchside_ads.models.prediction import Detection
 
 CLASSES = ["helmet", "head", "vest"]
 

@@ -2,11 +2,11 @@
 
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.fileio import read_yaml
-from odplatform.common.runs import list_runs
-from odplatform.models.card import write_card
-from odplatform.models.catalog import find_model
+from pitchside_ads.cli import cli
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.runs import list_runs
+from pitchside_ads.models.card import write_card
+from pitchside_ads.models.catalog import find_model
 
 CONFIG = "source: {type: folder, params: {path: pics/images}}\nmodel: helmet-demo-n-20261214-1000\noutputs: [json, images]\n"
 

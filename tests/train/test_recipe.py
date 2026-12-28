@@ -2,9 +2,9 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.data.core.version import VersionNotFoundError
-from odplatform.train.recipe import DatasetRef, load_recipe, parse_recipe, resolve_dataset
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.data.core.version import VersionNotFoundError
+from pitchside_ads.train.recipe import DatasetRef, load_recipe, parse_recipe, resolve_dataset
 
 GOOD = {
     "dataset": "helmet@latest",

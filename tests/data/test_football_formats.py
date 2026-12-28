@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from odplatform.common.fileio import read_json, write_json
-from odplatform.data.convert.registry import READERS, WRITERS
-from odplatform.data.core.errors import AnnotationError
-from odplatform.data.core.model import Box, Obj, Sample
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.data.convert.registry import READERS, WRITERS
+from pitchside_ads.data.core.errors import AnnotationError
+from pitchside_ads.data.core.model import Box, Obj, Sample
 
 
 def test_csv_matches_voc(demo_dataset, tmp_path):

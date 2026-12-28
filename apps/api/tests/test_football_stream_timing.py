@@ -12,9 +12,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common import paths
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.naming import is_run_id
+from pitchside_ads.common import paths
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.naming import is_run_id
 
 cv2 = pytest.importorskip("cv2")
 pytest.importorskip("numpy")

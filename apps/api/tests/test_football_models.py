@@ -11,14 +11,14 @@ import pytest
 from PIL import Image
 
 from odp_api.football_models import FootballModels
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.eval import board_masks, logo_obb
-from odplatform.football import bundle, inference
-from odplatform.football import model_sources as fm
-from odplatform.models import dino_features
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.eval import board_masks, logo_obb
+from pitchside_ads.football import bundle, inference
+from pitchside_ads.football import model_sources as fm
+from pitchside_ads.models import dino_features
 
 _FIXTURES = Path(__file__).resolve().parents[3] / "tests/eval"
 boards = run_path(str(_FIXTURES / "test_board_masks.py"))["boards"]

@@ -16,7 +16,7 @@ from odp_api.errors import ApiError
 from odp_api.football_acceptance import AcceptanceService
 from odp_api.football_inquiry import FootballInquiry
 from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
-from odplatform.football.exposure import Candidate, Observation, Review, Rules, compute
+from pitchside_ads.football.exposure import Candidate, Observation, Review, Rules, compute
 
 JOB = "a" * 32
 OTHER = "b" * 32

@@ -4,14 +4,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.reset import trash
-from odplatform.reset.empty import empty_trash
-from odplatform.reset.maintenance import exclusive
-from odplatform.storage import inputs
-from odplatform.storage.inventory import archive_folder, digest
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.reset import trash
+from pitchside_ads.reset.empty import empty_trash
+from pitchside_ads.reset.maintenance import exclusive
+from pitchside_ads.storage import inputs
+from pitchside_ads.storage.inventory import archive_folder, digest
 
 
 def _files(folder):

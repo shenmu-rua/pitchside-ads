@@ -9,17 +9,17 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json, read_jsonl, write_json, write_yaml
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.common.paths import dataset_config_path, raw_source_dir, runs_dir
-from odplatform.common.run import start_run
-from odplatform.data.core.fingerprints import processed_fingerprint, raw_fingerprint
-from odplatform.data.core.model import Sample, Split
-from odplatform.data.core.version import write_version
-from odplatform.eval.board_masks import _best, _metrics, _score_frame, evaluate_board_masks
-from odplatform.eval.gate import GateError
-from odplatform.models.card import ModelCard, read_card, write_card
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json, read_jsonl, write_json, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.common.paths import dataset_config_path, raw_source_dir, runs_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.core.fingerprints import processed_fingerprint, raw_fingerprint
+from pitchside_ads.data.core.model import Sample, Split
+from pitchside_ads.data.core.version import write_version
+from pitchside_ads.eval.board_masks import _best, _metrics, _score_frame, evaluate_board_masks
+from pitchside_ads.eval.gate import GateError
+from pitchside_ads.models.card import ModelCard, read_card, write_card
 
 
 def test_unions_do_not_double_count_and_empty_is_not_perfect():
@@ -272,7 +272,7 @@ def test_invalid_evaluation_cannot_start(kwargs):
 
 
 def test_float_pixels_match_direct_thresholds():
-    from odplatform.eval.board_masks import _score_probabilities
+    from pitchside_ads.eval.board_masks import _score_probabilities
 
     truth = np.array([[False, True, True, False]])
     field = np.array([[0, 0.7, 0.85, 1]], dtype=np.float32)
@@ -289,7 +289,7 @@ def test_float_pixels_match_direct_thresholds():
 
 
 def test_bad_calibration_does_not_request_test_samples(boards, monkeypatch):
-    from odplatform.eval import board_masks
+    from pitchside_ads.eval import board_masks
 
     gate = board_masks.check_gate
     requested = []

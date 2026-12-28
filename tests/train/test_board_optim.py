@@ -4,8 +4,8 @@ import math
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.train.board_optim import MovingAverage, lr_multiplier, optimizer_for, union_loss
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.train.board_optim import MovingAverage, lr_multiplier, optimizer_for, union_loss
 
 
 def test_warmup_cosine_and_cooldown():

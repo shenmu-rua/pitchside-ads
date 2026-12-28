@@ -4,10 +4,10 @@ import os
 
 import pytest
 
-from odplatform.common import paths
-from odplatform.common.errors import InvalidNameError
-from odplatform.reset.errors import ProtectedPathError
-from odplatform.reset.plan import build_plan, describe_scope
+from pitchside_ads.common import paths
+from pitchside_ads.common.errors import InvalidNameError
+from pitchside_ads.reset.errors import ProtectedPathError
+from pitchside_ads.reset.plan import build_plan, describe_scope
 
 
 def snapshot(root):

@@ -7,10 +7,10 @@ from tempfile import TemporaryDirectory
 
 import click
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fingerprint import canonical_json
-from odplatform.football.single import predict_image
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.football.single import predict_image
 
 
 @contextmanager

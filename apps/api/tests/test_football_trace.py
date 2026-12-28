@@ -14,7 +14,7 @@ from odp_api import football_trace as trace
 from odp_api.football_acceptance import AcceptanceService
 from odp_api.football_store import FootballStore, StoreError, _audit, _now
 from odp_api.football_trace import acceptance_reference, trace_acceptance
-from odplatform.football.exposure import Candidate, Observation, Rules, compute
+from pitchside_ads.football.exposure import Candidate, Observation, Rules, compute
 
 _USERS = {"ISSUER": "local-signer", "A": "local-buyer", "B": "local-seller"}
 _KEYS = {role: secrets.token_hex(32) for role in _USERS}

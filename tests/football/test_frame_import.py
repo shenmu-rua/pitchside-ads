@@ -6,10 +6,10 @@ from threading import Event
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.registry import STAGES
 
 
 def importer(**params):

@@ -1,4 +1,4 @@
-# 0002 采用 src 布局，项目名、包名统一为 odplatform
+# 0002 采用 src 布局，核心包使用 pitchside_ads
 
 - 状态：已采纳
 - 关联阶段：D0（第 2 步）
@@ -8,8 +8,8 @@
 打包配置写错也发现不了。
 
 ## 决定
-- 代码放在 `src/odplatform/`，以可编辑模式（editable install）装进 `.venv`。
-- 发行名、导入名、包目录统一为 `odplatform`；命令名 `odp` 在 `[project.scripts]` 中单独定义。
+- 代码放在 `src/pitchside_ads/`，以可编辑模式（editable install）装进 `.venv`。
+- 发行名为 `pitchside-ads`，导入名和包目录为 `pitchside_ads`。命令名 `odp` 在 `[project.scripts]` 中单独定义。
 - 测试 `test_package_is_imported_from_src` 保证这一约定不被破坏。
 
 ## 备选方案

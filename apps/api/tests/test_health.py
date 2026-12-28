@@ -10,7 +10,7 @@ def test_health_reports_versions(client):
     body = client.get(f"{API_PREFIX}/health").json()
     assert body["status"] == "ok"
     assert body["version"] == version("odp-api")
-    assert body["core_version"] == version("odplatform")
+    assert body["core_version"] == version("pitchside-ads")
     assert body["current_model"] is None
     assert body["limits"] == {
         "max_image_bytes": 10 * 1024 * 1024,

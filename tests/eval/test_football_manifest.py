@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import write_json
-from odplatform.eval.football_selection import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.eval.football_selection import (
     CONTEXT_GROUPS,
     SEEDS,
     context_conditions,

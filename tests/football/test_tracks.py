@@ -7,10 +7,10 @@ from fractions import Fraction
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.football.exposure import Candidate, Observation, Rules
-from odplatform.football.registry import STAGES
-from odplatform.football.tracks import Event, TrackCandidate, events_from_report
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.exposure import Candidate, Observation, Rules
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.football.tracks import Event, TrackCandidate, events_from_report
 
 
 def stage(name, **options):

@@ -26,19 +26,19 @@ from zipfile import ZipFile
 from odp_api.errors import ApiError
 from odp_api.football_inputs import local
 from odp_api.football_jobs import FootballJobs
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.naming import new_run_id
-from odplatform.common.paths import run_dir
-from odplatform.football.bundle import new_output
-from odplatform.football.export_verify import verify_bundle
-from odplatform.football.media import open_media, stream_source
-from odplatform.football.plugins.brand_dino import BrandMatch
-from odplatform.football.registry import STAGES
-from odplatform.football.tracks import Event as ExposureEvent
-from odplatform.football.tracks import events_from_report
-from odplatform.infer.frames import FrameSourceError
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.naming import new_run_id
+from pitchside_ads.common.paths import run_dir
+from pitchside_ads.football.bundle import new_output
+from pitchside_ads.football.export_verify import verify_bundle
+from pitchside_ads.football.media import open_media, stream_source
+from pitchside_ads.football.plugins.brand_dino import BrandMatch
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.football.tracks import Event as ExposureEvent
+from pitchside_ads.football.tracks import events_from_report
+from pitchside_ads.infer.frames import FrameSourceError
 
 HOST = "127.0.0.1"
 ALIAS = "pulse"
@@ -697,13 +697,13 @@ def _benchmark(root, repeats):
         "odp_api.football_jobs",
         "odp_api.football_inputs",
         "odp_api.football_reports",
-        "odplatform.football.media",
-        "odplatform.football.analysis",
-        "odplatform.football.exposure",
-        "odplatform.football.tracks",
-        "odplatform.football.plugins.media_sampler",
-        "odplatform.football.plugins.tracks",
-        "odplatform.football.export_verify",
+        "pitchside_ads.football.media",
+        "pitchside_ads.football.analysis",
+        "pitchside_ads.football.exposure",
+        "pitchside_ads.football.tracks",
+        "pitchside_ads.football.plugins.media_sampler",
+        "pitchside_ads.football.plugins.tracks",
+        "pitchside_ads.football.export_verify",
     )
     return {
         "schema": "football-stream-timing-v1",

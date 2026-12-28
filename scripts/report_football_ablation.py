@@ -13,15 +13,15 @@ import click
 import select_football as selector
 from verify_football_eval import _check, _quads, _run, _same, _sweep
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_yaml
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.common.paths import AREAS, get_workspace
-from odplatform.common.run import CONFIG_FILE, RUN_FILE
-from odplatform.common.runs import RUN_REF
-from odplatform.eval import board_masks, football_ablation, logo_obb
-from odplatform.eval.football_selection import (
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.common.paths import AREAS, get_workspace
+from pitchside_ads.common.run import CONFIG_FILE, RUN_FILE
+from pitchside_ads.common.runs import RUN_REF
+from pitchside_ads.eval import board_masks, football_ablation, logo_obb
+from pitchside_ads.eval.football_selection import (
     BOARD_GROUPS,
     CONTEXT_GROUPS,
     PARENT_GROUPS,
@@ -29,12 +29,12 @@ from odplatform.eval.football_selection import (
     SEEDS,
     context_conditions,
 )
-from odplatform.eval.metrics import IOU_THRESHOLDS
-from odplatform.eval.service import METRICS, PREDICTIONS
-from odplatform.football.bundle import new_output
-from odplatform.models import board_context, board_union
-from odplatform.train.recipe import load_recipe
-from odplatform.train.trainers.yolo import valid_logo_validation
+from pitchside_ads.eval.metrics import IOU_THRESHOLDS
+from pitchside_ads.eval.service import METRICS, PREDICTIONS
+from pitchside_ads.football.bundle import new_output
+from pitchside_ads.models import board_context, board_union
+from pitchside_ads.train.recipe import load_recipe
+from pitchside_ads.train.trainers.yolo import valid_logo_validation
 
 # 取自 docs/soccernet-training.md 和 docs/exposure-training.md。
 FINGERPRINTS = {

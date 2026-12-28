@@ -5,8 +5,8 @@ import importlib.util
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.registry import STAGES
 
 NAME = "board-logos"
 
@@ -233,7 +233,7 @@ def test_rectification_preserves_color_and_orientation_on_trapezoid(np):
 def test_random_quads_match_sum_of_visible_pixel_intersections(np):
     import cv2
 
-    from odplatform.eval.logo_obb import quad_iou
+    from pitchside_ads.eval.logo_obb import quad_iou
 
     # 独立基准逐个可见像素裁切求交，与逐边积分的实现无关。
     rng = np.random.default_rng(7)

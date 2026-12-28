@@ -24,7 +24,7 @@ __pycache__/
 # 新增区域时，先在 paths.AREAS 登记，再在这里加一行（可清理的区域漏加会让测试失败）。
 /runs/
 /.odp/
-# 原始数据与处理结果。必须以 / 开头：写成 data/ 会连源码里的 src/odplatform/data/ 一起忽略。
+# 原始数据与处理结果。必须以 / 开头：写成 data/ 会连源码里的 src/pitchside_ads/data/ 一起忽略。
 /data/raw/
 /data/processed/
 /cache/

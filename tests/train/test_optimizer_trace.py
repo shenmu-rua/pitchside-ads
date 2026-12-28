@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.train.optimizer_trace import OptimizerTrace, verify_trace
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.train.optimizer_trace import OptimizerTrace, verify_trace
 
 
 def _framework(small):

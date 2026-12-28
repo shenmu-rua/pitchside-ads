@@ -10,7 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "odp-api",
-    "odplatform",
+    "pitchside-ads",
 ]
 
 [[package]]
@@ -1185,14 +1185,14 @@ version = "0.2.0"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "fastapi" },
-    { name = "odplatform" },
+    { name = "pitchside-ads" },
     { name = "python-multipart" },
     { name = "uvicorn" },
 ]
 
 [package.optional-dependencies]
 onnx = [
-    { name = "odplatform", extra = ["onnx"] },
+    { name = "pitchside-ads", extra = ["onnx"] },
 ]
 
 [package.dev-dependencies]
@@ -1203,8 +1203,8 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.165.0" },
-    { name = "odplatform", editable = "." },
-    { name = "odplatform", extras = ["onnx"], marker = "extra == 'onnx'", editable = "." },
+    { name = "pitchside-ads", editable = "." },
+    { name = "pitchside-ads", extras = ["onnx"], marker = "extra == 'onnx'", editable = "." },
     { name = "python-multipart", specifier = ">=0.0.34" },
     { name = "uvicorn", specifier = ">=0.55.0" },
 ]
@@ -1212,74 +1212,6 @@ provides-extras = ["onnx"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "httpx", specifier = ">=0.29.0" }]
-
-[[package]]
-name = "odplatform"
-version = "0.9.0"
-source = { editable = "." }
-dependencies = [
-    { name = "click" },
-    { name = "pillow" },
-    { name = "pyyaml" },
-]
-
-[package.optional-dependencies]
-export = [
-    { name = "onnx" },
-    { name = "onnxruntime" },
-    { name = "onnxslim" },
-    { name = "ultralytics" },
-]
-infer = [
-    { name = "opencv-python" },
-]
-onnx = [
-    { name = "onnxruntime" },
-]
-tensorrt = [
-    { name = "tensorrt", marker = "sys_platform != 'darwin'" },
-    { name = "ultralytics" },
-]
-tracking = [
-    { name = "mlflow" },
-]
-train = [
-    { name = "mlflow" },
-    { name = "ultralytics" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pycocotools" },
-    { name = "pytest" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "click", specifier = ">=8.5.1" },
-    { name = "mlflow", marker = "extra == 'tracking'", specifier = ">=3.1" },
-    { name = "mlflow", marker = "extra == 'train'", specifier = ">=3.1" },
-    { name = "onnx", marker = "extra == 'export'", specifier = ">=1.17" },
-    { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.20" },
-    { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.20" },
-    { name = "onnxslim", marker = "extra == 'export'", specifier = ">=0.1.50" },
-    { name = "opencv-python", marker = "extra == 'infer'", specifier = ">=4.10" },
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "pyyaml", specifier = ">=6.0.4" },
-    { name = "tensorrt", marker = "sys_platform != 'darwin' and extra == 'tensorrt'", specifier = ">=10.0" },
-    { name = "ultralytics", marker = "extra == 'export'", specifier = ">=8.4" },
-    { name = "ultralytics", marker = "extra == 'tensorrt'", specifier = ">=8.4" },
-    { name = "ultralytics", marker = "extra == 'train'", specifier = ">=8.4" },
-]
-provides-extras = ["train", "tracking", "export", "onnx", "infer", "tensorrt"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pycocotools", specifier = ">=2.0.10" },
-    { name = "pytest", specifier = ">=9.2.0" },
-    { name = "ruff", specifier = ">=0.17.7" },
-]
 
 [[package]]
 name = "onnx"
@@ -1457,6 +1389,74 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/8e/ed/d504165ef79af6fafe25c76726cf30f544cc236002f7ed054f1d51adc4ff/pillow-13.0.0-pp312-pypy312_pp80-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:93ff9c9c3663ce23aaa5d0b6b6abac55359e2a0c06c7e30f3771829af816be63", size = 5464358, upload-time = "2026-10-16T22:18:02.779Z" },
     { url = "https://files.pythonhosted.org/packages/7b/fe/a10aba5503ca13e9e009b8bd0a1a4ce5584bdce246245fd6f3a83701369c/pillow-13.0.0-pp312-pypy312_pp80-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:e65dd6e75de67b2362a4fa3e16aa627595f65054dc4ec73d64680c84d592fa61", size = 6043514, upload-time = "2026-10-16T22:18:04.538Z" },
     { url = "https://files.pythonhosted.org/packages/c0/37/66b12dc476041fe523bca29c9d58fbf1ea92a4eaf73acfb9e993948f1191/pillow-13.0.0-pp312-pypy312_pp80-win_amd64.whl", hash = "sha256:567f20f1c75897d7663830da6ea8af719e03d712b1d9ee7f813319f9ece42e5a", size = 7366030, upload-time = "2026-10-16T22:18:06.638Z" },
+]
+
+[[package]]
+name = "pitchside-ads"
+version = "0.9.0"
+source = { editable = "." }
+dependencies = [
+    { name = "click" },
+    { name = "pillow" },
+    { name = "pyyaml" },
+]
+
+[package.optional-dependencies]
+export = [
+    { name = "onnx" },
+    { name = "onnxruntime" },
+    { name = "onnxslim" },
+    { name = "ultralytics" },
+]
+infer = [
+    { name = "opencv-python" },
+]
+onnx = [
+    { name = "onnxruntime" },
+]
+tensorrt = [
+    { name = "tensorrt", marker = "sys_platform != 'darwin'" },
+    { name = "ultralytics" },
+]
+tracking = [
+    { name = "mlflow" },
+]
+train = [
+    { name = "mlflow" },
+    { name = "ultralytics" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "pycocotools" },
+    { name = "pytest" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "click", specifier = ">=8.5.1" },
+    { name = "mlflow", marker = "extra == 'tracking'", specifier = ">=3.1" },
+    { name = "mlflow", marker = "extra == 'train'", specifier = ">=3.1" },
+    { name = "onnx", marker = "extra == 'export'", specifier = ">=1.17" },
+    { name = "onnxruntime", marker = "extra == 'export'", specifier = ">=1.20" },
+    { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.20" },
+    { name = "onnxslim", marker = "extra == 'export'", specifier = ">=0.1.50" },
+    { name = "opencv-python", marker = "extra == 'infer'", specifier = ">=4.10" },
+    { name = "pillow", specifier = ">=13.0.0" },
+    { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "tensorrt", marker = "sys_platform != 'darwin' and extra == 'tensorrt'", specifier = ">=10.0" },
+    { name = "ultralytics", marker = "extra == 'export'", specifier = ">=8.4" },
+    { name = "ultralytics", marker = "extra == 'tensorrt'", specifier = ">=8.4" },
+    { name = "ultralytics", marker = "extra == 'train'", specifier = ">=8.4" },
+]
+provides-extras = ["train", "tracking", "export", "onnx", "infer", "tensorrt"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "pycocotools", specifier = ">=2.0.10" },
+    { name = "pytest", specifier = ">=9.2.0" },
+    { name = "ruff", specifier = ">=0.17.7" },
 ]
 
 [[package]]

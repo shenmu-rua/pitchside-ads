@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.data.core.tasks import guess_task
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.data.core.tasks import guess_task
 
 
 def one(obj: Obj) -> list[Sample]:

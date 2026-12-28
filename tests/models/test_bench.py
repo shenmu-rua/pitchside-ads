@@ -4,9 +4,9 @@ import time
 
 import pytest
 
-from odplatform.models.bench import bench_backends
-from odplatform.models.catalog import find_model
-from odplatform.models.predictor import PREDICTORS
+from pitchside_ads.models.bench import bench_backends
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.predictor import PREDICTORS
 
 
 @pytest.fixture

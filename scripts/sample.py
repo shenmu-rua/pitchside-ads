@@ -2,7 +2,7 @@
 
 from PIL import Image, ImageDraw
 
-from odplatform.common.paths import raw_source_dir
+from pitchside_ads.common.paths import raw_source_dir
 
 
 def main():

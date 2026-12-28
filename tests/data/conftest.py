@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
-from odplatform.data.core.model import Box, Obj, Sample
+from pitchside_ads.data.core.model import Box, Obj, Sample
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def lay_out(make_image):
 def raw_voc(workspace, demo_dataset, write_config):
     """在临时工作区里放一份 VOC 格式的原始数据 data/raw/helmet/，并写好数据集配置 helmet。返回演示样本。"""
     # 只在用到时导入：不用这个夹具的测试不需要转换子包
-    from odplatform.data.convert.registry import WRITERS
+    from pitchside_ads.data.convert.registry import WRITERS
 
     images, samples = demo_dataset
     WRITERS.get("voc")(
@@ -155,7 +155,7 @@ def raw_helmet(workspace, make_image, write_config):
     比 raw_voc 大一些：划分、生成版本这类测试需要足够的样本才有意义。D4 起要经过质检，所以数据是干净的：
     每张图内容不同，每张都同时有 helmet 和 head。
     """
-    from odplatform.data.convert.registry import WRITERS
+    from pitchside_ads.data.convert.registry import WRITERS
 
     images = workspace / "demo_images"
     samples = []
@@ -181,7 +181,7 @@ def extra_checks(monkeypatch):
 
     用法：``extra_checks(Broken, name="broken", cost="light", gate="pre")``，返回登记的名字。
     """
-    from odplatform.data.validate.registry import CHECKS, check
+    from pitchside_ads.data.validate.registry import CHECKS, check
 
     # 换成一份副本：测试里的登记不影响别的测试
     monkeypatch.setattr(CHECKS, "_entries", dict(CHECKS._entries))

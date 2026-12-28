@@ -4,7 +4,7 @@
 # =====================================================================
 
 [project]
-name = "odplatform"               # 项目名：安装、发布和代码里 import 都用它
+name = "pitchside-ads"             # 发行名对应 Python 导入名 pitchside_ads
 version = "0.9.0"                 # 版本号只写在这里，代码通过 importlib.metadata 读取
 description = "Pitchside Ads 足球转播场边广告分析工具"
 readme = "README.md"
@@ -15,7 +15,7 @@ dependencies = [
     "pyyaml>=6.0.4",
 ]
 
-# 命令入口：安装后，虚拟环境里会多出一个 odp 命令，它调用 odplatform.cli 模块里的 cli
+# 命令入口：安装后，虚拟环境里会多出一个 odp 命令，它调用 pitchside_ads.cli 模块里的 cli
 # 可选依赖组：训练框架会连带装上几个 GB 的 PyTorch，只在需要真实训练时安装：uv sync --extra train
 [project.optional-dependencies]
 train = ["ultralytics>=8.4", "mlflow>=3.1"]
@@ -30,7 +30,7 @@ infer = ["opencv-python>=4.10"]
 tensorrt = ["ultralytics>=8.4", "tensorrt>=10.0; sys_platform != 'darwin'"]
 
 [project.scripts]
-odp = "odplatform.cli:cli"
+odp = "pitchside_ads.cli:cli"
 
 # 开发依赖：只在开发、测试时需要，部署时 uv sync --no-dev 不安装它们
 [dependency-groups]
@@ -79,10 +79,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.flake8-tidy-imports]
-ban-relative-imports = "all"  # from . 和 from .. 都不许写，一律写 from odplatform.xxx import ...
+ban-relative-imports = "all"  # from . 和 from .. 都不许写，一律写 from pitchside_ads.xxx import ...
 
 [tool.ruff.lint.isort]
-known-first-party = ["odplatform", "odp_api"]
+known-first-party = ["pitchside_ads", "odp_api"]
 
 # ---------------------------------------------------------------------
 # pytest：测试（uv run pytest）

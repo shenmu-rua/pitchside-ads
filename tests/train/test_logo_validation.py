@@ -7,9 +7,9 @@ from unittest.mock import patch
 
 import pytest
 
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import fingerprint_of
-from odplatform.train.trainers import yolo
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.train.trainers import yolo
 
 CHECK = run_path(str(Path(__file__).resolve().parents[2] / "scripts/verify_training.py"))[
     "_check_optimizer"
@@ -91,6 +91,6 @@ def test_logo_archive_passes_valid_trace_and_skips_legacy(tmp_path):
     assert CHECK(tmp_path, legacy, {}, {"split": "train"}, train_images=19) is None
     good = OPTIMIZER | VALID
     write_json(tmp_path / "framework" / "optimizer_trace.json", {"events": []})
-    with patch("odplatform.train.optimizer_trace.verify_trace") as verify:
+    with patch("pitchside_ads.train.optimizer_trace.verify_trace") as verify:
         _check(tmp_path, good, good)
         verify.assert_called_once_with({"events": []}, good, train_images=19)

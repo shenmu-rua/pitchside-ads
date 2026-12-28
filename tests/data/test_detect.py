@@ -2,13 +2,13 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_yaml
-from odplatform.common.run import start_run
-from odplatform.data.convert.service import drop_ignored
-from odplatform.data.core.config import load_dataset_config, parse_dataset_config
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.data.pipeline import QualityError, prepare
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.convert.service import drop_ignored
+from pitchside_ads.data.core.config import load_dataset_config, parse_dataset_config
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.data.pipeline import QualityError, prepare
 
 RAW = "name: helmet\nsource: {format: voc, dir: helmet}\n"
 

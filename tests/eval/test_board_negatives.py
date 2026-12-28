@@ -8,14 +8,14 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_jsonl, read_yaml, write_json, write_yaml
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.common.paths import area_dir, runs_dir
-from odplatform.common.run import start_run
-from odplatform.common.runs import list_runs
-from odplatform.eval import board_masks
-from odplatform.eval import board_negatives as neg
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml, write_json, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.common.paths import area_dir, runs_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.common.runs import list_runs
+from pitchside_ads.eval import board_masks
+from pitchside_ads.eval import board_negatives as neg
 
 ROOT = Path(__file__).resolve().parents[2]
 

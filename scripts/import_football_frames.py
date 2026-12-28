@@ -4,8 +4,8 @@ from pathlib import Path
 
 import click
 
-from odplatform.common.errors import OdpError
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.football.registry import STAGES
 
 
 @click.command()

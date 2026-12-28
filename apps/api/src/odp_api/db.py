@@ -18,8 +18,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from odplatform.common.errors import OdpError
-from odplatform.common.paths import area_dir
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.paths import area_dir
 
 logger = logging.getLogger(__name__)
 DB_FILE = "app.db"

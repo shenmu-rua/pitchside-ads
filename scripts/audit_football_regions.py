@@ -4,8 +4,8 @@ from pathlib import Path
 
 import click
 
-from odplatform.common.errors import OdpError
-from odplatform.football.regions import audit_regions
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.football.regions import audit_regions
 
 
 @click.command()

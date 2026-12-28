@@ -87,8 +87,8 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 
 | 位置 | 改动 |
 | --- | --- |
-| `odplatform.common.run` | 新增环境变量 `ODP_CODE_COMMIT`、`ODP_CODE_LOCK`：设置了就以它们为准记录代码版本（`dirty` 记为 null，镜像里无从得知）；没设置时行为不变。`run.json` 的 `code` 仍然只有 `git_commit`、`dirty`、`lock` 三个键 |
-| `apps/api/pyproject.toml` | 新增可选依赖组 `onnx = ["odplatform[onnx]"]` |
+| `pitchside_ads.common.run` | 新增环境变量 `ODP_CODE_COMMIT`、`ODP_CODE_LOCK`：设置了就以它们为准记录代码版本（`dirty` 记为 null，镜像里无从得知）；没设置时行为不变。`run.json` 的 `code` 仍然只有 `git_commit`、`dirty`、`lock` 三个键 |
+| `apps/api/pyproject.toml` | 新增可选依赖组 `onnx = ["pitchside-ads[onnx]"]` |
 | `odp_api.backup` | 新模块：备份与恢复。只用 `odp_api.db`、`odp_api.storage` 的常量与已在白名单里的 `common.paths`、`common.errors`、`common.fileio` |
 | `odp_api.app` | 新增子命令 `backup`、`restore`；接口与接口文档不变 |
 

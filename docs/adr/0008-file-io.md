@@ -8,7 +8,7 @@
 重复的键悄悄覆盖。每处写文件的代码各自防坑，一定防不全。
 
 ## 决定
-- 所有读写经过 `odplatform.common.fileio`：整份文件原子写入（临时文件 + `os.replace`）；
+- 所有读写经过 `pitchside_ads.common.fileio`：整份文件原子写入（临时文件 + `os.replace`）；
   增长型记录用 JSON Lines 追加；表格写带 BOM 的 CSV；人写的 YAML 用 `read_yaml` 严格读取。
 - `write_yaml` 只写程序生成的文件；程序不改写人写的配置（整份重写会丢注释）。
 

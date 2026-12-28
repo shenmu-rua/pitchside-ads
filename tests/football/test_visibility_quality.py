@@ -7,9 +7,9 @@ from math import prod
 import pytest
 from PIL import Image, ImageFilter
 
-from odplatform.common.errors import ConfigError
-from odplatform.football.exposure import Candidate, Observation, Rules
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.exposure import Candidate, Observation, Rules
+from pitchside_ads.football.registry import STAGES
 
 
 def stage(**params):

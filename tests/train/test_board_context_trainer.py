@@ -4,12 +4,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.models import dino_features
-from odplatform.train.recipe import load_recipe
-from odplatform.train.registry import TRAINERS
-from odplatform.train.trainers import board_union
-from odplatform.train.trainers import board_union_context as ctx
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.models import dino_features
+from pitchside_ads.train.recipe import load_recipe
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.trainers import board_union
+from pitchside_ads.train.trainers import board_union_context as ctx
 
 
 def test_context_registry_and_recipe():

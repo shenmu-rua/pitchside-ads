@@ -5,12 +5,12 @@ from __future__ import annotations
 import click
 from verify_football_eval import _check, _run, verify
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_yaml
-from odplatform.common.fingerprint import canonical_json, fingerprint_of
-from odplatform.eval.football_selection import SEEDS
-from odplatform.eval.logo_errors import compare, diagnose, validation_transfer
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of
+from pitchside_ads.eval.football_selection import SEEDS
+from pitchside_ads.eval.logo_errors import compare, diagnose, validation_transfer
 
 DATASET = "football-logo-ee"
 

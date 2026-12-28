@@ -3,9 +3,9 @@
 import getpass
 from datetime import datetime
 
-from odplatform.common import paths
-from odplatform.common.fileio import read_jsonl
-from odplatform.reset import history
+from pitchside_ads.common import paths
+from pitchside_ads.common.fileio import read_jsonl
+from pitchside_ads.reset import history
 
 
 def test_record_appends_one_line_each_time(workspace):

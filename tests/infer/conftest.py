@@ -9,8 +9,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from odplatform.common.fingerprint import hash_file
-from odplatform.models.card import ModelCard, write_card
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models.card import ModelCard, write_card
 
 
 @pytest.fixture

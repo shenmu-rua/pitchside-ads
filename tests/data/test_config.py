@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.data.core.config import load_dataset_config, parse_dataset_config
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.data.core.config import load_dataset_config, parse_dataset_config
 
 GOOD = """\
 name: helmet

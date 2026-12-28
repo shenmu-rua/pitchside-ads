@@ -4,11 +4,11 @@ import logging
 
 import pytest
 
-from odplatform.common.fileio import read_json
-from odplatform.common.naming import is_run_id
-from odplatform.reset import trash
-from odplatform.reset.clean import move_to_trash
-from odplatform.reset.plan import build_plan
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.naming import is_run_id
+from pitchside_ads.reset import trash
+from pitchside_ads.reset.clean import move_to_trash
+from pitchside_ads.reset.plan import build_plan
 
 
 def test_create_batch_writes_manifest_before_anything_moves(workspace, make_run):

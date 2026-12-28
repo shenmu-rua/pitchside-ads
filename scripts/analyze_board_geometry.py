@@ -7,15 +7,15 @@ from PIL import Image
 from select_football import LEGACY
 from verify_football_eval import _check, _run, _same, _sweep
 
-from odplatform.common.errors import ExitCode, OdpError
-from odplatform.common.fileio import read_json, read_jsonl, read_yaml
-from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_file
-from odplatform.common.paths import raw_source_dir
-from odplatform.common.run import CONFIG_FILE
-from odplatform.eval import board_geometry as geometry
-from odplatform.eval import board_masks
-from odplatform.eval.football_holdout import BOARD
-from odplatform.eval.service import METRICS, PREDICTIONS
+from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
+from pitchside_ads.common.paths import raw_source_dir
+from pitchside_ads.common.run import CONFIG_FILE
+from pitchside_ads.eval import board_geometry as geometry
+from pitchside_ads.eval import board_masks
+from pitchside_ads.eval.football_holdout import BOARD
+from pitchside_ads.eval.service import METRICS, PREDICTIONS
 
 # 仅绑定公开版训练和验证索引图。分区内按文件名、长度、SHA-256 生成指纹。
 LABEL_FP = {

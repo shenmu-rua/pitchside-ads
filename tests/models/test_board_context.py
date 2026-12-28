@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.models import board_context as ctx
-from odplatform.models.board_union import PHASE_ARCH
-from odplatform.models.predictor import PREDICTORS
-from odplatform.train.board_optim import MovingAverage, optimizer_for
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.models import board_context as ctx
+from pitchside_ads.models.board_union import PHASE_ARCH
+from pitchside_ads.models.predictor import PREDICTORS
+from pitchside_ads.train.board_optim import MovingAverage, optimizer_for
 
 
 def test_context_registration(tmp_path):

@@ -8,12 +8,12 @@ from select_football import LEGACY
 from verify_football_bench import verify as verify_bench
 from verify_football_eval import _check, _run, _same, _verify
 
-from odplatform.common import run
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_json
-from odplatform.common.fingerprint import canonical_json, hash_file
-from odplatform.eval import board_masks, board_negatives, football_holdout, logo_obb
+from pitchside_ads.common import run
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.fingerprint import canonical_json, hash_file
+from pitchside_ads.eval import board_masks, board_negatives, football_holdout, logo_obb
 
 STAGES = (board_masks.STAGE, board_negatives.STAGE, logo_obb.STAGE)
 

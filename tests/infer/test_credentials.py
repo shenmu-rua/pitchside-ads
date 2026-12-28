@@ -1,7 +1,7 @@
 """网络流地址里的账号口令只用来连接：日志、帧的来源说明里都看不到。"""
 
-from odplatform.infer.frames import open_source
-from odplatform.infer.sources.live import mask_url
+from pitchside_ads.infer.frames import open_source
+from pitchside_ads.infer.sources.live import mask_url
 
 
 def test_credentials_never_reach_logs_or_frames(fake_cv2, caplog):

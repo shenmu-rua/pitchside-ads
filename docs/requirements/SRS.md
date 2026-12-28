@@ -196,7 +196,7 @@
 | 编号 | 约束 |
 | --- | --- |
 | C-01 | 依赖只能通过 `uv add` / `uv remove` 管理，`uv.lock` 必须提交；禁止 `pip install` |
-| C-02 | 代码采用 src 布局，项目名、包名为 `odplatform`，唯一命令入口为 `odp` |
+| C-02 | 代码采用 src 布局，发行名为 `pitchside-ads`，包名为 `pitchside_ads`，唯一命令入口为 `odp` |
 | C-03 | 模块依赖只能向下：入口与应用 → 功能模块 → 基础层；由自动化测试检查 |
 | C-04 | 人写的配置文件程序只读不写 |
 | C-05 | 原始数据只读，任何处理生成新文件 |
@@ -312,7 +312,7 @@ D0（底层工具）与 D1（项目重置）贯穿全流程，为每个阶段提
 | 编号 | 需求 | 优先级 | 验收要点 |
 | --- | --- | --- | --- |
 | FR-BASE-01 | 使用 uv 管理 Python 3.12、依赖与锁文件；`uv.lock` 提交进仓库 | M | 新电脑克隆后 `uv sync` 得到一致环境 |
-| FR-BASE-02 | src 布局，项目名与包名为 `odplatform`；版本号只在 `pyproject.toml` 中定义一次 | M | `uv run odp --version` 与 `python -m odplatform --version` 输出一致 |
+| FR-BASE-02 | src 布局，发行名为 `pitchside-ads`，包名为 `pitchside_ads`；版本号只在 `pyproject.toml` 中定义一次 | M | `uv run odp --version` 与 `python -m pitchside_ads --version` 输出一致 |
 | FR-BASE-03 | 唯一命令入口 `odp`，功能以子命令提供；命令行只负责解析参数、调用功能、输出结果 | M | 架构测试通过；功能函数可在测试中直接调用 |
 | FR-BASE-04 | 通过标记文件 `odp-workspace.yaml` 定位工作区：环境变量 `ODP_HOME` 优先，否则从代码位置向上查找；导入时不查找 | M | 无工作区时 `odp --help` 可用；`ODP_HOME` 指向无标记目录时报错 |
 | FR-BASE-05 | 全部路径由 `common/paths.py` 提供，业务代码不拼接工作区路径 | M | 代码评审与检查 |

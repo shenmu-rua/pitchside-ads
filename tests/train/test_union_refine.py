@@ -5,15 +5,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_yaml, write_json, write_yaml
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.paths import run_dir
-from odplatform.models.board_union import ARCH, PHASE_ARCH, build_network, load_network
-from odplatform.models.card import ModelCard, write_card
-from odplatform.train.registry import TRAINERS
-from odplatform.train.trainers import board_union
-from odplatform.train.trainers.board_union_refine import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_yaml, write_json, write_yaml
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.paths import run_dir
+from pitchside_ads.models.board_union import ARCH, PHASE_ARCH, build_network, load_network
+from pitchside_ads.models.card import ModelCard, write_card
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.trainers import board_union
+from pitchside_ads.train.trainers.board_union_refine import (
     PARENT_BEST,
     REFINE_DEFAULTS,
     refinement_issues,

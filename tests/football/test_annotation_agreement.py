@@ -5,9 +5,9 @@ from __future__ import annotations
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.data.core.model import Box, Obj, Sample, SourceData
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.data.core.model import Box, Obj, Sample, SourceData
+from pitchside_ads.football.registry import STAGES
 
 
 def _read(tmp_path, key, rows, color="gray"):

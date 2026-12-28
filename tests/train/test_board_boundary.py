@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.train.board_boundary import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.train.board_boundary import (
     BoundaryHook,
     BoundarySpec,
     make_criterion,
@@ -357,8 +357,8 @@ def test_cropped_loss_matches_full_grid_with_neighbors_and_fractional_boxes(cpu,
 def test_registered_boundary_preset_is_opt_in():
     from pathlib import Path
 
-    from odplatform.common.fileio import read_yaml
-    from odplatform.train.registry import TRAINERS
+    from pitchside_ads.common.fileio import read_yaml
+    from pitchside_ads.train.registry import TRAINERS
 
     root = Path(__file__).resolve().parents[2]
     recipe = read_yaml(root / "configs/train/football-board-sn-boundary.yaml")

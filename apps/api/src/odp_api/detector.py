@@ -16,11 +16,11 @@ from pathlib import Path
 from PIL import Image
 
 from odp_api.errors import ApiError
-from odplatform.infer.config import parse_infer_config
-from odplatform.infer.frames import Frame
-from odplatform.infer.service import InferPlan, plan_inference, predict_frame, render_frame
-from odplatform.infer.sources.files import load_image
-from odplatform.models.prediction import Detection
+from pitchside_ads.infer.config import parse_infer_config
+from pitchside_ads.infer.frames import Frame
+from pitchside_ads.infer.service import InferPlan, plan_inference, predict_frame, render_frame
+from pitchside_ads.infer.sources.files import load_image
+from pitchside_ads.models.prediction import Detection
 
 NO_MODEL_HINT = "先训练一个模型并在验证集上选好阈值，再在“模型”页选为当前模型"
 

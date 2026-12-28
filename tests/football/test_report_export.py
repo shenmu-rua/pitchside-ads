@@ -14,11 +14,11 @@ from zipfile import ZipFile
 import pytest
 from PIL import Image, ImageDraw
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.export_verify import IMAGES, MANIFEST, TABLES, digest, verify_bundle
-from odplatform.football.exposure import Candidate, Observation, Rate, Review, Rules
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.export_verify import IMAGES, MANIFEST, TABLES, digest, verify_bundle
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
+from pitchside_ads.football.registry import STAGES
 
 
 def _data(root: Path, *, image=False, priced=False):
@@ -386,7 +386,7 @@ def test_bad_evidence_or_payload_never_published(tmp_path, kind):
 
 
 def test_pdf_available_or_explicit_fallback(tmp_path, monkeypatch):
-    from odplatform.football import export_pdf
+    from pitchside_ads.football import export_pdf
 
     for missing in (False, True):
         base = tmp_path / str(missing)

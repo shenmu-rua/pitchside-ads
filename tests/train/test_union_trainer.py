@@ -8,12 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_csv, read_json, read_yaml
-from odplatform.models.board_union import ARCH, build_network, load_network
-from odplatform.train.metrics import append_epoch, read_metrics
-from odplatform.train.registry import TRAINERS
-from odplatform.train.trainers import board_union as union
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_csv, read_json, read_yaml
+from pitchside_ads.models.board_union import ARCH, build_network, load_network
+from pitchside_ads.train.metrics import append_epoch, read_metrics
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.trainers import board_union as union
 
 
 def _trainer():

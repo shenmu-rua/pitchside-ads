@@ -8,13 +8,13 @@ from dataclasses import replace
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.data.core.errors import AnnotationError, ImageReadError
-from odplatform.data.core.manifest import write_split
-from odplatform.data.core.model import Split
-from odplatform.data.core.version import DatasetVersion
-from odplatform.train.board_data import augment, load_frames
-from odplatform.train.registry import TrainJob
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.data.core.errors import AnnotationError, ImageReadError
+from pitchside_ads.data.core.manifest import write_split
+from pitchside_ads.data.core.model import Split
+from pitchside_ads.data.core.version import DatasetVersion
+from pitchside_ads.train.board_data import augment, load_frames
+from pitchside_ads.train.registry import TrainJob
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")

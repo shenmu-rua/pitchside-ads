@@ -11,26 +11,26 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_yaml, write_json, write_yaml
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.common.paths import area_dir, dataset_config_path, pretrained_dir, raw_source_dir
-from odplatform.common.run import start_run
-from odplatform.data.core.fingerprints import processed_fingerprint, raw_fingerprint
-from odplatform.data.core.model import Sample, Split
-from odplatform.data.core.version import write_version
-from odplatform.eval import board_masks
-from odplatform.models import board_probe as probe
-from odplatform.models import dino_features as dino
-from odplatform.models.card import read_card
-from odplatform.models.catalog import ModelEntry
-from odplatform.models.predictor import load_predictor
-from odplatform.train import service
-from odplatform.train.metrics import read_metrics
-from odplatform.train.recipe import DatasetRef, Recipe, load_recipe
-from odplatform.train.registry import TRAINERS
-from odplatform.train.tracking import _flatten
-from odplatform.train.trainers import board_probe as training
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_yaml, write_json, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.common.paths import area_dir, dataset_config_path, pretrained_dir, raw_source_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.core.fingerprints import processed_fingerprint, raw_fingerprint
+from pitchside_ads.data.core.model import Sample, Split
+from pitchside_ads.data.core.version import write_version
+from pitchside_ads.eval import board_masks
+from pitchside_ads.models import board_probe as probe
+from pitchside_ads.models import dino_features as dino
+from pitchside_ads.models.card import read_card
+from pitchside_ads.models.catalog import ModelEntry
+from pitchside_ads.models.predictor import load_predictor
+from pitchside_ads.train import service
+from pitchside_ads.train.metrics import read_metrics
+from pitchside_ads.train.recipe import DatasetRef, Recipe, load_recipe
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.tracking import _flatten
+from pitchside_ads.train.trainers import board_probe as training
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -358,7 +358,7 @@ def test_service_card_trusted_replay_and_model_only_validation(trained, monkeypa
     assert verified["images"] == 2 and verified["thresholds_from"] == val["ref"]
     assert verified["archived_hashes"] and verified["global_iou"] == val["global_iou"]
     assert val["params"] == {"imgsz": 64, "device": "cpu"}
-    from odplatform.football.bench import benchmark_football
+    from pitchside_ads.football.bench import benchmark_football
 
     measured = benchmark_football(card.ref, val["ref"], warmup=1, passes=1)
     summary = importlib.import_module("verify_football_bench").verify(measured["ref"])

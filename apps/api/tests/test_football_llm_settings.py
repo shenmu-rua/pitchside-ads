@@ -11,7 +11,7 @@ from odp_api import football_llm_store as store
 from odp_api import football_services as services
 from odp_api.app import create_app
 from odp_api.errors import ApiError
-from odplatform.common import paths
+from pitchside_ads.common import paths
 
 ROUTE = "/api/v1/football/llm-settings"
 TEST = ROUTE + "/test"

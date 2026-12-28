@@ -6,10 +6,10 @@ from zipfile import BadZipFile, ZipFile
 
 import click
 
-from odplatform.common.errors import FileFormatError
-from odplatform.common.fileio import atomic_write_bytes, read_json, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.paths import raw_source_dir
+from pitchside_ads.common.errors import FileFormatError
+from pitchside_ads.common.fileio import atomic_write_bytes, read_json, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.paths import raw_source_dir
 
 REVISION = "9a427d4fd1c8f31ac62468326bd8318eafcf3811"
 ARCHIVES = {

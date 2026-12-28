@@ -2,9 +2,9 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.models.catalog import find_model
-from odplatform.models.predictor import PREDICTORS, PredictorUnavailableError, load_predictor
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.predictor import PREDICTORS, PredictorUnavailableError, load_predictor
 
 
 def test_predictor_table_runs_fail_fast():

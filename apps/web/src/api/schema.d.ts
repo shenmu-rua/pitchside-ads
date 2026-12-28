@@ -1220,7 +1220,7 @@ export interface components {
             version: string;
             /**
              * Core Version
-             * @description 核心库 odplatform 的版本
+             * @description 足球广告分析核心库的版本
              */
             core_version: string;
             /** @description 还没有可用的模型时为空 */

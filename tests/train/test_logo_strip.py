@@ -26,7 +26,13 @@ else:
         xyxyxyxy2xywhr,
     )
 
-    from odplatform.train.logo_strip import LogoStripTrainer, StripTransform, _fit, _install, _stack
+    from pitchside_ads.train.logo_strip import (
+        LogoStripTrainer,
+        StripTransform,
+        _fit,
+        _install,
+        _stack,
+    )
 
 
 def _sample(i: int, empty: bool = False) -> dict:
@@ -217,8 +223,8 @@ def test_transform_evidence_is_not_just_a_flag():
 def test_registered_geometry_only_changes_training():
     from pathlib import Path
 
-    from odplatform.common.fileio import read_yaml
-    from odplatform.train.registry import TRAINERS
+    from pitchside_ads.common.fileio import read_yaml
+    from pitchside_ads.train.registry import TRAINERS
 
     recipe = read_yaml(
         Path(__file__).resolve().parents[2] / "configs/train/football-logo-ee-strip.yaml"

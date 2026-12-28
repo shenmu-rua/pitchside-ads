@@ -6,12 +6,12 @@ from collections import Counter
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.data.core.config import parse_dataset_config
-from odplatform.data.core.model import Sample
-from odplatform.data.pipeline import settings_of
-from odplatform.data.split.registry import SPLITTERS
-from odplatform.data.split.service import split_samples
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.data.core.config import parse_dataset_config
+from pitchside_ads.data.core.model import Sample
+from pitchside_ads.data.pipeline import settings_of
+from pitchside_ads.data.split.registry import SPLITTERS
+from pitchside_ads.data.split.service import split_samples
 
 
 def _samples(n=6):

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common import paths
-from odplatform.common.errors import ConfigError, InvalidNameError, WorkspaceError
+from pitchside_ads.common import paths
+from pitchside_ads.common.errors import ConfigError, InvalidNameError, WorkspaceError
 
 
 def test_odp_home_takes_priority(workspace):
@@ -65,7 +65,7 @@ def test_init_does_not_touch_existing(workspace):
 def test_import_does_not_search(tmp_path):
     """导入时不查找：即使 ODP_HOME 指向无效目录，import 也不会报错。"""
     env = {**os.environ, paths.ENV_HOME: str(tmp_path / "nowhere")}
-    subprocess.run([sys.executable, "-c", "import odplatform.common.paths"], env=env, check=True)
+    subprocess.run([sys.executable, "-c", "import pitchside_ads.common.paths"], env=env, check=True)
 
 
 # ---------------------------------------------------------------- D1：区域表

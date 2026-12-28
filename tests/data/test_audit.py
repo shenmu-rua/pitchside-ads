@@ -3,16 +3,16 @@
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json
-from odplatform.common.run import start_run
-from odplatform.data.core.config import load_dataset_config, parse_dataset_config
-from odplatform.data.core.version import verify_version
-from odplatform.data.pipeline import prepare
-from odplatform.data.reports import distribution
-from odplatform.data.split.service import split_samples
-from odplatform.data.validate.registry import CHECKS
+from pitchside_ads.cli import cli
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.core.config import load_dataset_config, parse_dataset_config
+from pitchside_ads.data.core.version import verify_version
+from pitchside_ads.data.pipeline import prepare
+from pitchside_ads.data.reports import distribution
+from pitchside_ads.data.split.service import split_samples
+from pitchside_ads.data.validate.registry import CHECKS
 
 
 def publish():

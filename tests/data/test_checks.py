@@ -2,10 +2,10 @@
 
 import pytest
 
-from odplatform.common.fingerprint import HashCache
-from odplatform.data.convert.export import export_training
-from odplatform.data.core.model import Box, Obj, Sample, Split
-from odplatform.data.validate.registry import (
+from pitchside_ads.common.fingerprint import HashCache
+from pitchside_ads.data.convert.export import export_training
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.validate.registry import (
     CHECKS,
     Context,
     Exported,
@@ -14,8 +14,8 @@ from odplatform.data.validate.registry import (
     check,
     meta,
 )
-from odplatform.data.validate.runner import run_post
-from odplatform.data.validate.snapshot import take_snapshot
+from pitchside_ads.data.validate.runner import run_post
+from pitchside_ads.data.validate.snapshot import take_snapshot
 
 CLASSES = ("helmet", "head")
 
@@ -176,7 +176,7 @@ def test_duplicates_across_parts_is_leakage(demo_dataset, tmp_path):
 
 def test_run_post_runs_every_post_check(demo_dataset, tmp_path):
     """后置质检执行全部后置检查项，包括跨划分的重复图；前置专用的检查项不参与。"""
-    from odplatform.data.core.config import parse_dataset_config
+    from pitchside_ads.data.core.config import parse_dataset_config
 
     parts = {"site01/cam1_0001.jpg": "val", "site02/portrait.jpg": "test"}
     snapshot, exported = exported_demo(demo_dataset, tmp_path, parts)

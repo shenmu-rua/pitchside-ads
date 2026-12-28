@@ -8,10 +8,10 @@ from random import Random
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.football.event_study import TimedObservation, evaluate_timeline
-from odplatform.football.event_truth import sheet_digest, validate_truth
-from odplatform.football.exposure import Candidate, Observation, Rules
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.event_study import TimedObservation, evaluate_timeline
+from pitchside_ads.football.event_truth import sheet_digest, validate_truth
+from pitchside_ads.football.exposure import Candidate, Observation, Rules
 
 
 def _event(name, start, end, brand="A", placement="left"):

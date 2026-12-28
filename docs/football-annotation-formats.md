@@ -29,7 +29,7 @@ UTF-8，写出带 BOM。表头为 `image,label,x1,y1,x2,y2`，单位为显示方
 
 ```python
 from pathlib import Path
-from odplatform.data.convert.registry import READERS
+from pitchside_ads.data.convert.registry import READERS
 
 source = READERS.get("label_studio")(Path("data/raw/myboards"))
 source.save_decisions(Path("runs/audit/myboards-choices.json"))

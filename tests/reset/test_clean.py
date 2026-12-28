@@ -4,12 +4,12 @@ import os
 
 import pytest
 
-from odplatform.common import paths
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.reset import trash
-from odplatform.reset.clean import move_to_trash
-from odplatform.reset.errors import ProtectedPathError, TrashError
-from odplatform.reset.plan import build_plan
+from pitchside_ads.common import paths
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.reset import trash
+from pitchside_ads.reset.clean import move_to_trash
+from pitchside_ads.reset.errors import ProtectedPathError, TrashError
+from pitchside_ads.reset.plan import build_plan
 
 
 def test_items_move_into_trash_keeping_relative_paths(workspace, make_run):

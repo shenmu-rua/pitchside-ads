@@ -7379,7 +7379,7 @@
           "core_version": {
             "type": "string",
             "title": "Core Version",
-            "description": "核心库 odplatform 的版本"
+            "description": "足球广告分析核心库的版本"
           },
           "current_model": {
             "anyOf": [

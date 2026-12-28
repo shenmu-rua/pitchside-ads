@@ -4,7 +4,7 @@ import importlib.util
 
 import pytest
 
-from odplatform.infer.frames import FrameSourceError, open_source
+from pitchside_ads.infer.frames import FrameSourceError, open_source
 
 
 def test_video_starts_anywhere_and_skips_frames(workspace, fake_cv2):

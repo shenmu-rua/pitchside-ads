@@ -2,7 +2,7 @@
 
 import pytest
 
-from odplatform.infer.frames import FrameSourceError, open_source
+from pitchside_ads.infer.frames import FrameSourceError, open_source
 
 
 def test_camera_applies_resolution_and_reads(fake_cv2):

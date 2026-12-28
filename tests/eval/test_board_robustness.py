@@ -11,14 +11,14 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json, read_jsonl, write_json
-from odplatform.common.fingerprint import fingerprint_folder, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.eval import board_masks
-from odplatform.eval import board_robustness as robust
-from odplatform.football import inference
-from odplatform.models.card import MODEL_JSON, write_card
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json, read_jsonl, write_json
+from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.eval import board_masks
+from pitchside_ads.eval import board_robustness as robust
+from pitchside_ads.football import inference
+from pitchside_ads.models.card import MODEL_JSON, write_card
 
 HERE = Path(__file__).resolve()
 boards = run_path(str(HERE.with_name("test_board_masks.py")))["boards"]

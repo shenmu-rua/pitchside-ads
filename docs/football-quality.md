@@ -10,8 +10,8 @@
 
 ```python
 from dataclasses import asdict
-from odplatform.football.exposure import Rules
-from odplatform.football.registry import STAGES
+from pitchside_ads.football.exposure import Rules
+from pitchside_ads.football.registry import STAGES
 
 measure = STAGES.get("visibility-quality")()
 rules = Rules()

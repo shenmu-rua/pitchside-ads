@@ -6,7 +6,7 @@
 #   uv run odp-api                     启动，默认只监听 127.0.0.1:8000
 #   uv run odp-api openapi             把接口文档写到标准输出（前端据此生成类型）
 #
-# 只依赖核心库 odplatform 和 Web 框架：检测逻辑全部在核心库里，这里只有接口、数据库和图片存放。
+# 只依赖核心库 pitchside-ads 和 Web 框架：检测逻辑全部在核心库里，这里只有接口、数据库和图片存放。
 # 依赖不要手改：在仓库根目录用 uv add --package odp-api <包名>。
 [project]
 name = "odp-api"
@@ -16,7 +16,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.165.0",
-    "odplatform",
+    "pitchside-ads",
     "python-multipart>=0.0.34",
     "uvicorn>=0.55.0",
 ]
@@ -24,13 +24,13 @@ dependencies = [
 # 可选依赖组：用 ONNX 模型时 uv sync --package odp-api --extra onnx。它只是转给核心库的同名组：
 # 用 --package odp-api 安装时，--extra 只认 odp-api 自己声明的组（D10，FR-DP15）
 [project.optional-dependencies]
-onnx = ["odplatform[onnx]"]
+onnx = ["pitchside-ads[onnx]"]
 
 [project.scripts]
 odp-api = "odp_api.app:main"
 
 [tool.uv.sources]
-odplatform = { workspace = true }
+pitchside-ads = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.11.32,<0.12.0"]

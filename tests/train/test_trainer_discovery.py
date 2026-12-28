@@ -13,10 +13,10 @@ def test_trainer_discovery_is_independent_of_entry_point(first):
     # 已经导入过的模块会掩盖循环依赖，须在新解释器中验证。
     code = f"""
 import sys
-import odplatform.train.{first}
-from odplatform.train.registry import TRAINERS
-from odplatform.train.trainers.board_union import BoardUnionTrainer
-from odplatform.train.trainers.board_union_refine import BoardRefinementTrainer
+import pitchside_ads.train.{first}
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.trainers.board_union import BoardUnionTrainer
+from pitchside_ads.train.trainers.board_union_refine import BoardRefinementTrainer
 assert TRAINERS.broken == {{}}, TRAINERS.broken
 assert TRAINERS.get("board-union") is BoardUnionTrainer
 assert TRAINERS.get("board-refine") is BoardRefinementTrainer

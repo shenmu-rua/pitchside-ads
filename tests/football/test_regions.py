@@ -11,15 +11,15 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_yaml
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.analysis import AnalysisConfig, run_analysis
-from odplatform.football.export_verify import digest, verify_bundle
-from odplatform.football.exposure import Rules
-from odplatform.football.media import MediaReader, MediaSample, MediaStats
-from odplatform.football.regions import audit_regions
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_yaml
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.analysis import AnalysisConfig, run_analysis
+from pitchside_ads.football.export_verify import digest, verify_bundle
+from pitchside_ads.football.exposure import Rules
+from pitchside_ads.football.media import MediaReader, MediaSample, MediaStats
+from pitchside_ads.football.regions import audit_regions
+from pitchside_ads.football.registry import STAGES
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")
@@ -534,7 +534,7 @@ def test_audit_closed_on_missing_authorization_or_changed_archive(tmp_path, kind
 
 
 def test_replay_rejects_changed_content_with_a_fresh_output_hash(tmp_path):
-    from odplatform.common.fileio import write_json
+    from pitchside_ads.common.fileio import write_json
 
     options = _bundle(tmp_path)
     result, _ = _audit(options)

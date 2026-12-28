@@ -4,11 +4,11 @@ import importlib.util
 
 import pytest
 
-from odplatform.common.run import start_run
-from odplatform.train.metrics import read_metrics
-from odplatform.train.recipe import parse_recipe
-from odplatform.train.registry import TRAINERS, TrainJob, TrainResult
-from odplatform.train.service import PreflightError, plan_training, run_training
+from pitchside_ads.common.run import start_run
+from pitchside_ads.train.metrics import read_metrics
+from pitchside_ads.train.recipe import parse_recipe
+from pitchside_ads.train.registry import TRAINERS, TrainJob, TrainResult
+from pitchside_ads.train.service import PreflightError, plan_training, run_training
 
 
 def test_trainer_table_runs_fail_fast():
@@ -132,7 +132,7 @@ def test_ultralytics_trains_in_the_run_dir_and_maps_metrics(
 def test_fixed_batch_cannot_silently_shrink(
     dataset_version, fake_ultralytics, workspace, requested, effective
 ):
-    from odplatform.common.errors import ConfigError
+    from pitchside_ads.common.errors import ConfigError
 
     (workspace / "models" / "pretrained" / "yolo11n.pt").write_bytes(b"pretrained")
     fake_ultralytics["effective_batch"] = effective

@@ -36,10 +36,10 @@ from odp_api.football_routes import router as football_router
 from odp_api.limits import BodyLimit
 from odp_api.routes import router
 from odp_api.state import AppState
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import atomic_write_text
-from odplatform.common.logs import add_file_handler, setup_logging
-from odplatform.common.paths import ENV_HOME, area_dir, clear_cache, get_workspace
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import atomic_write_text
+from pitchside_ads.common.logs import add_file_handler, setup_logging
+from pitchside_ads.common.paths import ENV_HOME, area_dir, clear_cache, get_workspace
 
 logger = logging.getLogger(__name__)
 API_PREFIX = "/api/v1"  # IF-APP-01：所有接口以 /api/v1/ 开头
@@ -224,7 +224,7 @@ def _backup_command(args: argparse.Namespace) -> int:
 
 
 def _show_app_logs() -> None:
-    """核心库的日志配置只放行 odplatform 自己的一般信息；Web 后端的一般信息另挂一个处理器写到标准错误。
+    """核心库的日志配置只放行 pitchside_ads 自己的一般信息；Web 后端的一般信息另挂一个处理器写到标准错误。
 
     警告及以上仍交给核心库装好的处理器（标准错误、日志文件），这里只管一般信息，免得同一条警告出现两遍。
     """

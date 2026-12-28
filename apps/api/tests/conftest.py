@@ -12,11 +12,11 @@ import time
 import pytest
 from PIL import Image
 
-from odplatform.common import paths
-from odplatform.common.fingerprint import hash_file
-from odplatform.models.card import ModelCard, write_card
-from odplatform.models.prediction import Detection
-from odplatform.models.predictor import PREDICTORS
+from pitchside_ads.common import paths
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models.card import ModelCard, write_card
+from pitchside_ads.models.prediction import Detection
+from pitchside_ads.models.predictor import PREDICTORS
 
 INSTALLED = all(
     importlib.util.find_spec(name) is not None for name in ("fastapi", "httpx", "odp_api")

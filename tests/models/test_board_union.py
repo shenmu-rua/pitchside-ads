@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.models.board_union import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.models.board_union import (
     ARCH,
     PHASE_ARCH,
     build_network,
@@ -14,7 +14,7 @@ from odplatform.models.board_union import (
     load_network,
     probability_map,
 )
-from odplatform.models.predictor import PREDICTORS, load_predictor
+from pitchside_ads.models.predictor import PREDICTORS, load_predictor
 
 
 def _entry(tmp_path, **kwargs):

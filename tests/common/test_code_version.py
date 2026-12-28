@@ -2,8 +2,8 @@
 
 import hashlib
 
-from odplatform.common.fileio import read_json
-from odplatform.common.run import ENV_CODE_COMMIT, ENV_CODE_LOCK, start_run
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.run import ENV_CODE_COMMIT, ENV_CODE_LOCK, start_run
 
 
 def code_of_a_run() -> dict:

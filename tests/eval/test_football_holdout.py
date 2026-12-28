@@ -9,13 +9,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.common.paths import run_dir
-from odplatform.common.run import start_run
-from odplatform.eval import football_holdout as gate
-from odplatform.eval.football_selection import (
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.common.paths import run_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.eval import football_holdout as gate
+from pitchside_ads.eval.football_selection import (
     ALL_BOARD_GROUPS,
     ALL_LOGO_GROUPS,
     CONTEXT_GROUPS,
@@ -426,7 +426,7 @@ def test_original_21_logo_candidates_cannot_authorize_after_adding_prototypes(
 
 @pytest.mark.parametrize("win", [True, False])
 def test_dense_holdout_binds_both_pairs_and_explicit_policy(workspace, monkeypatch, win):
-    from odplatform.eval.football_selection import finalize_selection, select_board_protocol
+    from pitchside_ads.eval.football_selection import finalize_selection, select_board_protocol
 
     fixture = _setup(monkeypatch)
     doc = fixture.doc

@@ -1,10 +1,10 @@
 """串行推理：取帧、推理、绘制、输出四段各自计时；按每个类别的阈值过滤；使用者叫停时干净地结束。"""
 
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.common.run import start_run
-from odplatform.infer.config import parse_infer_config
-from odplatform.infer.output import OUTPUTS, StopRequested
-from odplatform.infer.service import STAGES, plan_inference, run_serial
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.common.run import start_run
+from pitchside_ads.infer.config import parse_infer_config
+from pitchside_ads.infer.output import OUTPUTS, StopRequested
+from pitchside_ads.infer.service import STAGES, plan_inference, run_serial
 
 
 def config(**changes):
@@ -46,7 +46,7 @@ def test_thresholds_are_applied_per_class(demo_model, labeled_images):
 
 def test_predictor_is_warmed_up_before_timing(demo_model, labeled_images, monkeypatch):
     """准备推理时先预热一次：预测器被调用 5 次，计时的“推理”只有 4 次。"""
-    from odplatform.models.predictors.demo import DemoPredictor
+    from pitchside_ads.models.predictors.demo import DemoPredictor
 
     calls = []
     real = DemoPredictor.predict

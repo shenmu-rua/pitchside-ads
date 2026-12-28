@@ -8,12 +8,12 @@ import sys
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.fileio import read_json
-from odplatform.common.run import start_run
-from odplatform.models.card import read_card
-from odplatform.train.recipe import parse_recipe
-from odplatform.train.service import plan_training, run_training
+from pitchside_ads.cli import cli
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.run import start_run
+from pitchside_ads.models.card import read_card
+from pitchside_ads.train.recipe import parse_recipe
+from pitchside_ads.train.service import plan_training, run_training
 
 
 def train(dataset_version, mlflow=True):

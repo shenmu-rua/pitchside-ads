@@ -19,9 +19,9 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from odp_api.football_acceptance import AcceptanceDenied
 from odp_api.football_store import StoreConflict, StoreNotFound
 from odp_api.schemas import ErrorBody
-from odplatform.common.errors import OdpError, RunNotFoundError
-from odplatform.models.catalog import ExportNotFoundError, ModelNotFoundError
-from odplatform.models.predictor import PredictorUnavailableError
+from pitchside_ads.common.errors import OdpError, RunNotFoundError
+from pitchside_ads.models.catalog import ExportNotFoundError, ModelNotFoundError
+from pitchside_ads.models.predictor import PredictorUnavailableError
 
 logger = logging.getLogger(__name__)
 

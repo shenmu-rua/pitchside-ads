@@ -6,8 +6,8 @@ from copy import deepcopy
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.eval.football_selection import select_board, select_logo
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.eval.football_selection import select_board, select_logo
 
 SEEDS = (42, 137, 2026)
 BOARD = ("ratio4", "ratio2", "boundary", "union", "union_edge")
@@ -207,7 +207,7 @@ EXTRA_LOGO = ("default_n8", "rotation_n8", "strip_n8")
 
 @pytest.mark.parametrize("task", ["board", "logo"])
 def test_final_choice_recomputes_original_and_checks_best_seed(task):
-    from odplatform.eval.football_selection import select_final_board, select_final_logo
+    from pitchside_ads.eval.football_selection import select_final_board, select_final_logo
 
     if task == "board":
         old, new, select = BOARD, EXTRA_BOARD, select_final_board
@@ -241,7 +241,7 @@ def test_final_choice_recomputes_original_and_checks_best_seed(task):
 
 
 def test_refinement_must_be_paired_with_actual_single_channel_parent():
-    from odplatform.eval.football_selection import select_final_board, verify_lineage
+    from pitchside_ads.eval.football_selection import select_final_board, verify_lineage
 
     rows = rows_for(BOARD + EXTRA_BOARD, primary={"union": (0.8, 0.7, 0.71)})
     result = select_final_board(rows)
@@ -265,7 +265,7 @@ CONTEXT = ("native", "native_tilt", "fusion", "fusion_native", "fusion_tilt")
 
 
 def test_context_keeps_both_choices_and_compares_with_second_winner_only():
-    from odplatform.eval.football_selection import select_board_protocol, select_final_board
+    from pitchside_ads.eval.football_selection import select_board_protocol, select_final_board
 
     rows = rows_for(
         BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"),
@@ -302,7 +302,7 @@ def test_context_keeps_both_choices_and_compares_with_second_winner_only():
 
 
 def test_extra_logo_selection_compares_with_second_winner_and_requires_all_seeds():
-    from odplatform.eval.football_selection import (
+    from pitchside_ads.eval.football_selection import (
         LOGO_ADDITIONS,
         select_final_logo,
         select_logo_protocol,
@@ -332,7 +332,7 @@ def test_extra_logo_selection_compares_with_second_winner_and_requires_all_seeds
 
 
 def test_logo_protocol_requires_all_frozen_prototype_pairs_without_reranking_stages():
-    from odplatform.eval.football_selection import select_logo_protocol
+    from pitchside_ads.eval.football_selection import select_logo_protocol
 
     additions = (
         "strip_window_n8",
@@ -368,7 +368,7 @@ def test_logo_protocol_requires_all_frozen_prototype_pairs_without_reranking_sta
     ],
 )
 def test_light_only_challenges_context_winner(primary, secondary, eligible):
-    from odplatform.eval.football_selection import select_board_protocol
+    from pitchside_ads.eval.football_selection import select_board_protocol
 
     rows = rows_for(
         BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"),
@@ -385,7 +385,7 @@ def test_light_only_challenges_context_winner(primary, secondary, eligible):
 
 
 def test_light_source_and_geometry_cannot_leak_across_groups():
-    from odplatform.eval.football_selection import light_conditions, verify_lineage
+    from pitchside_ads.eval.football_selection import light_conditions, verify_lineage
 
     seed = 42
     source = "1" * 64
@@ -417,7 +417,7 @@ def test_light_source_and_geometry_cannot_leak_across_groups():
     ],
 )
 def test_fullhd_is_a_separate_last_stage(primary, secondary, eligible):
-    from odplatform.eval.football_selection import select_board_protocol
+    from pitchside_ads.eval.football_selection import select_board_protocol
 
     rows = rows_for(
         BOARD + EXTRA_BOARD + CONTEXT + ("light", "fullhd"),
@@ -439,7 +439,7 @@ def test_fullhd_is_a_separate_last_stage(primary, secondary, eligible):
 
 
 def test_fullhd_only_changes_size_and_retains_parent_evidence():
-    from odplatform.eval.football_selection import refinement_conditions, verify_lineage
+    from pitchside_ads.eval.football_selection import refinement_conditions, verify_lineage
 
     base = refinement_conditions("fragments")
     full = refinement_conditions("fullhd")

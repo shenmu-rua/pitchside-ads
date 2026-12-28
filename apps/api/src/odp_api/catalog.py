@@ -8,10 +8,10 @@
 from __future__ import annotations
 
 from odp_api.schemas import BackendInfo, ModelInfo
-from odplatform.common.errors import OdpError
-from odplatform.data.core.config import load_dataset_config
-from odplatform.models.catalog import ModelEntry, list_models
-from odplatform.models.predictor import PREDICTORS
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.data.core.config import load_dataset_config
+from pitchside_ads.models.catalog import ModelEntry, list_models
+from pitchside_ads.models.predictor import PREDICTORS
 
 EXPORT_BACKENDS = (("onnx", "onnx"), ("tensorrt", "tensorrt"))  # （导出格式，运行它的预测器）
 THRESHOLD_HINT = "先在验证集上评估并选阈值：odp eval run <模型> --part val，再 odp eval errors <评估> --apply-thresholds"

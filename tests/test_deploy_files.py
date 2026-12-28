@@ -11,8 +11,8 @@ from pathlib import Path
 
 import yaml
 
-from odplatform.common.draw import FONT_CANDIDATES
-from odplatform.common.run import ENV_CODE_COMMIT, ENV_CODE_LOCK
+from pitchside_ads.common.draw import FONT_CANDIDATES
+from pitchside_ads.common.run import ENV_CODE_COMMIT, ENV_CODE_LOCK
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "deploy" / "Dockerfile"

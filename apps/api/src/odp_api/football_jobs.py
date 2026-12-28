@@ -39,11 +39,11 @@ from odp_api.football_reports import (
     text,
 )
 from odp_api.football_store import StoreConflict, StoreError, _json, _safe
-from odplatform.common.fileio import atomic_write_bytes
-from odplatform.common.fingerprint import canonical_json
-from odplatform.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
-from odplatform.football.exposure import Rate, Rules
-from odplatform.football.media import MediaReader, open_media
+from pitchside_ads.common.fileio import atomic_write_bytes
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
+from pitchside_ads.football.exposure import Rate, Rules
+from pitchside_ads.football.media import MediaReader, open_media
 
 _MAX_MS = 3 * 60 * 60 * 1000
 _MAX_FPS = 30

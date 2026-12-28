@@ -33,7 +33,7 @@ def test_private_path_is_rejected() -> None:
 
 def test_manifest_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     blobs = {
-        "src/odplatform/__init__.py": b"__version__ = '0'\n",
+        "src/pitchside_ads/__init__.py": b"__version__ = '0'\n",
         "scripts/package_football_source.py": b"# builder\n",
     }
     oids = {name: "a" * 40 for name in blobs}
@@ -53,7 +53,7 @@ def test_manifest_is_deterministic(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 def test_verify_rejects_extra_member(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     blobs = {
-        "src/odplatform/__init__.py": b"__version__ = '0'\n",
+        "src/pitchside_ads/__init__.py": b"__version__ = '0'\n",
         "scripts/package_football_source.py": b"# builder\n",
     }
     oids = {name: "a" * 40 for name in blobs}

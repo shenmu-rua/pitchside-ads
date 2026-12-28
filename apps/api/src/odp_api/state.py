@@ -13,9 +13,9 @@ from odp_api.config import DEFAULT_ALARM_CLASS, ApiConfig
 from odp_api.db import DB_FILE, Database, api_dir
 from odp_api.detector import Detector
 from odp_api.schemas import CurrentModel
-from odplatform.common.errors import OdpError
-from odplatform.common.paths import get_workspace
-from odplatform.models.catalog import list_models
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.paths import get_workspace
+from pitchside_ads.models.catalog import list_models
 
 logger = logging.getLogger(__name__)
 KEY_MODEL, KEY_BACKEND, KEY_ALARM = "current_model", "current_backend", "alarm_class"

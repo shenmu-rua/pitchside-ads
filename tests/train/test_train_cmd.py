@@ -2,11 +2,11 @@
 
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.fileio import read_json, read_yaml
-from odplatform.common.run import start_run
-from odplatform.common.runs import list_runs
-from odplatform.models.card import read_card
+from pitchside_ads.cli import cli
+from pitchside_ads.common.fileio import read_json, read_yaml
+from pitchside_ads.common.run import start_run
+from pitchside_ads.common.runs import list_runs
+from pitchside_ads.models.card import read_card
 
 DEMO = "dataset: helmet@latest\ntrainer: demo\nframework: {epochs: 3}\ntracking: {mlflow: false}\n"
 

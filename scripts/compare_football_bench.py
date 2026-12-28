@@ -7,13 +7,13 @@ from verify_football_bench import verify as verify_bench
 from verify_football_eval import _check, _run
 from verify_football_eval import verify as verify_validation
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_json, read_yaml
-from odplatform.common.fingerprint import canonical_json, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.common.run import CONFIG_FILE
-from odplatform.football import bench_compare, bench_profile
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_json, read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.common.run import CONFIG_FILE
+from pitchside_ads.football import bench_compare, bench_profile
 
 
 def _record(ref, stages):

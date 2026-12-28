@@ -2,9 +2,9 @@
 
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.run import start_run
-from odplatform.common.runs import latest_run, lineage, list_runs
+from pitchside_ads.cli import cli
+from pitchside_ads.common.run import start_run
+from pitchside_ads.common.runs import latest_run, lineage, list_runs
 
 
 def test_lineage_walks_inputs_up_to_the_raw_data(trained_model, dataset_version):

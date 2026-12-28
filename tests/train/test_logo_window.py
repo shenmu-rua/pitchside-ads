@@ -21,8 +21,8 @@ else:
     from ultralytics.utils.instance import Instances
     from ultralytics.utils.ops import resample_segments, segments2boxes
 
-    from odplatform.train.logo_strip import LogoStripTrainer
-    from odplatform.train.logo_window import DonorWindow, LogoWindowTrainer, _splits
+    from pitchside_ads.train.logo_strip import LogoStripTrainer
+    from pitchside_ads.train.logo_window import DonorWindow, LogoWindowTrainer, _splits
 
 
 def _sample(centers=(70, 250), side=72, angle=8.0, height=80):

@@ -6,14 +6,14 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.cli.football_feedback import main
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.export_verify import digest
-from odplatform.football.exposure import Candidate, Observation, Review, Rules
-from odplatform.football.feedback import collect_feedback, read_pool
-from odplatform.football.registry import STAGES
+from pitchside_ads.cli.football_feedback import main
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.export_verify import digest
+from pitchside_ads.football.exposure import Candidate, Observation, Review, Rules
+from pitchside_ads.football.feedback import collect_feedback, read_pool
+from pitchside_ads.football.registry import STAGES
 
 
 def _package(root, *, missing=False, source_kind="file", exclude=True, duplicate=False):
@@ -102,7 +102,7 @@ def _package(root, *, missing=False, source_kind="file", exclude=True, duplicate
 
 @pytest.fixture(autouse=True)
 def _skip_optional_pdf(monkeypatch):
-    monkeypatch.setattr("odplatform.football.export.write_pdf", lambda *_: "合成样例，无 PDF")
+    monkeypatch.setattr("pitchside_ads.football.export.write_pdf", lambda *_: "合成样例，无 PDF")
 
 
 @pytest.fixture(scope="module")
@@ -110,7 +110,7 @@ def _example(tmp_path_factory):
     from pytest import MonkeyPatch
 
     with MonkeyPatch.context() as patch:
-        patch.setattr("odplatform.football.export.write_pdf", lambda *_: "单位测试")
+        patch.setattr("pitchside_ads.football.export.write_pdf", lambda *_: "单位测试")
         return _package(tmp_path_factory.mktemp("case"))
 
 

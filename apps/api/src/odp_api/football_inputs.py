@@ -16,9 +16,9 @@ from typing import BinaryIO
 from odp_api.config import MAX_IMAGE_BYTES, MB
 from odp_api.errors import ApiError
 from odp_api.storage import check_image
-from odplatform.common.errors import OdpError
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.media import _check_file, stream_source
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.media import _check_file, stream_source
 
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi")
 IMAGE_EXT = (".jpg", ".jpeg", ".png")

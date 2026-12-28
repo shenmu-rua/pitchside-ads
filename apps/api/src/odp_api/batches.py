@@ -29,7 +29,7 @@ from odp_api.records import detect_and_record, now
 from odp_api.schemas import BatchCreated, BatchItem, BatchStatus
 from odp_api.state import AppState
 from odp_api.storage import display_name, new_id
-from odplatform.common.errors import OdpError
+from pitchside_ads.common.errors import OdpError
 
 logger = logging.getLogger(__name__)
 IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")

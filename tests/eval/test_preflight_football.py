@@ -10,14 +10,14 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common import run
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_yaml, write_yaml
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.common.paths import area_dir, runs_dir
-from odplatform.eval import board_masks, board_negatives, football_holdout, logo_obb
-from odplatform.football import bench, inference
-from odplatform.models.card import write_card
+from pitchside_ads.common import run
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_yaml, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.common.paths import area_dir, runs_dir
+from pitchside_ads.eval import board_masks, board_negatives, football_holdout, logo_obb
+from pitchside_ads.football import bench, inference
+from pitchside_ads.models.card import write_card
 
 HERE = Path(__file__).resolve()
 boards = run_path(str(HERE.with_name("test_board_masks.py")))["boards"]

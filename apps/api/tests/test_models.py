@@ -14,7 +14,7 @@ def start():
 
 
 def test_simulated_training_is_not_selected_automatically(workspace, make_model):
-    from odplatform.models.card import write_card
+    from pitchside_ads.models.card import write_card
 
     real = make_model(OLD, predictor="api-stub", aliases=())
     synthetic = make_model(NEW, aliases=())

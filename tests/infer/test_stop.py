@@ -4,8 +4,8 @@ import threading
 import time
 from types import SimpleNamespace
 
-from odplatform.infer.frames import open_source
-from odplatform.infer.pipeline import run_pipeline
+from pitchside_ads.infer.frames import open_source
+from pitchside_ads.infer.pipeline import run_pipeline
 
 
 def live_plan(params):

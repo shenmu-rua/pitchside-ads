@@ -29,9 +29,9 @@ from pathlib import Path, PurePosixPath
 
 from odp_api.db import DB_FILE, SCHEMA_VERSION, Database, api_dir
 from odp_api.storage import IMAGES_DIR
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import atomic_write_text, read_json, write_json
-from odplatform.common.paths import get_workspace
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import atomic_write_text, read_json, write_json
+from pitchside_ads.common.paths import get_workspace
 
 logger = logging.getLogger(__name__)
 BACKUP_PREFIX = "odp-api-"
@@ -124,7 +124,7 @@ def create_backup(out_dir: Path, *, now: datetime | None = None) -> BackupInfo:
             {
                 "format": FORMAT,
                 "app_version": version("odp-api"),
-                "core_version": version("odplatform"),
+                "core_version": version("pitchside-ads"),
                 "schema_version": schema,
                 "records": records,
                 "images": len(files) - 1,

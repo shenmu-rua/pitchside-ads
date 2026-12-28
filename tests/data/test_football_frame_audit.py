@@ -7,16 +7,16 @@ import random
 import pytest
 from PIL import Image, ImageDraw, ImageFilter
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import fingerprint_of
-from odplatform.data.core.config import parse_dataset_config
-from odplatform.data.core.frame_quality import Signature, SimilarFrames, measure
-from odplatform.data.core.model import Box, Obj, Sample, Split
-from odplatform.data.pipeline import reconcile_config, settings_of
-from odplatform.data.validate.cache import ConclusionCache
-from odplatform.data.validate.registry import CHECKS, Context, Exported
-from odplatform.data.validate.runner import run_pre
-from odplatform.data.validate.snapshot import take_snapshot
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.data.core.config import parse_dataset_config
+from pitchside_ads.data.core.frame_quality import Signature, SimilarFrames, measure
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.pipeline import reconcile_config, settings_of
+from pitchside_ads.data.validate.cache import ConclusionCache
+from pitchside_ads.data.validate.registry import CHECKS, Context, Exported
+from pitchside_ads.data.validate.runner import run_pre
+from pitchside_ads.data.validate.snapshot import take_snapshot
 
 
 def _config(**checks):

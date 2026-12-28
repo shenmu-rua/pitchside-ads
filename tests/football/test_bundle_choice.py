@@ -6,14 +6,14 @@ from runpy import run_path
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.eval import football_holdout as holdout
-from odplatform.eval.football_selection import PROTOTYPE_GROUPS, finalize_selection
-from odplatform.football import bundle
-from odplatform.models.board_context import ARCH
-from odplatform.models.card import ModelCard, write_card
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.eval import football_holdout as holdout
+from pitchside_ads.eval.football_selection import PROTOTYPE_GROUPS, finalize_selection
+from pitchside_ads.football import bundle
+from pitchside_ads.models.board_context import ARCH
+from pitchside_ads.models.card import ModelCard, write_card
 
 fixture = run_path(str(Path(__file__).parents[1] / "eval/test_football_holdout.py"))["_setup"]
 

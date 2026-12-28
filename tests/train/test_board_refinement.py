@@ -2,9 +2,9 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.train.board_optim import union_loss
-from odplatform.train.board_refinement import RefinementObjective, fragment_mask, geometry
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.train.board_optim import union_loss
+from pitchside_ads.train.board_refinement import RefinementObjective, fragment_mask, geometry
 
 
 def test_area_and_radius_round_independently():

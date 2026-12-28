@@ -11,12 +11,12 @@ from tempfile import TemporaryDirectory
 import click
 from PIL import Image
 
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import atomic_write_text, read_yaml, write_json
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.common.paths import area_dir, raw_source_dir
-from odplatform.data.core.model import PARTS
-from odplatform.data.core.tasks import is_rectangle
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import atomic_write_text, read_yaml, write_json
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.common.paths import area_dir, raw_source_dir
+from pitchside_ads.data.core.model import PARTS
+from pitchside_ads.data.core.tasks import is_rectangle
 
 DATASET = "football-logo-ee"
 SOURCE = "https://huggingface.co/datasets/SimulaMet-HOST/ExposureEngine"

@@ -9,14 +9,14 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.cli.football_round import main
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.data.convert import annotation_round as rounds
-from odplatform.data.convert.registry import READERS
-from odplatform.football.export_verify import digest
-from odplatform.models.prediction import Detection
+from pitchside_ads.cli.football_round import main
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.data.convert import annotation_round as rounds
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.football.export_verify import digest
+from pitchside_ads.models.prediction import Detection
 
 
 def _json(path):

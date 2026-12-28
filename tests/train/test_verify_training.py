@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.fileio import append_csv_row
-from odplatform.train.metrics import append_epoch
-from odplatform.train.trainers.yolo import METRIC_KEYS
+from pitchside_ads.common.fileio import append_csv_row
+from pitchside_ads.train.metrics import append_epoch
+from pitchside_ads.train.trainers.yolo import METRIC_KEYS
 
 audit = run_path(str(Path(__file__).resolve().parents[2] / "scripts" / "verify_training.py"))
 
@@ -81,7 +81,7 @@ def test_refuse_changed_runtime_settings(key, value):
 
 
 def test_boundary_hook_evidence_must_match_recipe(tmp_path):
-    from odplatform.common.fileio import write_json
+    from pitchside_ads.common.fileio import write_json
 
     check = audit["_check_boundary"]
     params = {"model": "yolo11s-seg.pt"}
@@ -113,9 +113,9 @@ def test_boundary_hook_evidence_must_match_recipe(tmp_path):
     "change", [None, "step", "wrong_tie", "count", "loss", "device", "arch", "source"]
 )
 def test_union_validation_and_history(tmp_path, change):
-    from odplatform.common.fileio import write_json
-    from odplatform.models.board_union import ARCH
-    from odplatform.train.trainers.board_union import DEFAULTS
+    from pitchside_ads.common.fileio import write_json
+    from pitchside_ads.models.board_union import ARCH
+    from pitchside_ads.train.trainers.board_union import DEFAULTS
 
     details = {"model": "yolo11s-seg.pt"}
     framework = {
@@ -200,7 +200,7 @@ def test_union_validation_and_history(tmp_path, change):
 
 
 def test_logo_guard_checks_actual_augmented_samples(tmp_path):
-    from odplatform.common.fileio import write_json
+    from pitchside_ads.common.fileio import write_json
 
     args = dict(
         task="obb",
@@ -280,7 +280,7 @@ def test_logo_guard_checks_actual_augmented_samples(tmp_path):
     [(960, [544, 960]), (1536, [864, 1536]), (1920, [1088, 1920])],
 )
 def test_union_shape_from_train_and_val_only(imgsz, shape):
-    from odplatform.data.core.model import Sample, Split
+    from pitchside_ads.data.core.model import Sample, Split
 
     check = audit["_check_union_shape"]
     split = Split("manual", {}, {"a.png": "train", "b.png": "val", "c.png": "test"})
@@ -339,8 +339,8 @@ def test_checked_refinement_counts_have_correct_area_and_bounds():
 
 @pytest.mark.parametrize("fusion, phase", [(False, True), (True, True), (True, False)])
 def test_audit_semantic_counts_and_identity(tmp_path, monkeypatch, fusion, phase):
-    from odplatform.common.fingerprint import hash_file
-    from odplatform.models import dino_features as features
+    from pitchside_ads.common.fingerprint import hash_file
+    from pitchside_ads.models import dino_features as features
 
     check = audit["_context_counts"]
     assert audit["AUDITORS"]["board_context"] is audit["_context_evidence"]
@@ -386,8 +386,8 @@ def test_audit_semantic_counts_and_identity(tmp_path, monkeypatch, fusion, phase
 
 def test_detects_drift_even_when_saved_digest_is_correct(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
-    from odplatform.common.fingerprint import hash_file
-    from odplatform.models import dino_features as features
+    from pitchside_ads.common.fingerprint import hash_file
+    from pitchside_ads.models import dino_features as features
 
     check = audit["_context_counts"]
     monkeypatch.setitem(check.__globals__, "pretrained_dir", lambda: tmp_path)
@@ -416,7 +416,7 @@ def test_detects_drift_even_when_saved_digest_is_correct(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("bad", ["missing", "type", "test", "train", "val", "yaml"])
 def test_temporary_copy_is_bound_to_two_published_parts(tmp_path, bad):
-    from odplatform.common.fingerprint import fingerprint_folder, hash_file
+    from pitchside_ads.common.fingerprint import fingerprint_folder, hash_file
 
     path = tmp_path / "data.yaml"
     path.write_bytes(b"test-only-config")

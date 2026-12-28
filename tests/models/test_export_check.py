@@ -2,12 +2,12 @@
 
 import pytest
 
-from odplatform.common.fingerprint import hash_file
-from odplatform.models.card import write_card
-from odplatform.models.catalog import add_export, find_model
-from odplatform.models.exporter import EXPORTERS, check_export, compare_predictions
-from odplatform.models.prediction import Detection
-from odplatform.models.predictor import PREDICTORS
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models.card import write_card
+from pitchside_ads.models.catalog import add_export, find_model
+from pitchside_ads.models.exporter import EXPORTERS, check_export, compare_predictions
+from pitchside_ads.models.prediction import Detection
+from pitchside_ads.models.predictor import PREDICTORS
 
 
 def test_compare_predictions_by_hand():

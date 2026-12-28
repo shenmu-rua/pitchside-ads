@@ -7,10 +7,10 @@ import types
 import pytest
 from PIL import Image
 
-from odplatform.models.catalog import find_model
-from odplatform.models.predictor import load_predictor
-from odplatform.models.predictors.demo import label_path
-from odplatform.models.predictors.yolo import ClassMismatchError
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.predictor import load_predictor
+from pitchside_ads.models.predictors.demo import label_path
+from pitchside_ads.models.predictors.yolo import ClassMismatchError
 
 
 def yolo_images(folder, n=6):
@@ -63,7 +63,7 @@ def test_registry_lists_predictors(workspace):
     """odp registry list predictors：列出预测器，以及依赖装没装。"""
     from click.testing import CliRunner
 
-    from odplatform.cli import cli
+    from pitchside_ads.cli import cli
 
     result = CliRunner().invoke(cli, ["registry", "list", "predictors"])
     assert result.exit_code == 0 and "demo" in result.stdout
@@ -134,7 +134,7 @@ def test_predictors_accept_images_in_memory(make_model, monkeypatch, tmp_path):
 @pytest.mark.parametrize("index", [-1, 2, 0.5, None, True, "0", float("nan"), float("inf")])
 @pytest.mark.parametrize("kind", ["detect", "obb", "segment"])
 def test_ultralytics_does_not_coerce_invalid_output_class(index, kind, tmp_path):
-    from odplatform.models.predictors.yolo import UltralyticsPredictor
+    from pitchside_ads.models.predictors.yolo import UltralyticsPredictor
 
     stub = types.SimpleNamespace
     entry = stub(weights=tmp_path / "stub.pt", card=stub(classes=["a", "b"], imgsz=64))

@@ -7,10 +7,10 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fingerprint import hash_file
-from odplatform.models import board_context, board_union, dino_features
-from odplatform.train.registry import TRAINERS
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models import board_context, board_union, dino_features
+from pitchside_ads.train.registry import TRAINERS
 
 smoke = run_path(str(Path(__file__).resolve().parents[2] / "scripts/smoke_board_context.py"))
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-from odplatform.cli.table import display_width, format_table, human_size
+from pitchside_ads.cli.table import display_width, format_table, human_size
 
 
 def test_display_width_counts_wide_characters_twice():

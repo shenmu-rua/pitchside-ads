@@ -12,8 +12,8 @@
 ## 输入与结果
 
 ```python
-from odplatform.football.analysis import AnalysisConfig, run_analysis
-from odplatform.football.exposure import Rules
+from pitchside_ads.football.analysis import AnalysisConfig, run_analysis
+from pitchside_ads.football.exposure import Rules
 
 result = run_analysis(
     source=video_path,

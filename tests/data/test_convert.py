@@ -3,17 +3,17 @@
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.errors import ConfigError, NotRegisteredError
-from odplatform.common.fileio import read_json
-from odplatform.data.convert.registry import READERS, WRITERS
-from odplatform.data.convert.service import (
+from pitchside_ads.cli import cli
+from pitchside_ads.common.errors import ConfigError, NotRegisteredError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.data.convert.registry import READERS, WRITERS
+from pitchside_ads.data.convert.service import (
     convert_dataset,
     new_dataset_config,
     read_source,
 )
-from odplatform.data.core.config import load_dataset_config
-from odplatform.data.core.manifest import read_manifest
+from pitchside_ads.data.core.config import load_dataset_config
+from pitchside_ads.data.core.manifest import read_manifest
 
 
 def test_convert_writes_manifest_and_target(workspace, raw_voc):

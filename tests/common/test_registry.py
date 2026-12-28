@@ -4,8 +4,8 @@ from typing import Literal
 
 import pytest
 
-from odplatform.common.errors import ConfigError, InvalidNameError, NotRegisteredError
-from odplatform.common.registry import Registry, import_all
+from pitchside_ads.common.errors import ConfigError, InvalidNameError, NotRegisteredError
+from pitchside_ads.common.registry import Registry, import_all
 
 
 def make_demo():

@@ -10,7 +10,7 @@ from runpy import run_path
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
 
 
 @pytest.mark.parametrize("failure", [False, True])

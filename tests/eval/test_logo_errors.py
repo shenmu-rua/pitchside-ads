@@ -8,14 +8,14 @@ from runpy import run_path
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_yaml, write_yaml
-from odplatform.common.run import start_run
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.eval.football_selection import SEEDS
-from odplatform.eval.logo_errors import _assign, compare, diagnose, validation_transfer
-from odplatform.eval.logo_obb import _best_f1, _match, _summarize, evaluate_logo_obb
-from odplatform.models.card import write_card
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_yaml, write_yaml
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.eval.football_selection import SEEDS
+from pitchside_ads.eval.logo_errors import _assign, compare, diagnose, validation_transfer
+from pitchside_ads.eval.logo_obb import _best_f1, _match, _summarize, evaluate_logo_obb
+from pitchside_ads.models.card import write_card
 
 pytest.importorskip("cv2")
 HERE = Path(__file__).resolve()

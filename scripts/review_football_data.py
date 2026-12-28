@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import click
 
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import write_json
-from odplatform.common.naming import check_name
-from odplatform.common.paths import get_workspace, raw_source_dir
-from odplatform.common.run import start_run
-from odplatform.data.convert.registry import READERS
-from odplatform.eval.football_holdout import BOARD, LOGO
-from odplatform.football.registry import STAGES
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.naming import check_name
+from pitchside_ads.common.paths import get_workspace, raw_source_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.eval.football_holdout import BOARD, LOGO
+from pitchside_ads.football.registry import STAGES
 
 
 @click.group()

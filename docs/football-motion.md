@@ -67,7 +67,7 @@ uv run --no-sync python scripts/compare_football_tracks.py --bundle $bundle --ma
 
 ## 复现和限制
 
-入口为 `odplatform.football.track_comparison.compare_tracks(video_id, frames, truth=None)`。逐帧输入 `TrackFrame`，候选使用现有 `TrackCandidate`。内存中的真值也接受 `TrackFrame`，其中 `candidate_id` 表示人工目标身份，质量字段不参与评价。若只需要单路关联，可从 `STAGES.get("motion-tracks")` 构建实例并逐帧调用，`motion=False` 可关闭外推。框架的分析入口继续使用 `brand-tracks`。
+入口为 `pitchside_ads.football.track_comparison.compare_tracks(video_id, frames, truth=None)`。逐帧输入 `TrackFrame`，候选使用现有 `TrackCandidate`。内存中的真值也接受 `TrackFrame`，其中 `candidate_id` 表示人工目标身份，质量字段不参与评价。若只需要单路关联，可从 `STAGES.get("motion-tracks")` 构建实例并逐帧调用，`motion=False` 可关闭外推。框架的分析入口继续使用 `brand-tracks`。
 
 ```powershell
 uv run --no-sync pytest -q tests/football/test_track_comparison.py tests/football/test_tracks.py

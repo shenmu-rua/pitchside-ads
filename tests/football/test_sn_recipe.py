@@ -3,8 +3,8 @@
 from pathlib import Path
 from shutil import copytree
 
-from odplatform.data.core.config import load_dataset_config
-from odplatform.train.recipe import load_recipe
+from pitchside_ads.data.core.config import load_dataset_config
+from pitchside_ads.train.recipe import load_recipe
 
 
 def test_real_recipe_matches_published_data(workspace):

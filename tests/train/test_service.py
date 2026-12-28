@@ -2,14 +2,14 @@
 
 import pytest
 
-from odplatform.common.fileio import read_json, read_yaml
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.run import start_run
-from odplatform.data.core.version import verify_version
-from odplatform.models.card import read_card
-from odplatform.train.metrics import read_metrics
-from odplatform.train.recipe import parse_recipe
-from odplatform.train.service import PreflightError, plan_training, run_training
+from pitchside_ads.common.fileio import read_json, read_yaml
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.core.version import verify_version
+from pitchside_ads.models.card import read_card
+from pitchside_ads.train.metrics import read_metrics
+from pitchside_ads.train.recipe import parse_recipe
+from pitchside_ads.train.service import PreflightError, plan_training, run_training
 
 DEMO = {
     "dataset": "helmet",
@@ -70,7 +70,7 @@ def test_training_records_config_overrides_and_inputs(dataset_version):
 
 def test_training_uses_a_copy_and_leaves_the_version_untouched(dataset_version, monkeypatch):
     """训练用导出目录的独立副本：训练框架往数据目录里写缓存，数据集版本照样核对通过。"""
-    from odplatform.train.registry import TRAINERS
+    from pitchside_ads.train.registry import TRAINERS
 
     demo = TRAINERS.get("demo")
     real_train = demo.train
@@ -110,8 +110,8 @@ def test_successful_training_writes_the_model_card(dataset_version):
 def test_temporary_training_copy_is_isolated_no_test_and_local_cleanup(
     dataset_version, monkeypatch, fail, per_recipe
 ):
-    from odplatform.common.fingerprint import fingerprint_folder
-    from odplatform.train.registry import TRAINERS
+    from pitchside_ads.common.fingerprint import fingerprint_folder
+    from pitchside_ads.train.registry import TRAINERS
 
     plan = plan_training(recipe())
     original = plan.job.data_yaml.parent
@@ -158,7 +158,7 @@ def test_temporary_training_copy_is_isolated_no_test_and_local_cleanup(
 
 
 def test_logo_temp_copy_does_not_change_other_yolo_recipes():
-    from odplatform.train.registry import TRAINERS
+    from pitchside_ads.train.registry import TRAINERS
 
     trainer = TRAINERS.get("ultralytics")
     assert trainer(optimizer_trace=True).temporary_train_val is True

@@ -8,17 +8,17 @@ import statistics
 
 import pytest
 
-from odplatform.common import paths
-from odplatform.common.errors import ConfigError, RunNotFoundError
-from odplatform.common.fileio import read_json, write_json, write_yaml
-from odplatform.common.fingerprint import fingerprint_of, hash_file, short_id
-from odplatform.data.core.fingerprints import processed_fingerprint
-from odplatform.eval import board_masks, logo_obb
-from odplatform.football import experiment_records as source
-from odplatform.football.experiment_records import BOARD, LOGO, SMOKE, Records
-from odplatform.football.experiments import FootballExperiments
-from odplatform.train.metrics import append_epoch
-from odplatform.train.recipe import parse_recipe
+from pitchside_ads.common import paths
+from pitchside_ads.common.errors import ConfigError, RunNotFoundError
+from pitchside_ads.common.fileio import read_json, write_json, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file, short_id
+from pitchside_ads.data.core.fingerprints import processed_fingerprint
+from pitchside_ads.eval import board_masks, logo_obb
+from pitchside_ads.football import experiment_records as source
+from pitchside_ads.football.experiment_records import BOARD, LOGO, SMOKE, Records
+from pitchside_ads.football.experiments import FootballExperiments
+from pitchside_ads.train.metrics import append_epoch
+from pitchside_ads.train.recipe import parse_recipe
 
 _PRIVATE = "internal-value-do-not-return"
 _STAMP = "2026-12-20T07:05:00+08:00"

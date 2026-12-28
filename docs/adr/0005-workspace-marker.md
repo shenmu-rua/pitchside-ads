@@ -11,7 +11,7 @@
 - 工作区根目录放标记文件 `odp-workspace.yaml`，同时作为工作区配置。
 - 定位顺序：环境变量 `ODP_HOME`（指向的目录没有标记即报错）；否则从 `paths.py` 所在位置逐级向上查找。
 - 导入时不查找，第一次调用 `get_workspace()` 时才查找，结果按 `ODP_HOME` 的值缓存。
-- 全项目只有 `odplatform.common.paths` 知道目录结构。仓库根目录就是工作区，标记文件提交进 git。
+- 全项目只有 `pitchside_ads.common.paths` 知道目录结构。仓库根目录就是工作区，标记文件提交进 git。
 
 ## 备选方案
 - 从当前目录向上查找（与 git 相同）：在 IDE 中工作目录设置不当时会找不到。

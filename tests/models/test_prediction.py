@@ -2,7 +2,7 @@
 
 import pytest
 
-from odplatform.models.prediction import Detection
+from pitchside_ads.models.prediction import Detection
 
 
 def test_detection_rounds_and_round_trips():

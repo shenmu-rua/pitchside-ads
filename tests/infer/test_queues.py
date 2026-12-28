@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from odplatform.infer.queues import END, StageQueue, Stopped
+from pitchside_ads.infer.queues import END, StageQueue, Stopped
 
 
 def test_realtime_drops_the_oldest():

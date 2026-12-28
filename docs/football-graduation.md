@@ -18,7 +18,7 @@
 | 暂缓 | 0 | 6 | 受优先级、设备或研究价值限制推后 |
 | 不适用 | 0 | 2 | 与足球广告核验无关，保留编号说明边界 |
 
-P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据质量，P2 为可选研究。课程平台能力不计入原创。组件通过独立测试后，桌面交互和真实验收仍分别登记。命令和目录相对工程根目录，common、data、train、models、eval、infer、football 和 cli 模块前加 src/odplatform/。
+P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据质量，P2 为可选研究。课程平台能力不计入原创。组件通过独立测试后，桌面交互和真实验收仍分别登记。命令和目录相对工程根目录，common、data、train、models、eval、infer、football 和 cli 模块前加 src/pitchside_ads/。
 
 ## 实验与使用限制
 
@@ -191,16 +191,16 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 
 | 表 | 符号 | 登记数 | 输入与输出 | 检查重点 | 位置 | 回归入口 | 依赖提示 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| readers | READERS | 8 | 源目录与缺标策略 → SourceData | 保留样本身份、类别、坐标与缺标状态。多份人工结果须指定有效版本 | src/odplatform/data/convert/registry.py | tests/data/test_convert.py | 依赖探测通过 |
-| writers | WRITERS | 5 | 标准样本 → 目标格式文件 | 读写往返核对类别、坐标和空标签。无法表达的几何须拒绝或显式说明损失 | src/odplatform/data/convert/registry.py | tests/data/test_round_trip.py | 依赖探测通过 |
-| splitters | SPLITTERS | 8 | 样本与划分配置 → 三份样本清单 | 整场分配，冻结清单不得暗改。核对原始划分及跨集比赛交集 | src/odplatform/data/split/registry.py | tests/data/test_registry_cmd.py | 依赖探测通过 |
-| checks | CHECKS | 10 | 样本集 → 质检发现与处理记录 | 收集模式保留多项问题、触发参数、跳过原因与处置前后计数 | src/odplatform/data/validate/registry.py | tests/data/test_registry_cmd.py | 依赖探测通过 |
-| trainers | TRAINERS | 5 | 固定版本、模型及配方 → 权重与逐轮指标 | 真实与模拟分开。版本、权重、任务不符即拒绝，原件不受训练修改影响 | src/odplatform/train/registry.py | tests/train/test_trainers.py | 依赖探测通过 |
-| predictors | PREDICTORS | 6 | 权重、类别及输入 → 预测器 | 校验形状及类别顺序，保留掩膜或四角点。缺少推理依赖须给出明确原因 | src/odplatform/models/predictor.py | tests/models/test_predictors.py | tensorrt 缺 tensorrt |
-| exporters | EXPORTERS | 2 | 模型卡与参数 → 可部署产物 | 检查支持任务和后端依赖。逐类、逐坐标的一致性与实机速度另行验收 | src/odplatform/models/exporter.py | tests/models/test_exporter.py | onnx 缺 onnx、onnxslim。tensorrt 缺 tensorrt |
-| sources | FRAME_SOURCES | 5 | 源配置 → 可停止的帧序列 | 区分文件、实时源及断流。足球任务另由 media-sampler 记录 PTS、缺口与切镜 | src/odplatform/infer/frames.py | tests/infer/test_frames.py | 依赖探测通过 |
-| outputs | OUTPUTS | 4 | 推理帧与目标配置 → 结果文件或显示输出 | 核对输出数量与停止时资源释放。足球验收包另由领域导出器生成 | src/odplatform/infer/output.py | tests/infer/test_outputs.py | 依赖探测通过 |
-| football | STAGES | 12 | 业务数据与规则 → 领域阶段结果 | 核对阶段输入、错误和边界，经注册表构造。阶段缺失时保留未执行状态 | src/odplatform/football/registry.py | tests/football/test_framework.py | 依赖探测通过 |
+| readers | READERS | 8 | 源目录与缺标策略 → SourceData | 保留样本身份、类别、坐标与缺标状态。多份人工结果须指定有效版本 | src/pitchside_ads/data/convert/registry.py | tests/data/test_convert.py | 依赖探测通过 |
+| writers | WRITERS | 5 | 标准样本 → 目标格式文件 | 读写往返核对类别、坐标和空标签。无法表达的几何须拒绝或显式说明损失 | src/pitchside_ads/data/convert/registry.py | tests/data/test_round_trip.py | 依赖探测通过 |
+| splitters | SPLITTERS | 8 | 样本与划分配置 → 三份样本清单 | 整场分配，冻结清单不得暗改。核对原始划分及跨集比赛交集 | src/pitchside_ads/data/split/registry.py | tests/data/test_registry_cmd.py | 依赖探测通过 |
+| checks | CHECKS | 10 | 样本集 → 质检发现与处理记录 | 收集模式保留多项问题、触发参数、跳过原因与处置前后计数 | src/pitchside_ads/data/validate/registry.py | tests/data/test_registry_cmd.py | 依赖探测通过 |
+| trainers | TRAINERS | 5 | 固定版本、模型及配方 → 权重与逐轮指标 | 真实与模拟分开。版本、权重、任务不符即拒绝，原件不受训练修改影响 | src/pitchside_ads/train/registry.py | tests/train/test_trainers.py | 依赖探测通过 |
+| predictors | PREDICTORS | 6 | 权重、类别及输入 → 预测器 | 校验形状及类别顺序，保留掩膜或四角点。缺少推理依赖须给出明确原因 | src/pitchside_ads/models/predictor.py | tests/models/test_predictors.py | tensorrt 缺 tensorrt |
+| exporters | EXPORTERS | 2 | 模型卡与参数 → 可部署产物 | 检查支持任务和后端依赖。逐类、逐坐标的一致性与实机速度另行验收 | src/pitchside_ads/models/exporter.py | tests/models/test_exporter.py | onnx 缺 onnx、onnxslim。tensorrt 缺 tensorrt |
+| sources | FRAME_SOURCES | 5 | 源配置 → 可停止的帧序列 | 区分文件、实时源及断流。足球任务另由 media-sampler 记录 PTS、缺口与切镜 | src/pitchside_ads/infer/frames.py | tests/infer/test_frames.py | 依赖探测通过 |
+| outputs | OUTPUTS | 4 | 推理帧与目标配置 → 结果文件或显示输出 | 核对输出数量与停止时资源释放。足球验收包另由领域导出器生成 | src/pitchside_ads/infer/output.py | tests/infer/test_outputs.py | 依赖探测通过 |
+| football | STAGES | 12 | 业务数据与规则 → 领域阶段结果 | 核对阶段输入、错误和边界，经注册表构造。阶段缺失时保留未执行状态 | src/pitchside_ads/football/registry.py | tests/football/test_framework.py | 依赖探测通过 |
 
 共发现 65 个组件。可用 uv run --no-sync odp registry doctor 核对全部十张表，按表执行 uv run --no-sync odp registry list football 查看实际组件。用 uv run --no-sync odp registry check football-board-sn 和 football-logo-ee 验证两份数据配置。
 

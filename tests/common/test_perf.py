@@ -4,9 +4,9 @@ import time
 
 import pytest
 
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.common.perf import benchmark, format_seconds, summarize_perf, timed, timer
-from odplatform.common.run import start_run
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.common.perf import benchmark, format_seconds, summarize_perf, timed, timer
+from pitchside_ads.common.run import start_run
 
 
 def test_timer_measures_and_marks_failure():

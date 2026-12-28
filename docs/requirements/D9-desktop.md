@@ -18,7 +18,7 @@
 现场安全员要一个点一下就能用的软件：选相机、选模型、点开始，画面里出现中文标签，有人没戴安全帽时明显地提醒。
 他不会用命令行，工地经常断网，相机接在这台电脑上。
 
-到 D8 为止，平台的一切都在核心库 `odplatform` 里：帧源、预测器、绘制、流水线、阈值、运行记录。桌面端不应该再写一遍推理，
+到 D8 为止，平台的一切都在核心库 `pitchside_ads` 里：帧源、预测器、绘制、流水线、阈值、运行记录。桌面端不应该再写一遍推理，
 而是套在核心库外面的又一个薄壳，和命令行 `odp` 平级（ADR 0031）。同一张图，从命令行进来和从桌面端进来，结果必须完全一样。
 
 ## 2. 目标
@@ -52,7 +52,7 @@ uv 工作区；架构测试；ADR 0031、0032。
 
 | 编号 | 级别 | 需求 | SRS |
 | --- | --- | --- | --- |
-| FR-D1 | M | **前置改动（核心库）**：在 `odplatform.common.paths.AREAS` 登记区域 `var/`（应用私有运行数据，不可清理，不按数据集分），加进 `.gitignore`；`odp reset` 默认不碰它；补对应的测试。Web 端也用这个区域，先实施的一方完成 | FR-APP-05 |
+| FR-D1 | M | **前置改动（核心库）**：在 `pitchside_ads.common.paths.AREAS` 登记区域 `var/`（应用私有运行数据，不可清理，不按数据集分），加进 `.gitignore`；`odp reset` 默认不碰它；补对应的测试。Web 端也用这个区域，先实施的一方完成 | FR-APP-05 |
 | FR-D2 | M | 启动时按平台的规则查找工作区（环境变量 `ODP_HOME` 或从当前目录向上找）；找不到时弹出对话框让使用者选择工作区目录，并记住它 | — |
 | FR-D3 | M | 模型列表只读模型说明（`list_models`），不加载权重：显示名、别名、数据集、mAP50、推理阈值是否齐全、这台电脑上可用的后端。没有阈值的模型可以看到但不能选，旁边写明原因和办法（先在验证集上选阈值） | FR-APP-01 |
 | FR-D4 | M | 后端可选：模型说明里的预测器；导出过 ONNX 且装了 onnxruntime 时可选 onnx；有引擎且装了 TensorRT 时可选 tensorrt。依赖没装的后端灰掉并提示怎么装 | FR-APP-01 |
@@ -67,7 +67,7 @@ uv 工作区；架构测试；ADR 0031、0032。
 | FR-D13 | M | 错误都用对话框显示核心库异常的 `message` 和 `hint`；流水线出错（`PipelineError`）时自动停止并说明是哪个阶段；不出现 Python 堆栈（堆栈写进日志文件） | NFR-USE-02 |
 | FR-D14 | M | 一致性：同一张图片、同一个模型、后端和阈值，桌面端的检测结果与 `odp infer run` 完全一致（写成测试） | FR-APP-04 |
 | FR-D15 | M | 仓库结构：`apps/desktop/` 是独立的 Python 项目（发布名 `odp-desktop`，包名 `odp_desktop`，命令 `odp-desktop`）；根目录 `pyproject.toml` 加 `[tool.uv.workspace]`，共用一份 `uv.lock`；PySide6 只出现在 `apps/desktop/pyproject.toml` 里 | IF-APP-04 |
-| FR-D16 | M | 架构测试（放在根目录 `tests/test_architecture.py`）：核心库不导入 `odp_desktop` 和 PySide6；`odp_desktop` 只导入第 6 节列出的核心库模块，不导入 `odplatform.cli`，不直接导入任何预测器的实现 | IF-APP-04 |
+| FR-D16 | M | 架构测试（放在根目录 `tests/test_architecture.py`）：核心库不导入 `odp_desktop` 和 PySide6；`odp_desktop` 只导入第 6 节列出的核心库模块，不导入 `pitchside_ads.cli`，不直接导入任何预测器的实现 | IF-APP-04 |
 
 ## 6. 与核心库的接口
 
@@ -75,18 +75,18 @@ uv 工作区；架构测试；ADR 0031、0032。
 
 | 用途 | 核心库接口 |
 | --- | --- |
-| 工作区 | `odplatform.common.paths`：`get_workspace()`、`area_dir("var")`（FR-D1 之后）、环境变量 `ENV_HOME` |
-| 错误 | `odplatform.common.errors.OdpError`（有 `message`、`hint`） |
-| 模型列表 | `odplatform.models.catalog`：`list_models()`、`find_model(name)`、`verify_weights(entry)`、`find_export(entry, fmt)`；`ModelEntry.card`（`display_name`、`aliases`、`classes`、`thresholds`、`predictor`、`exports`、`metrics`、`dataset`） |
-| 检测结果 | `odplatform.models.prediction.Detection`（`cls`、`score`、`box`）：告警时数一数告警类别有几个 |
-| 类别的显示名 | `odplatform.data.core.config.load_dataset_config(数据集).display_names`；配置不在时用类别名 |
-| 后端是否可用 | `odplatform.models.predictor.PREDICTORS`：`names()`、`missing(name)`、`entry(name).meta["extra"]` |
-| 帧源是否可用 | `odplatform.infer.frames.FRAME_SOURCES`：`missing("camera")` 等 |
-| 推理配置 | `odplatform.infer.config.parse_infer_config(data, name="desktop", where="桌面端")`：用界面上的选择拼出配置字典 |
-| 准备与运行 | `odplatform.infer.service.plan_inference(config)`；`odplatform.infer.pipeline.run_pipeline(plan, run=run)`；`odplatform.common.run.start_run("infer", dataset=…, config=…)` |
+| 工作区 | `pitchside_ads.common.paths`：`get_workspace()`、`area_dir("var")`（FR-D1 之后）、环境变量 `ENV_HOME` |
+| 错误 | `pitchside_ads.common.errors.OdpError`（有 `message`、`hint`） |
+| 模型列表 | `pitchside_ads.models.catalog`：`list_models()`、`find_model(name)`、`verify_weights(entry)`、`find_export(entry, fmt)`；`ModelEntry.card`（`display_name`、`aliases`、`classes`、`thresholds`、`predictor`、`exports`、`metrics`、`dataset`） |
+| 检测结果 | `pitchside_ads.models.prediction.Detection`（`cls`、`score`、`box`）：告警时数一数告警类别有几个 |
+| 类别的显示名 | `pitchside_ads.data.core.config.load_dataset_config(数据集).display_names`；配置不在时用类别名 |
+| 后端是否可用 | `pitchside_ads.models.predictor.PREDICTORS`：`names()`、`missing(name)`、`entry(name).meta["extra"]` |
+| 帧源是否可用 | `pitchside_ads.infer.frames.FRAME_SOURCES`：`missing("camera")` 等 |
+| 推理配置 | `pitchside_ads.infer.config.parse_infer_config(data, name="desktop", where="桌面端")`：用界面上的选择拼出配置字典 |
+| 准备与运行 | `pitchside_ads.infer.service.plan_inference(config)`；`pitchside_ads.infer.pipeline.run_pipeline(plan, run=run)`；`pitchside_ads.common.run.start_run("infer", dataset=…, config=…)` |
 | 把帧交给界面 | 在桌面端里写一个输出：`@OUTPUTS.register("desktop", description=…, rendered=True)`，`write(frame, detections, rendered)` 把画好的图交给界面线程；要停下时在 `write` 里抛 `StopRequested` |
-| 出错与停止 | `odplatform.infer.pipeline.PipelineError`；`odplatform.infer.output.StopRequested` |
-| 重连提示 | 日志记录器 `odplatform.infer.sources.live` 的警告（给它挂一个 `logging.Handler`，转成界面上的状态） |
+| 出错与停止 | `pitchside_ads.infer.pipeline.PipelineError`；`pitchside_ads.infer.output.StopRequested` |
+| 重连提示 | 日志记录器 `pitchside_ads.infer.sources.live` 的警告（给它挂一个 `logging.Handler`，转成界面上的状态） |
 
 三条硬性约束：
 

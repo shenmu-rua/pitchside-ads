@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.data.convert.scan import check_format, identity, pair, scan, source_data
-from odplatform.data.core.errors import AnnotationError
+from pitchside_ads.data.convert.scan import check_format, identity, pair, scan, source_data
+from pitchside_ads.data.core.errors import AnnotationError
 
 
 def touch(root: Path, *names: str) -> list[Path]:

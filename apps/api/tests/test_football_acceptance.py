@@ -15,7 +15,7 @@ import pytest
 from odp_api import football_acceptance as acceptance
 from odp_api.football_acceptance import AcceptanceDenied, AcceptanceService, verify_export
 from odp_api.football_store import FootballStore, StoreConflict, StoreError, StoreNotFound
-from odplatform.football.exposure import Candidate, Observation, Rules, compute
+from pitchside_ads.football.exposure import Candidate, Observation, Rules, compute
 
 NAMES = {"ISSUER": "reviewer", "A": "buyer", "B": "seller"}
 KEYS = {r: secrets.token_urlsafe(32) for r in NAMES}

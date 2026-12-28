@@ -4,8 +4,8 @@ from datetime import datetime
 
 import pytest
 
-from odplatform.common.errors import InvalidNameError
-from odplatform.common.naming import check_name, is_run_id, new_run_id
+from pitchside_ads.common.errors import InvalidNameError
+from pitchside_ads.common.naming import check_name, is_run_id, new_run_id
 
 
 @pytest.mark.parametrize("name", ["helmet", "helmet-v2", "a", "data_2026", "0abc", "x" * 64])

@@ -5,13 +5,13 @@
 ## 1. 分层与依赖方向
 
 ```
-odplatform.cli      命令行：解析参数、调用功能、输出结果
+pitchside_ads.cli      命令行：解析参数、调用功能、输出结果
    │
    ▼
-功能模块            odplatform.reset（D1：清理与回收区）、odplatform.data（D2 起：数据）；以后还有训练、评估、推理……
+功能模块            pitchside_ads.reset（D1：清理与回收区）、pitchside_ads.data（D2 起：数据）；以后还有训练、评估、推理……
    │
    ▼
-odplatform.common   基础层：错误、路径、命名、读写、日志、运行记录、查询、计时
+pitchside_ads.common   基础层：错误、路径、命名、读写、日志、运行记录、查询、计时
 ```
 
 - 依赖只能向下：命令行可以依赖一切；功能模块不能依赖命令行；基础层只依赖自己。
@@ -46,7 +46,7 @@ logs  ────────────────────────�
 | `models/pretrained/` | 预训练权重：从外面下载来的输入 | 否 | 否 | 是 |
 | `mlflow/` | 本地 MLflow：`mlflow.db` 与 `artifacts/`；方便浏览的视图，不是事实来源 | 是 | 否 | 否 |
 
-代码中一律通过 `odplatform.common.paths` 取得路径（`area_dir()`、`runs_dir()` 等），不自己拼接。
+代码中一律通过 `pitchside_ads.common.paths` 取得路径（`area_dir()`、`runs_dir()` 等），不自己拼接。
 新的生成区：先在 `AREAS` 登记，再加进 `.gitignore`，然后才能写入。
 
 ## 3. 错误与退出码
@@ -82,7 +82,7 @@ move_to_trash     ① 写清单 manifest.json   ② 逐项改名移入 .odp/tras
 odp trash list / restore / empty    查看；恢复（合并，同名不覆盖）；永久删除（默认 dry-run）
 ```
 
-模块 `odplatform.reset` 里按职责分文件（[ADR 0012](adr/0012-reset-and-trash.md)）：
+模块 `pitchside_ads.reset` 里按职责分文件（[ADR 0012](adr/0012-reset-and-trash.md)）：
 
 | 文件 | 回答的问题 | 依赖 |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ odp trash list / restore / empty    查看；恢复（合并，同名不覆盖�
 ## 6. 数据模块
 
 ```
-odplatform.data
+pitchside_ads.data
 ├── core/        核心：统一表示与划分结果（model）、任务类型（tasks）、图片信息与 EXIF（image）、样本清单与划分的读写（manifest）、
 │                数据集配置（config）、分层指纹（fingerprints）、数据集版本（version）、错误；也是对外公开的部分
 ├── convert/     格式转换：读取器表与写出器表（registry）、自动扫描（scan）、readers/、writers/、转换服务（service）、导出训练格式（export）
@@ -151,7 +151,7 @@ odplatform.data
 ### 训练与模型归档（D5）
 
 ```
-odplatform.train
+pitchside_ads.train
 ├── recipe.py     训练配方：dataset、trainer、framework、tracking 四段；数据集锁定成具体版本
 ├── overrides.py  三层合并：框架默认值 → 配方 → --set，覆盖项逐条记录
 ├── registry.py   训练器表 TRAINERS 与训练器约定（defaults、preflight、train）
@@ -159,7 +159,7 @@ odplatform.train
 ├── metrics.py    每轮指标 metrics.csv
 ├── tracking.py   本地 MLflow，出错只告警
 └── service.py    预检、训练、复现；成功后写模型说明
-odplatform.models
+pitchside_ads.models
 ├── card.py       模型说明 model.json
 └── catalog.py    列出、查找、别名、核对权重
 ```
@@ -172,18 +172,18 @@ odplatform.models
 ### 评估（D6）
 
 ```
-odplatform.models
+pitchside_ads.models
 ├── prediction.py   统一的预测结果 Detection
 ├── predictor.py    预测器表 PREDICTORS 与约定 predict(images)
 └── predictors/     demo（按标注模拟一个会犯错的模型）、yolo.py（ultralytics）
-odplatform.eval
+pitchside_ads.eval
 ├── metrics.py      按 COCO 定义计算：匹配、AP、mAP、按大小、混淆矩阵
 ├── gate.py         评估前的关口：权重、数据集版本、类别表；用别的数据统计重叠
 ├── service.py      评估流程：预测边算边写，可比较指纹
 ├── compare.py      只比较可比较指纹相同的评估
 ├── analysis.py     错误分析；每类推理阈值
 └── errors.py       odp eval errors：统计与样例图
-odplatform.common
+pitchside_ads.common
 ├── runs.py         新增来源追溯 lineage、latest_run
 └── draw.py         在图片上画框和中文标签
 ```
@@ -196,7 +196,7 @@ odplatform.common
 ### 模型导出与加速后端（D7）
 
 ```
-odplatform.models
+pitchside_ads.models
 ├── exporter.py     导出器表 EXPORTERS 与约定 export(out)；run_export、check_export
 ├── exporters/      onnx.py（Ultralytics 导出 ONNX）、tensorrt.py（编译引擎，需要 NVIDIA 显卡）
 ├── yolo_io.py      YOLO 的前处理与后处理：等比缩放填充、解码、按类别 NMS、坐标还原（只依赖 numpy、Pillow）
@@ -214,7 +214,7 @@ odplatform.models
 ### 推理（D8）
 
 ```
-odplatform.infer
+pitchside_ads.infer
 ├── frames.py      帧 Frame 与帧源表 FRAME_SOURCES；open_source
 ├── sources/       files.py（image、folder）、video.py（video）、live.py（camera、rtsp，断线重连）
 ├── draw.py        绘制：中文标签、统一配色、随尺寸缩放、标签避让、文字缓存
@@ -240,7 +240,7 @@ odplatform.infer
 
 ```
 apps/api/                     uv 工作区的成员（发布名 odp-api，命令 odp-api）
-├── pyproject.toml            依赖 odplatform（工作区）、FastAPI、uvicorn、python-multipart
+├── pyproject.toml            依赖 pitchside-ads（工作区）、FastAPI、uvicorn、python-multipart
 ├── src/odp_api/
 │   ├── app.py                启动：参数、日志、应用；odp-api openapi 生成接口文档
 │   ├── routes.py             接口：取参数、调用、组装响应

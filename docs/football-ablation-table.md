@@ -23,7 +23,7 @@ uv run --no-sync python scripts/report_football_ablation.py docs/soccernet-valid
 uv run --no-sync python scripts/report_football_ablation.py docs/exposure-validation.yaml --target paper/logo-ablation-01
 ```
 
-清单沿用 `select_football.py` 的结构。`task` 为 `board` 或 `logo`。`groups` 的键取自 [预登记组序](../src/odplatform/eval/football_selection.py)，值为零至三个完整的验证引用。栏面用 `football-board-sn/mask-eval/运行编号`，标志用 `football-logo-ee/obb-eval/运行编号`。每个引用必须已经成功归档。没有引用时保留空列表，避免填入占位编号。下例仅演示标志的待补索引，运行时会列出所有缺组。
+清单沿用 `select_football.py` 的结构。`task` 为 `board` 或 `logo`。`groups` 的键取自 [预登记组序](../src/pitchside_ads/eval/football_selection.py)，值为零至三个完整的验证引用。栏面用 `football-board-sn/mask-eval/运行编号`，标志用 `football-logo-ee/obb-eval/运行编号`。每个引用必须已经成功归档。没有引用时保留空列表，避免填入占位编号。下例仅演示标志的待补索引，运行时会列出所有缺组。
 
 ```yaml
 task: logo
@@ -35,7 +35,7 @@ groups:
 
 - 默认允许清单尚未填完。`absent` 表示没有组键，`pending` 表示列了空列表，`partial` 表示有一至两个有效种子，`complete` 表示三个种子已齐。已声明的引用如果丢失、失败、重复或不合规，则终止并指出引用，不会跳过该次实验生成表格。
 - 要求所有组齐全时追加 `--require-complete`。缺组、缺种子或缺必要镜像时非零退出并列出待补项，不创建结果目录。清单无须提供选模 JSON。
-- 初始栏面参照须在两组倍率均齐后确定。每个后续阶段以上一完整阶段的数值赢家为参照。参照未知时仅报完整组的描述统计。未齐组即使已有最高单次分数，也不参与比较。`passed` 和 `failed_checks` 仅表示 [原配对规则](../src/odplatform/eval/football_selection.py) 对该组数值的判定。参照组、两组初始倍率或未取得完整对照时不填通过状态。
+- 初始栏面参照须在两组倍率均齐后确定。每个后续阶段以上一完整阶段的数值赢家为参照。参照未知时仅报完整组的描述统计。未齐组即使已有最高单次分数，也不参与比较。`passed` 和 `failed_checks` 仅表示 [原配对规则](../src/pitchside_ads/eval/football_selection.py) 对该组数值的判定。参照组、两组初始倍率或未取得完整对照时不填通过状态。
 - 只有全部栏面训练组齐全且数值赢家为稠密模型时，清单才可追加顶层 `hflip` 列表。它只与赢家同种子的原模型配对，必须是另外的验证引用。镜像记录不增加训练数。
 - 命令不搜索运行目录。使用明确引用的验证 `config.yaml`、`run.json`、`metrics.json`、`predictions.jsonl` 与对应训练的 `config.yaml`、`run.json`。遇到非验证配置即停止。输出在暂存目录成套写好后发布，禁止覆盖和写回项目的运行、数据、配置等区域。
 

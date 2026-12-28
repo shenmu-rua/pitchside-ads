@@ -6,12 +6,12 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from odplatform.common import paths
-from odplatform.common.fileio import read_json, read_jsonl, write_json
-from odplatform.reset import trash
-from odplatform.reset.clean import move_to_trash
-from odplatform.reset.empty import DELETING, empty_trash, plan_empty
-from odplatform.reset.plan import build_plan
+from pitchside_ads.common import paths
+from pitchside_ads.common.fileio import read_json, read_jsonl, write_json
+from pitchside_ads.reset import trash
+from pitchside_ads.reset.clean import move_to_trash
+from pitchside_ads.reset.empty import DELETING, empty_trash, plan_empty
+from pitchside_ads.reset.plan import build_plan
 
 
 def age(batch, days):

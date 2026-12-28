@@ -14,9 +14,9 @@ from PIL import Image, ImageChops
 
 from odp_api import records
 from odp_api.app import API_PREFIX
-from odplatform.cli import cli
-from odplatform.common.fileio import read_jsonl
-from odplatform.common.runs import list_runs
+from pitchside_ads.cli import cli
+from pitchside_ads.common.fileio import read_jsonl
+from pitchside_ads.common.runs import list_runs
 
 
 def test_web_and_command_line_agree(workspace, make_model, monkeypatch):

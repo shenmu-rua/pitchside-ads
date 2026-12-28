@@ -2,13 +2,13 @@
 
 import pytest
 
-from odplatform.common.fingerprint import fingerprint_of
-from odplatform.common.run import start_run
-from odplatform.data.convert.export import TRAIN_FORMAT, export_training
-from odplatform.data.core.version import write_version
-from odplatform.models.catalog import find_model
-from odplatform.train.recipe import parse_recipe
-from odplatform.train.service import plan_training, run_training
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.convert.export import TRAIN_FORMAT, export_training
+from pitchside_ads.data.core.version import write_version
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.train.recipe import parse_recipe
+from pitchside_ads.train.service import plan_training, run_training
 
 
 @pytest.fixture

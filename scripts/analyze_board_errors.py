@@ -3,10 +3,10 @@
 import click
 from verify_football_eval import verify
 
-from odplatform.common.errors import ExitCode, OdpError
-from odplatform.common.fingerprint import canonical_json
-from odplatform.eval.board_errors import BoardErrors
-from odplatform.eval.gate import GateError
+from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.eval.board_errors import BoardErrors
+from pitchside_ads.eval.gate import GateError
 
 
 def analyze(ref: str, *, part="val", masks_fp=None, predictions_sha256=None) -> dict:

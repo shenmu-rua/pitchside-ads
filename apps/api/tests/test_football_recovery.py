@@ -15,7 +15,7 @@ from PIL import Image
 from odp_api import football_recovery as recovery
 from odp_api.football_acceptance import AcceptanceService
 from odp_api.football_store import FootballStore
-from odplatform.football.exposure import Candidate, Observation, Rules, compute
+from pitchside_ads.football.exposure import Candidate, Observation, Rules, compute
 
 JID = "8abc" * 8
 

@@ -7,13 +7,13 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.reset import trash
-from odplatform.reset.restore import restore
-from odplatform.storage import inputs, policy
+from pitchside_ads.cli import cli
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.reset import trash
+from pitchside_ads.reset.restore import restore
+from pitchside_ads.storage import inputs, policy
 
 
 def _tree(root):

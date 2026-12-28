@@ -8,10 +8,10 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from odplatform.common.fingerprint import hash_file
-from odplatform.models.catalog import add_export, find_model
-from odplatform.models.predictor import load_predictor
-from odplatform.models.predictors.onnx import ExportCheckError
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models.catalog import add_export, find_model
+from pitchside_ads.models.predictor import load_predictor
+from pitchside_ads.models.predictors.onnx import ExportCheckError
 
 
 @pytest.fixture

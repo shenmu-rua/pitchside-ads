@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.train.overrides import apply_set, merge, parse_set
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.train.overrides import apply_set, merge, parse_set
 
 DEFAULTS = {"epochs": 100, "imgsz": 640, "batch": 16}
 RECIPE = {

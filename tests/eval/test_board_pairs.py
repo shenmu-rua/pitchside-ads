@@ -7,13 +7,13 @@ import pytest
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.common import paths
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json, write_jsonl, write_yaml
-from odplatform.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
-from odplatform.eval import board_masks
-from odplatform.eval.board_pairs import BoardPairs
-from odplatform.eval.football_holdout import BOARD
+from pitchside_ads.common import paths
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json, write_jsonl, write_yaml
+from pitchside_ads.common.fingerprint import fingerprint_folder, fingerprint_of, hash_file
+from pitchside_ads.eval import board_masks
+from pitchside_ads.eval.board_pairs import BoardPairs
+from pitchside_ads.eval.football_holdout import BOARD
 
 np = pytest.importorskip("numpy")
 cv2 = pytest.importorskip("cv2")
@@ -476,7 +476,7 @@ def test_change_accounting_matches_per_seed_and_reverses_sign():
 
 
 def test_calibration_separates_reuse_and_reselection():
-    from odplatform.eval.board_pairs import threshold_deltas
+    from pitchside_ads.eval.board_pairs import threshold_deltas
 
     def record(a, b):
         return {
@@ -541,7 +541,7 @@ def _factor_inputs():
 
 
 def test_factorial_shared_frame_indices_and_common_calibration():
-    from odplatform.eval.board_pairs import factorial
+    from pitchside_ads.eval.board_pairs import factorial
 
     first, second, reports, frames = _factor_inputs()
     result = factorial(first, second, reports, draws=1031, seed=473)
@@ -578,7 +578,7 @@ def test_factorial_shared_frame_indices_and_common_calibration():
     ["empty", "seed", "names", "labels", "part", "mixed", "mirror", "grid", "score", "draws"],
 )
 def test_factorial_rejects_unmatched_inputs(case):
-    from odplatform.eval.board_pairs import factorial
+    from pitchside_ads.eval.board_pairs import factorial
 
     first, second, reports, _ = _factor_inputs()
     if case == "empty":

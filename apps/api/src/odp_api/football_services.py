@@ -21,7 +21,7 @@ from fastapi import Request
 
 from odp_api import football_llm_store
 from odp_api.errors import ApiError
-from odplatform.football.export import check_portable
+from pitchside_ads.football.export import check_portable
 
 _PREFIX = "ODP_FOOTBALL_"
 _ROLES = ("read", "operate", "admin")

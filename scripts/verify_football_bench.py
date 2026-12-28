@@ -5,16 +5,16 @@ from __future__ import annotations
 import click
 from verify_football_eval import _check, _run, _same
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import read_json, read_jsonl, read_yaml
-from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.common.perf import latency_summary
-from odplatform.common.run import CONFIG_FILE
-from odplatform.eval import football_holdout
-from odplatform.football import bench
-from odplatform.football.inference import _settings, validation_source
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.common.perf import latency_summary
+from pitchside_ads.common.run import CONFIG_FILE
+from pitchside_ads.eval import football_holdout
+from pitchside_ads.football import bench
+from pitchside_ads.football.inference import _settings, validation_source
 
 
 def _stats(rows, names, passes, peak):

@@ -6,10 +6,10 @@ import re
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.logs import add_file_handler, remove_handler, setup_logging
+from pitchside_ads.cli import cli
+from pitchside_ads.common.logs import add_file_handler, remove_handler, setup_logging
 
-log = logging.getLogger("odplatform.demo")  # 模拟平台里的某个模块
+log = logging.getLogger("pitchside_ads.demo")  # 模拟平台里的某个模块
 other = logging.getLogger("thirdparty.lib")  # 模拟第三方库
 
 

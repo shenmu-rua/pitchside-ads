@@ -3,8 +3,8 @@
 import yaml
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.data.validate.registry import CHECKS
+from pitchside_ads.cli import cli
+from pitchside_ads.data.validate.registry import CHECKS
 
 
 def invoke(*args):

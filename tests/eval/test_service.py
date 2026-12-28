@@ -2,11 +2,11 @@
 
 import pytest
 
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.common.run import start_run
-from odplatform.eval.gate import check_gate
-from odplatform.eval.service import EvalParams, comparable_fingerprint, run_eval
-from odplatform.models.predictors.demo import DemoPredictor
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.common.run import start_run
+from pitchside_ads.eval.gate import check_gate
+from pitchside_ads.eval.service import EvalParams, comparable_fingerprint, run_eval
+from pitchside_ads.models.predictors.demo import DemoPredictor
 
 
 def evaluate_once(ref, params=None, **gate):

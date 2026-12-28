@@ -9,14 +9,14 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_jsonl, write_json
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.common.run import start_run
-from odplatform.data.core.model import Box, Obj, Sample, Split
-from odplatform.data.core.version import write_version
-from odplatform.eval.logo_obb import (
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_jsonl, write_json
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.common.run import start_run
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.core.version import write_version
+from pitchside_ads.eval.logo_obb import (
     _best_f1,
     _games,
     _match,
@@ -25,7 +25,7 @@ from odplatform.eval.logo_obb import (
     evaluate_logo_obb,
     quad_iou,
 )
-from odplatform.models.card import ModelCard, read_card, write_card
+from pitchside_ads.models.card import ModelCard, read_card, write_card
 
 pytest.importorskip("cv2")
 
@@ -266,7 +266,7 @@ def test_only_validation_can_calibrate(part, calibration):
 
 
 def test_bad_device_does_not_request_test_samples(pilot, monkeypatch):
-    from odplatform.eval import logo_obb
+    from pitchside_ads.eval import logo_obb
 
     val = evaluate_logo_obb("pilot", device="cpu")
     gate = logo_obb.check_gate

@@ -26,12 +26,12 @@ from odp_api.errors import ApiError
 from odp_api.football_inputs import local
 from odp_api.football_jobs import FootballJobs
 from odp_api.football_store import StoreNotFound
-from odplatform.common.errors import OdpError
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.brand_gallery import local_path
-from odplatform.football.bundle import new_output
-from odplatform.football.export_verify import digest, verify_bundle
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.brand_gallery import local_path
+from pitchside_ads.football.bundle import new_output
+from pitchside_ads.football.export_verify import digest, verify_bundle
 
 FPS = {"red": 10, "blue": 5}
 SIZE = (96, 48)

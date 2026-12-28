@@ -2,8 +2,8 @@
 
 from PIL import Image
 
-from odplatform.models.catalog import find_model
-from odplatform.models.predictors.demo import DemoPredictor, label_path
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.predictors.demo import DemoPredictor, label_path
 
 
 def test_images_outside_an_images_folder(make_model, tmp_path):

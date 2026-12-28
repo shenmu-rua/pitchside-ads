@@ -9,13 +9,13 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from odplatform.common import paths
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.data.convert.export import export_training
-from odplatform.data.core.fingerprints import processed_fingerprint
-from odplatform.data.core.model import Sample, Split
-from odplatform.data.core.version import write_version
+from pitchside_ads.common import paths
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.data.convert.export import export_training
+from pitchside_ads.data.core.fingerprints import processed_fingerprint
+from pitchside_ads.data.core.model import Sample, Split
+from pitchside_ads.data.core.version import write_version
 
 
 @pytest.fixture

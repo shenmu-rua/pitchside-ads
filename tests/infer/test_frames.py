@@ -3,7 +3,7 @@
 import pytest
 from PIL import Image
 
-from odplatform.infer.frames import FRAME_SOURCES, FrameSourceError
+from pitchside_ads.infer.frames import FRAME_SOURCES, FrameSourceError
 
 
 def save(path, size=(64, 48), orientation=None):

@@ -15,14 +15,14 @@ from xml.etree import ElementTree
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import write_json
-from odplatform.common.fingerprint import fingerprint_of, hash_file
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.eval import logo_obb as obb
-from odplatform.eval.football_selection import SEEDS
-from odplatform.eval.logo_figures import write_report
-from odplatform.eval.logo_validation import Validation, build_report
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import write_json
+from pitchside_ads.common.fingerprint import fingerprint_of, hash_file
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.eval import logo_obb as obb
+from pitchside_ads.eval.football_selection import SEEDS
+from pitchside_ads.eval.logo_figures import write_report
+from pitchside_ads.eval.logo_validation import Validation, build_report
 
 A = (10, 15, 120, 15, 120, 35, 10, 35)
 B = (150, 35, 210, 35, 210, 85, 150, 85)
@@ -168,7 +168,7 @@ def test_true_quads_and_paired_differences(fixed):
 
 
 def test_same_score_uses_stable_ap_and_whole_threshold():
-    from odplatform.eval.logo_validation import _curve
+    from pitchside_ads.eval.logo_validation import _curve
 
     data = [
         {
@@ -382,7 +382,7 @@ def test_phase_guard_precedes_metrics(command, monkeypatch, tmp_path):
 
 
 def test_cli_checks_verified_metadata(command, monkeypatch, tmp_path, fixed):
-    from odplatform.common.fileio import write_yaml
+    from pitchside_ads.common.fileio import write_yaml
 
     example = fixed["base"][0]
     m = example.metrics
@@ -451,8 +451,8 @@ def test_real_verifier_recomputes_the_fixed_quads_before_cli_output(
     """只替换数据与模型的物理来源，运行平台原有配置、逐图匹配、摘要和 CLI 核验。"""
     from types import SimpleNamespace
 
-    from odplatform.common.fileio import write_jsonl, write_yaml
-    from odplatform.eval.service import EvalParams
+    from pitchside_ads.common.fileio import write_jsonl, write_yaml
+    from pitchside_ads.eval.service import EvalParams
 
     verifier = importlib.import_module("verify_football_eval")
     fixtures = tmp_path / "synthetic"

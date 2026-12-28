@@ -9,8 +9,8 @@
 ## 关联
 
 ```python
-from odplatform.football.registry import STAGES
-from odplatform.football.tracks import TrackCandidate
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.football.tracks import TrackCandidate
 
 tracker = STAGES.get("brand-tracks")(min_iou=0.25)
 candidate = TrackCandidate("c1", "A", (10, 20, 40, 20, 40, 30, 10, 30), 0.8)
@@ -26,7 +26,7 @@ rows = tracker(0, 200, 0, [candidate])
 ## 事件评估
 
 ```python
-from odplatform.football.tracks import Event, events_from_report
+from pitchside_ads.football.tracks import Event, events_from_report
 
 predicted = events_from_report(report)
 truth = [Event("video", "A", 12000, 18000)]

@@ -3,15 +3,15 @@
 from click.testing import CliRunner
 from PIL import Image
 
-from odplatform.cli import cli
-from odplatform.common import draw
-from odplatform.common.fileio import read_json
-from odplatform.common.paths import get_workspace
-from odplatform.common.runs import list_runs
-from odplatform.data.core.model import Box, Obj, Sample
-from odplatform.eval.analysis import analyze, choose_thresholds, summarize
-from odplatform.models.catalog import find_model
-from odplatform.models.prediction import Detection
+from pitchside_ads.cli import cli
+from pitchside_ads.common import draw
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.paths import get_workspace
+from pitchside_ads.common.runs import list_runs
+from pitchside_ads.data.core.model import Box, Obj, Sample
+from pitchside_ads.eval.analysis import analyze, choose_thresholds, summarize
+from pitchside_ads.models.catalog import find_model
+from pitchside_ads.models.prediction import Detection
 
 
 def test_each_kind_of_mistake_by_hand():

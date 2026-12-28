@@ -9,19 +9,19 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.football.analysis import run_analysis
-from odplatform.football.export_verify import digest, verify_bundle
-from odplatform.football.exposure import Rules
-from odplatform.football.media import MediaReader, MediaSample, MediaStats
-from odplatform.football.plugins.brand_dino import BrandMatch
-from odplatform.football.registry import STAGES
-from odplatform.football.track_assignment import _solve
-from odplatform.football.track_comparison import TrackFrame, compare_tracks
-from odplatform.football.track_replay import replay_tracks
-from odplatform.football.tracks import TrackCandidate
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football.analysis import run_analysis
+from pitchside_ads.football.export_verify import digest, verify_bundle
+from pitchside_ads.football.exposure import Rules
+from pitchside_ads.football.media import MediaReader, MediaSample, MediaStats
+from pitchside_ads.football.plugins.brand_dino import BrandMatch
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.football.track_assignment import _solve
+from pitchside_ads.football.track_comparison import TrackFrame, compare_tracks
+from pitchside_ads.football.track_replay import replay_tracks
+from pitchside_ads.football.tracks import TrackCandidate
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")
@@ -654,7 +654,7 @@ def test_bound_output_refuses_changed_truth_or_changed_result(tmp_path):
 
 
 def test_missing_opencv_is_reported_without_consuming_frame(monkeypatch):
-    from odplatform.eval import logo_obb
+    from pitchside_ads.eval import logo_obb
 
     stage = _stage()
     stage(0, 100, 0, [_mark("a")])

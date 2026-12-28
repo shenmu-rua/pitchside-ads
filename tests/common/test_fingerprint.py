@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from odplatform.common.fingerprint import (
+from pitchside_ads.common.fingerprint import (
     HashCache,
     canonical_json,
     fingerprint_folder,

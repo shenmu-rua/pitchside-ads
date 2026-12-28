@@ -9,16 +9,16 @@ from unittest.mock import patch
 
 import click
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import ConfigError, OdpError
-from odplatform.common.fileio import read_json
-from odplatform.common.fingerprint import canonical_json, hash_file
-from odplatform.common.paths import area_dir
-from odplatform.data.core.version import find_version
-from odplatform.eval.football_holdout import BOARD
-from odplatform.models.board_union import ARCH, PHASE_ARCH, load_network, probability_map
-from odplatform.train.registry import TRAINERS, TrainJob
-from odplatform.train.trainers import board_union
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import ConfigError, OdpError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.fingerprint import canonical_json, hash_file
+from pitchside_ads.common.paths import area_dir
+from pitchside_ads.data.core.version import find_version
+from pitchside_ads.eval.football_holdout import BOARD
+from pitchside_ads.models.board_union import ARCH, PHASE_ARCH, load_network, probability_map
+from pitchside_ads.train.registry import TRAINERS, TrainJob
+from pitchside_ads.train.trainers import board_union
 
 
 def _synthetic(seed: int, shape: tuple[int, int], count: int):

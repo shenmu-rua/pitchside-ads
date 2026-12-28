@@ -9,12 +9,12 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_jsonl
-from odplatform.common.paths import runs_dir
-from odplatform.eval import board_masks, logo_obb
-from odplatform.football import inference
-from odplatform.models.card import write_card
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_jsonl
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.eval import board_masks, logo_obb
+from pitchside_ads.football import inference
+from pitchside_ads.models.card import write_card
 
 HERE = Path(__file__).resolve().parents[1] / "eval"
 boards = run_path(str(HERE / "test_board_masks.py"))["boards"]
@@ -104,7 +104,7 @@ def test_reject_mismatched_calibration_before_weight_loading(boards, monkeypatch
 
 @pytest.mark.parametrize("task", ["obb", "segment"])
 def test_inline_rgb_does_not_use_a_filename_or_a_temporary_file(task, monkeypatch):
-    from odplatform.models.predictors.yolo import UltralyticsPredictor
+    from pitchside_ads.models.predictors.yolo import UltralyticsPredictor
 
     image = Image.new("RGB", (9, 7), (10, 71, 91))
     backend = UltralyticsPredictor.__new__(UltralyticsPredictor)

@@ -1,9 +1,9 @@
 """导出训练格式：按划分分目录写出 YOLO，data.yaml 由程序生成，路径相对、类别顺序取自配置。"""
 
-from odplatform.common.fileio import read_yaml
-from odplatform.data.convert.export import export_training
-from odplatform.data.convert.registry import READERS
-from odplatform.data.core.model import Split
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.data.convert.export import export_training
+from pitchside_ads.data.convert.registry import READERS
+from pitchside_ads.data.core.model import Split
 
 CLASSES = ("helmet", "head")
 

@@ -3,9 +3,9 @@
 from pathlib import Path
 from shutil import copytree
 
-from odplatform.common.fileio import read_yaml
-from odplatform.data.core.config import load_dataset_config
-from odplatform.train.recipe import load_recipe
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.data.core.config import load_dataset_config
+from pitchside_ads.train.recipe import load_recipe
 
 
 def test_obb_pilot_and_match_groups(workspace):

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError
+from pitchside_ads.common.errors import ConfigError
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("PIL")

@@ -6,12 +6,12 @@ from runpy import run_path
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_jsonl, write_json, write_jsonl
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.eval import board_masks, logo_obb
-from odplatform.football import bench
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_jsonl, write_json, write_jsonl
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.eval import board_masks, logo_obb
+from pitchside_ads.football import bench
 
 HERE = Path(__file__).resolve()
 boards = run_path(str(HERE.parents[1] / "eval/test_board_masks.py"))["boards"]

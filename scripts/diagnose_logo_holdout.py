@@ -3,9 +3,9 @@
 import click
 from verify_football_eval import _verify
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.errors import OdpError
-from odplatform.common.fingerprint import canonical_json
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.errors import OdpError
+from pitchside_ads.common.fingerprint import canonical_json
 
 
 @click.command()

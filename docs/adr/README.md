@@ -14,7 +14,7 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | 编号 | 标题 |
 | --- | --- |
 | [0001](0001-use-uv.md) | 用 uv 管理 Python 版本、虚拟环境和依赖 |
-| [0002](0002-src-layout.md) | 采用 src 布局，项目名、包名统一为 odplatform |
+| [0002](0002-src-layout.md) | 采用 src 布局，核心包使用 pitchside_ads |
 | [0003](0003-cli-click.md) | 命令行框架选用 click，只保留一个命令入口 odp |
 | [0004](0004-errors-and-exit-codes.md) | 区分用户能处理的错误与程序缺陷，统一退出码 |
 | [0005](0005-workspace-marker.md) | 用标记文件识别工作区，ODP_HOME 优先，否则从代码位置向上查找 |

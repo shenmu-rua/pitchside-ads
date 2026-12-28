@@ -7,8 +7,8 @@ from pathlib import Path
 
 import click
 
-from odplatform.common.errors import ConfigError
-from odplatform.football.event_audit import audit_events, inspect_truth
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football.event_audit import audit_events, inspect_truth
 
 
 @click.group()

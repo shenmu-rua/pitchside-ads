@@ -7,13 +7,13 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, read_jsonl
-from odplatform.common.fingerprint import hash_file
-from odplatform.common.paths import runs_dir
-from odplatform.common.perf import latency_summary
-from odplatform.eval import board_masks
-from odplatform.football import bench
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, read_jsonl
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.common.paths import runs_dir
+from pitchside_ads.common.perf import latency_summary
+from pitchside_ads.eval import board_masks
+from pitchside_ads.football import bench
 
 boards = run_path(str(Path(__file__).resolve().parents[1] / "eval/test_board_masks.py"))["boards"]
 

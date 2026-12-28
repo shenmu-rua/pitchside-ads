@@ -9,8 +9,8 @@ from PIL import Image
 
 from odp_api.app import API_PREFIX, create_app
 from odp_api.records import detect_and_record
-from odplatform.cli import cli
-from odplatform.common.draw import find_font
+from pitchside_ads.cli import cli
+from pitchside_ads.common.draw import find_font
 
 URL = f"{API_PREFIX}/detections"
 RED, BLUE = (200, 30, 30), (30, 60, 200)

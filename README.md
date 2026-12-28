@@ -45,8 +45,8 @@ uv run --no-sync odp-api --web apps/web/dist --alarm-class board
 | 目录 | 用途 |
 | --- | --- |
 | [configs](configs/) | football-board-sn 和 football-logo-ee 固定版本实验、通用模板与模拟配方 |
-| [核心库](src/odplatform/) | 数据、训练、归档、评估、导出、推理及 CLI |
-| [足球扩展](src/odplatform/football/) | 业务数据契约和插件发现，暂不包含算法 |
+| [核心库](src/pitchside_ads/) | 数据、训练、归档、评估、导出、推理及 CLI |
+| [足球扩展](src/pitchside_ads/football/) | 业务数据契约和插件发现，暂不包含算法 |
 | [应用](apps/) | FastAPI、SQLite 迁移和备份、Vue 3 + TypeScript、[Rust 桌面端](apps/desktop/README.md) |
 | [工程检查](.github/workflows/ci.yml) | 核心库、应用、前端接口同步与容器检查 |
 | [部署](deploy/) | Dockerfile、CPU/GPU Compose 配置、健康检查和备份演练 |

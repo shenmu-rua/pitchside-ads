@@ -5,8 +5,8 @@ import sys
 
 from click.testing import CliRunner
 
-from odplatform import __version__
-from odplatform.cli import app, cli
+from pitchside_ads import __version__
+from pitchside_ads.cli import app, cli
 
 
 def test_version():
@@ -23,9 +23,9 @@ def test_short_version_flag():
 
 
 def test_python_m_is_equivalent():
-    """python -m odplatform 与 odp 等价。"""
+    """python -m pitchside_ads 与 odp 等价。"""
     result = subprocess.run(
-        [sys.executable, "-m", "odplatform", "--version"],
+        [sys.executable, "-m", "pitchside_ads", "--version"],
         capture_output=True,
         text=True,
         check=True,
@@ -45,7 +45,7 @@ def test_init_command(tmp_path, monkeypatch):
 
 def test_broken_subcommand_does_not_break_others(monkeypatch):
     """某个子命令的模块坏了：只有它不可用，其余命令照常工作。"""
-    monkeypatch.setitem(app.LAZY_COMMANDS, "broken", "odplatform.no_such_module:cmd")
+    monkeypatch.setitem(app.LAZY_COMMANDS, "broken", "pitchside_ads.no_such_module:cmd")
     runner = CliRunner()
     assert runner.invoke(cli, ["--help"]).exit_code == 0
     result = runner.invoke(cli, ["broken"])

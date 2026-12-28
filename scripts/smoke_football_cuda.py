@@ -11,12 +11,12 @@ from unittest.mock import patch
 
 import click
 
-from odplatform.common.diagnostics import diagnostics_to_stderr
-from odplatform.common.fingerprint import canonical_json
-from odplatform.models.board_union import load_network, probability_map
-from odplatform.train.board_boundary import BoundarySpec, make_criterion
-from odplatform.train.registry import TRAINERS
-from odplatform.train.trainers import board_union
+from pitchside_ads.common.diagnostics import diagnostics_to_stderr
+from pitchside_ads.common.fingerprint import canonical_json
+from pitchside_ads.models.board_union import load_network, probability_map
+from pitchside_ads.train.board_boundary import BoundarySpec, make_criterion
+from pitchside_ads.train.registry import TRAINERS
+from pitchside_ads.train.trainers import board_union
 
 
 def _instance(ratio: int):

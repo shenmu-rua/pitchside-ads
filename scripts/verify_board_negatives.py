@@ -8,13 +8,13 @@ from select_football import LEGACY
 from verify_football_eval import _check, _run, _same
 from verify_football_eval import verify as verify_evaluation
 
-from odplatform.common.errors import ExitCode, OdpError
-from odplatform.common.fileio import read_json, read_jsonl, read_yaml
-from odplatform.common.fingerprint import canonical_json, fingerprint_of, hash_file
-from odplatform.common.run import CONFIG_FILE
-from odplatform.eval import board_masks, board_negatives, football_holdout
-from odplatform.eval.gate import GateError
-from odplatform.eval.service import METRICS, PREDICTIONS
+from pitchside_ads.common.errors import ExitCode, OdpError
+from pitchside_ads.common.fileio import read_json, read_jsonl, read_yaml
+from pitchside_ads.common.fingerprint import canonical_json, fingerprint_of, hash_file
+from pitchside_ads.common.run import CONFIG_FILE
+from pitchside_ads.eval import board_masks, board_negatives, football_holdout
+from pitchside_ads.eval.gate import GateError
+from pitchside_ads.eval.service import METRICS, PREDICTIONS
 
 _INPUTS = (
     "model",

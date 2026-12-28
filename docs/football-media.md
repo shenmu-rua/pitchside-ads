@@ -11,7 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 from threading import Event
 
-from odplatform.football.media import open_media, stream_source
+from pitchside_ads.football.media import open_media, stream_source
 
 stop = Event()
 source = Path("match.webm")

@@ -18,8 +18,8 @@ from odp_api.errors import ApiError
 from odp_api.football_jobs import FootballJobs
 from odp_api.football_playback import FootballPlayback
 from odp_api.football_store import StoreNotFound
-from odplatform.common.fingerprint import hash_file
-from odplatform.football import playback as replay
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football import playback as replay
 
 cv2 = pytest.importorskip("cv2")
 np = pytest.importorskip("numpy")

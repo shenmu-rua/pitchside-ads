@@ -8,9 +8,9 @@
 桌面端依赖的 PySide6 有上百 MB，部署 Web 服务器时不应该装它；核心库的改动（比如本阶段流水线新增的停止信号）要和用到它的应用一起提交、一起测试。
 
 ## 决定
-- 一个仓库（Monorepo）。核心库留在根目录不动（`src/odplatform/`），应用放进 `apps/`：`apps/desktop`（之后是 `apps/api`、`apps/web`）。
+- 一个仓库（Monorepo）。核心库留在根目录不动（`src/pitchside_ads/`），应用放进 `apps/`：`apps/desktop`（之后是 `apps/api`、`apps/web`）。
 - Python 部分用 uv 的工作区连接：根目录 `pyproject.toml` 的 `[tool.uv.workspace]` 列出成员，共用一份 `uv.lock`；
-  应用通过 `[tool.uv.sources] odplatform = { workspace = true }` 依赖核心库。前端是 Node 项目，有自己的锁文件。
+  应用通过 `[tool.uv.sources] pitchside-ads = { workspace = true }` 依赖核心库。前端是 Node 项目，有自己的锁文件。
 - 每个应用的依赖只写在它自己的 `pyproject.toml` 里：`uv sync` 只装核心库；`uv sync --package odp-desktop` 只装桌面端需要的；
   `uv sync --all-packages` 全部安装。
 - 应用的测试放在 `apps/<应用>/tests/`，根目录的 `uv run pytest` 一起运行；没装这个应用时，它的测试自动跳过。

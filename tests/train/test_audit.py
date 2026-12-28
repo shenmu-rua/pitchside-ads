@@ -4,15 +4,15 @@ import sys
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json
-from odplatform.common.run import start_run
-from odplatform.models.card import read_card
-from odplatform.models.catalog import ModelEntry
-from odplatform.models.exporter import ExportError, run_export
-from odplatform.train.metrics import append_epoch, read_metrics
-from odplatform.train.recipe import parse_recipe
-from odplatform.train.service import PreflightError, plan_rerun, plan_training, run_training
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json
+from pitchside_ads.common.run import start_run
+from pitchside_ads.models.card import read_card
+from pitchside_ads.models.catalog import ModelEntry
+from pitchside_ads.models.exporter import ExportError, run_export
+from pitchside_ads.train.metrics import append_epoch, read_metrics
+from pitchside_ads.train.recipe import parse_recipe
+from pitchside_ads.train.service import PreflightError, plan_rerun, plan_training, run_training
 
 
 def plan(trainer="demo"):
@@ -45,7 +45,7 @@ def test_archive_failure_closes_tracking(dataset_version, fake_mlflow, monkeypat
     def broken(*args):
         raise OSError("archive failure")
 
-    monkeypatch.setattr("odplatform.train.service.write_card", broken)
+    monkeypatch.setattr("pitchside_ads.train.service.write_card", broken)
     job = plan()
     with (
         pytest.raises(OSError, match="archive failure"),

@@ -43,7 +43,7 @@ from odp_api.schemas import (
 )
 from odp_api.state import AppState, get_state
 from odp_api.storage import resolve
-from odplatform.models.catalog import find_model
+from pitchside_ads.models.catalog import find_model
 
 router = APIRouter(responses=ERROR_RESPONSES)
 State = Annotated[AppState, Depends(get_state)]
@@ -63,7 +63,7 @@ def health(state: State) -> Health:
     return Health(
         status="ok",
         version=__version__,
-        core_version=version("odplatform"),
+        core_version=version("pitchside-ads"),
         current_model=state.current_model(),
         limits=Limits(
             max_image_bytes=MAX_IMAGE_BYTES,

@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 from click.testing import CliRunner
 
-from odplatform.cli import cli, model_cmd
-from odplatform.common.errors import ConfigError
-from odplatform.data.core.model import Sample, Split
-from odplatform.eval import board_masks, board_negatives, gate, service
-from odplatform.eval.football_holdout import BOARD, LOGO
+from pitchside_ads.cli import cli, model_cmd
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.data.core.model import Sample, Split
+from pitchside_ads.eval import board_masks, board_negatives, gate, service
+from pitchside_ads.eval.football_holdout import BOARD, LOGO
 
 
 def _unexpected(*args, **kwargs):

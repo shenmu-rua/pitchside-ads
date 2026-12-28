@@ -2,8 +2,8 @@
 
 import pytest
 
-from odplatform.common.fingerprint import hash_file
-from odplatform.models.catalog import (
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.models.catalog import (
     ExportNotFoundError,
     add_export,
     find_export,

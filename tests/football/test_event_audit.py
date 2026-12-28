@@ -10,14 +10,14 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from odplatform.common.errors import ConfigError
-from odplatform.common.fileio import read_json, write_json
-from odplatform.common.fingerprint import hash_file
-from odplatform.football import export
-from odplatform.football.event_audit import audit_events, inspect_truth
-from odplatform.football.export_tables import write_report
-from odplatform.football.export_verify import IMAGES, MANIFEST, digest, verify_bundle
-from odplatform.football.exposure import Candidate, Observation, Rate, Review, Rules, compute
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.common.fileio import read_json, write_json
+from pitchside_ads.common.fingerprint import hash_file
+from pitchside_ads.football import export
+from pitchside_ads.football.event_audit import audit_events, inspect_truth
+from pitchside_ads.football.export_tables import write_report
+from pitchside_ads.football.export_verify import IMAGES, MANIFEST, digest, verify_bundle
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules, compute
 
 
 @pytest.fixture(autouse=True)

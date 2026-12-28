@@ -18,8 +18,8 @@
 ## 调用示例
 
 ```python
-from odplatform.football.exposure import Candidate, Observation, Rate, Rules
-from odplatform.football.registry import STAGES
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Rules
+from pitchside_ads.football.registry import STAGES
 
 observations = [
     Observation(0, 20000, "cut1", True, (Candidate("a", "A", 0.95, 0.01, 1, 0.4, "frame:0"),)),

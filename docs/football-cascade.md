@@ -9,7 +9,7 @@
 ## 调用
 
 ```python
-from odplatform.football.registry import STAGES
+from pitchside_ads.football.registry import STAGES
 
 name = "board-logos"
 params = STAGES.check_params(name, {}, where="football")

@@ -8,11 +8,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from odplatform.common.errors import ConfigError
-from odplatform.football import media
-from odplatform.football.media import open_media, stream_source
-from odplatform.football.registry import STAGES
-from odplatform.infer.frames import FrameSourceError
+from pitchside_ads.common.errors import ConfigError
+from pitchside_ads.football import media
+from pitchside_ads.football.media import open_media, stream_source
+from pitchside_ads.football.registry import STAGES
+from pitchside_ads.infer.frames import FrameSourceError
 
 
 def test_registration_without_opencv(monkeypatch):

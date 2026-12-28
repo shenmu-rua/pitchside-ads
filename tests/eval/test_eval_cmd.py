@@ -2,9 +2,9 @@
 
 from click.testing import CliRunner
 
-from odplatform.cli import cli
-from odplatform.common.fileio import read_yaml
-from odplatform.common.runs import list_runs
+from pitchside_ads.cli import cli
+from pitchside_ads.common.fileio import read_yaml
+from pitchside_ads.common.runs import list_runs
 
 
 def test_eval_run_reports_metrics_and_where_files_are(trained_model, workspace):

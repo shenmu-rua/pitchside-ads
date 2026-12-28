@@ -19,7 +19,7 @@
 | D8 | 帧源、预测器、输出注册表，有界队列和离线流水线 |
 | D9–D10 | Rust 桌面骨架、接口契约、SQLite 版本迁移、容器、CI、备份与恢复 |
 
-组件注册表通过 odp registry list 查询。新增业务阶段在 src/odplatform/football/plugins 下新建模块，导入 odplatform.football.registry.STAGES，用 @STAGES.register("名称", description="说明") 登记。名称用小写英文，构造参数放在 * 后，导入阶段不要加载权重或访问网络。执行 odp registry list football 核对。初始表为空。通用训练器、推理后端和帧源分别扩展 trainers、predictors、sources，避免业务层重复实现。
+组件注册表通过 odp registry list 查询。新增业务阶段在 src/pitchside_ads/football/plugins 下新建模块，导入 pitchside_ads.football.registry.STAGES，用 @STAGES.register("名称", description="说明") 登记。名称用小写英文，构造参数放在 * 后，导入阶段不要加载权重或访问网络。执行 odp registry list football 核对。初始表为空。通用训练器、推理后端和帧源分别扩展 trainers、predictors、sources，避免业务层重复实现。
 
 本地 runs/<数据集>/<阶段>/<运行编号>/run.json 是追溯入口。MLflow 使用 mlflow/mlflow.db 和 mlflow/artifacts，通过 odp.ref 与 mlflow_run 双向关联。课程模型归档用模型卡及别名，组件注册表与 MLflow Tracking 分工独立。MLflow 不可用时课程训练器可降级，冒烟脚本要求追踪成功。
 

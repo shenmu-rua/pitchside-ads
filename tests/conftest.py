@@ -10,11 +10,11 @@ import logging
 import pytest
 from PIL import Image
 
-from odplatform.common import paths
-from odplatform.common.fingerprint import fingerprint_of
-from odplatform.data.convert.export import TRAIN_FORMAT, export_training
-from odplatform.data.core.model import Box, Obj, Sample, Split
-from odplatform.data.core.version import write_version
+from pitchside_ads.common import paths
+from pitchside_ads.common.fingerprint import fingerprint_of
+from pitchside_ads.data.convert.export import TRAIN_FORMAT, export_training
+from pitchside_ads.data.core.model import Box, Obj, Sample, Split
+from pitchside_ads.data.core.version import write_version
 
 CLASSES = ("helmet", "head")
 
@@ -33,7 +33,7 @@ def workspace(tmp_path, monkeypatch):
 def _restore_logging():
     """每个测试结束后恢复日志配置，避免一个测试装上的处理器影响下一个测试。"""
     root = logging.getLogger()
-    pkg = logging.getLogger("odplatform")
+    pkg = logging.getLogger("pitchside_ads")
     saved = (list(root.handlers), root.level, pkg.level)
     yield
     for handler in list(root.handlers):

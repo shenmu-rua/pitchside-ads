@@ -5,7 +5,7 @@ from runpy import run_path
 
 import pytest
 
-from odplatform.common.fileio import write_json
+from pitchside_ads.common.fileio import write_json
 
 CHECK = run_path(str(Path(__file__).resolve().parents[2] / "scripts/verify_training.py"))[
     "_check_window"

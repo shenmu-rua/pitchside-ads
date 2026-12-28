@@ -10,7 +10,7 @@ import pytest
 def test_refinement_smoke_has_separate_disjoint_synthetic_inputs(shape, gain):
     np = pytest.importorskip("numpy")
     pytest.importorskip("cv2")
-    from odplatform.train.board_refinement import fragment_mask
+    from pitchside_ads.train.board_refinement import fragment_mask
 
     script = run_path(
         str(Path(__file__).resolve().parents[2] / "scripts/smoke_board_refinement.py")
@@ -28,7 +28,7 @@ def test_refinement_smoke_has_separate_disjoint_synthetic_inputs(shape, gain):
 
 @pytest.mark.parametrize("value", [True, 1920.0, 960, 1088, 2048])
 def test_refinement_smoke_wont_silently_change_training_size(value):
-    from odplatform.common.errors import ConfigError
+    from pitchside_ads.common.errors import ConfigError
 
     script = run_path(
         str(Path(__file__).resolve().parents[2] / "scripts/smoke_board_refinement.py")
