@@ -14,7 +14,13 @@ from pitchside_ads.common.errors import ConfigError
 from pitchside_ads.common.fileio import read_json, write_json
 from pitchside_ads.common.fingerprint import hash_file
 from pitchside_ads.football import export
-from pitchside_ads.football.event_audit import audit_events, inspect_truth
+from pitchside_ads.football.event_audit import (
+    _gap_context,
+    _positive_coverage,
+    audit_events,
+    inspect_truth,
+    positive_coverage,
+)
 from pitchside_ads.football.export_tables import write_report
 from pitchside_ads.football.export_verify import IMAGES, MANIFEST, digest, verify_bundle
 from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules, compute
@@ -691,6 +697,69 @@ def test_pinned_replay_is_read_only_and_cannot_mix_input_and_output(tmp_path, ki
     assert _pins(tmp_path) == before
 
 
+def test_gap_context_keeps_unsampled_holes_and_reuses_spanning_frame():
+    frames = [
+        dict(start_ms=2, end_ms=20, logo_status="no_logo"),
+        dict(start_ms=22, end_ms=30, logo_status="detected"),
+    ]
+    assert _gap_context([[0, 6], [10, 25], [29, 32]], frames) == dict(
+        no_logo=14, detected=4, unobserved=6
+    )
+
+
+def test_positive_coverage_unions_placements_and_clips_report_to_positive_only():
+    def span(a, b):
+        return dict(start_ms=a, end_ms=b)
+
+    assert _positive_coverage(
+        [span(0, 10), span(5, 12), span(20, 30)], [span(3, 22), span(24, 35)]
+    ) == dict(visible_ms=22, covered_ms=17, missed_ms=5, gaps_ms=[[0, 3], [22, 24]])
+
+
+@pytest.mark.parametrize("reason", ["edge_review", "uncalibrated", "low_margin", "tie"])
+def test_positive_coverage_preserves_report_review_and_skips_rejected(tmp_path, reason):
+    def edit(job, frames):
+        logo = frames[1]["logos"][0]
+        logo["match"]["reason"] = reason
+        if reason == "edge_review":
+            logo["review_reason"] = "tile_edge"
+        frames[1]["logos"].append(
+            dict(logo, id="frame:1:logo:1", reasons=["duplicate"], match=None, quality=None)
+        )
+
+    root, spec = _bundle(tmp_path, edit=edit)
+    truth = _truth()
+    truth["source"]["broadcast_id"] = "v1"
+    event = truth["sheets"][0]["clips"][0]["events"][0]
+    path = tmp_path / "truth.json"
+    write_json(path, truth)
+    pin = spec["manifest_sha256"]
+    result = positive_coverage(root, path, pin)
+    assert result["diagnostic_only"] and result["reviews"] == 1
+    assert result["brands"]["A"]["missed_ms"] == 800
+    event["brand_id"] = "B"
+    write_json(path, truth)
+    assert positive_coverage(root, path, pin)["brands"]["B"]["gaps_ms"] == [[600, 900]]
+    truth["source"]["source_sha256"] = "a" * 64
+    write_json(path, truth)
+    with pytest.raises(ConfigError):
+        positive_coverage(root, path, pin)
+
+
+@pytest.mark.parametrize("reason", ["edge_review", "unregistered"])
+def test_unknown_reason_or_unsubstantiated_edge_never_passes(tmp_path, reason):
+    def edit(job, frames):
+        frames[1]["logos"][0]["match"]["reason"] = reason
+
+    root, spec = _bundle(tmp_path, edit=edit)
+    truth = _truth()
+    truth["source"]["broadcast_id"] = "v1"
+    path = tmp_path / "truth.json"
+    write_json(path, truth)
+    with pytest.raises(ConfigError):
+        positive_coverage(root, path, spec["manifest_sha256"])
+
+
 def test_standalone_tool_inspects_runs_and_verifies_without_changing_inputs(tmp_path):
     path = Path(__file__).resolve().parents[2] / "scripts/evaluate_football_events.py"
     spec = spec_from_file_location("events_cli", path)
@@ -701,6 +770,23 @@ def test_standalone_tool_inspects_runs_and_verifies_without_changing_inputs(tmp_
     result = runner.invoke(mod.main, ["inspect", "--truth", str(options["truth"])])
     assert result.exit_code == 0, result.output
     assert hash_file(options["truth"]) in result.output
+    focused = _truth()
+    focused["source"]["broadcast_id"] = "v1"
+    write_json(tmp_path / "focused.json", focused)
+    bundle = options["bundles"][0]
+    coverage = [
+        "coverage",
+        "--truth",
+        str(tmp_path / "focused.json"),
+        "--bundle",
+        str(bundle),
+        "--manifest-sha256",
+        hash_file(bundle / MANIFEST),
+    ]
+    result = runner.invoke(mod.main, coverage)
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output)["brands"]["A"]["gap_frame_status_ms"] == {"detected": 800}
+    assert runner.invoke(mod.main, [*coverage[:-1], "0" * 64]).exit_code != 0
     args = [
         "run",
         "--bundle",

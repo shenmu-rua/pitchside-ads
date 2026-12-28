@@ -11,9 +11,9 @@
 | 当前状态 | 工程任务 | 指南对照 | 登记标准 |
 | --- | --- | --- | --- |
 | 已完成 | 67 | 7 | 该行范围已有实现及列明的证据。测试层次见证据列 |
-| 部分完成 | 12 | 32 | 已有一部分，尚缺完整操作或对照材料 |
+| 部分完成 | 15 | 32 | 已有一部分，尚缺完整操作或对照材料 |
 | 开发中 | 1 | 7 | 正在编码、接入或复核，暂不计完成 |
-| 待实测 | 7 | 0 | 需要独立实测、外部输入或正式验收 |
+| 待实测 | 4 | 0 | 需要独立实测、外部输入或正式验收 |
 | 待开发 | 6 | 12 | 尚无可验收实现 |
 | 暂缓 | 0 | 6 | 受优先级、设备或研究价值限制推后 |
 | 不适用 | 0 | 2 | 与足球广告核验无关，保留编号说明边界 |
@@ -22,7 +22,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 
 ## 实验与使用限制
 
-本轮增加[弱栏面过滤](football-board-visibility.md)、[标志复核带](football-logo-review.md)及[品牌图库和估值联调](football-brand-run.md)。两段真实短片已通过视觉复核与假设费率重算。V10 和 Q07 仍需独立品牌校准与逐段曝光真值。
+已完成[弱栏面过滤](football-board-visibility.md)、[标志复核带](football-logo-review.md)及[品牌图库和估值联调](football-brand-run.md)的阶段性验证。新增[图库对照](football-gallery-expanded.md)、[跨场拒识诊断](football-brand-calibration.md)及[两个窗口的计时核查](football-event-pilot.md)。自动确认仍关闭。双人独立标注、仲裁和全场多采样率对照尚未完成。
 
 固定数据版本为 football-board-sn@f0ada83eb26d 和 football-logo-ee@2f4c5d36ca44。广告栏保留官方 100 / 100 / 100 划分，缺少完整比赛标识，不能据此断言严格跨场互斥。标志按 4 / 2 / 2 场比赛划分，训练侧只有 19 张、69 个框。
 
@@ -69,7 +69,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | D04 | 数据分布和质检报告 | 已完成 | P0 | 每版报告能由样本、问题与处置快照重建 | data/validate | docs/adr/0036-experiment-evidence.md |
 | D05 | 空场和负样本 | 已完成 | P0 | 独立 8 张补充无栏图，完成一次性误报评估并说明样本限制 | scripts/evaluate_board_negatives.py | 无栏 8 张中 7 张有误报，详见 docs/football-acceptance-run.md |
 | D06 | 独立真实比赛录像 | 部分完成 | P0 | 两段短视频逐帧检查时间戳，另需跨整场、跨台标注 | football/media.py | 543 帧与 1151 帧 |
-| D07 | 人工曝光发生表 | 待实测 | P0 | 双人标注起止时间、广告位、遮挡和品牌，保留仲裁记录 | docs/football-graduation.md | 独立标注员与授权录像 |
+| D07 | 人工曝光发生表 | 部分完成 | P0 | 双人标注起止时间、广告位、遮挡和品牌，保留仲裁记录 | docs/football-event-pilot.md | 两份不同录像的辅助草稿，缺双人独立标注及仲裁 |
 | D08 | 格式转换与主动质检 | 已完成 | P1 | 保留标注人、类别几何、跨划分近似重复和处理前后计数 | data/convert | 4d11f0b、2576341、c86c30c · 组件验收，实标见指南表 |
 
 ### 实验与模型
@@ -102,7 +102,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | V07 | 区域筛选与去重 | 已完成 | P0 | 保留遮挡孔、跨片去重索引、低覆盖和边缘截断原因 | football/plugins/board_logos.py | tests/football/test_board_logos.py |
 | V08 | 品牌图库核验 | 已完成 | P0 | 核验来源、图像指纹、重复和排除列表，空库不加载网络 | football/brand_gallery.py | 38a458b |
 | V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数和品牌分差双约束，不沿用上一帧身份 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
-| V10 | 品牌计时前的准确性 | 待实测 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | football/plugins/brand_dino.py | 独立图库和多品牌验证 |
+| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | decf0c8 · 两场开发验证全部拒识，缺独立校准 |
 | V11 | 短轨迹及事件匹配 | 已完成 | P1 | 同镜头邻帧关联，按品牌一对一匹配并统计频次误差 | football/tracks.py | b9886df |
 | V12 | 证据图片索引 | 已完成 | P0 | 绑定源时间、原图、叠图、掩膜和摘要，限制磁盘用量 | football/analysis.py | da03583 · 合成图片与预算 |
 
@@ -116,7 +116,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | Q04 | 分时费率结算 | 已完成 | P0 | 按边界分段，仅最终金额舍入。无价、币种冲突、部分覆盖不出总额 | football/exposure.py | tests/football/test_exposure.py |
 | Q05 | 区别未知和排除 | 已完成 | P0 | 无栏、空栏、未知、低质量和短时段分别列出 | football/exposure.py | 59f0abc |
 | Q06 | 区间修正与重算 | 已完成 | P0 | 审核人和理由必填，记录前后值，拒绝越界和重叠修正 | football/exposure.py | 59f0abc |
-| Q07 | 规则敏感性与计时误差 | 待实测 | P0 | 真实起止真值比较时长、频次，说明不同采样率与质量参数影响 | football/tracks.py | D07 |
+| Q07 | 规则敏感性与计时误差 | 部分完成 | P0 | 真实起止真值比较时长、频次，说明不同采样率与质量参数影响 | docs/football-event-pilot.md | 两个窗口和两种最短时长，缺完整事件及多采样率对照 |
 | Q08 | 回放与正片区分 | 待开发 | P1 | 人工圈定回放、插播、缺失区间，不自动重复结算 | football | 时间轴标记 |
 
 ### 持久化

@@ -170,6 +170,110 @@ def inspect_truth(path):
     }
 
 
+def _positive_coverage(events, intervals):
+    """同品牌标注取并集。只统计已标注正例内的报告覆盖，保留未覆盖区间。"""
+
+    def union(rows):
+        spans = []
+        for start, end in sorted((r["start_ms"], r["end_ms"]) for r in rows):
+            if spans and start <= spans[-1][1]:
+                spans[-1][1] = max(end, spans[-1][1])
+            else:
+                spans.append([start, end])
+        return spans
+
+    expected = union(events)
+    reported = union(intervals)
+    gaps = []
+    i = 0
+    for start, end in expected:
+        cursor = start
+        while i < len(reported) and reported[i][0] < end:
+            a, b = reported[i]
+            if a > cursor:
+                gaps.append([cursor, a])
+            cursor = max(cursor, b)
+            if b > end:
+                break
+            i += 1
+        if cursor < end:
+            gaps.append([cursor, end])
+    total = sum(b - a for a, b in expected)
+    missed = sum(b - a for a, b in gaps)
+    return dict(visible_ms=total, covered_ms=total - missed, missed_ms=missed, gaps_ms=gaps)
+
+
+def _gap_context(gaps, frames):
+    """按采样帧记录漏计期间的全画面状态，不推断具体广告位的漏检原因。"""
+    totals = defaultdict(int)
+    cursor = 0
+    for start, end in gaps:
+        pos = start
+        while cursor < len(frames) and frames[cursor]["start_ms"] < end:
+            frame = frames[cursor]
+            left = max(pos, frame["start_ms"])
+            right = min(end, frame["end_ms"])
+            if right > left:
+                totals["unobserved"] += left - pos
+                totals[frame["logo_status"]] += right - left
+                pos = right
+            if frame["end_ms"] > end:
+                break
+            cursor += 1
+        totals["unobserved"] += end - pos
+    return {key: value for key, value in totals.items() if value}
+
+
+def positive_coverage(bundle, truth, manifest_sha256):
+    """按报告修订核对正例时间。保留复核结果，不参与自动模型评测。"""
+    raw, pin = _read(truth)
+    checked = validate_truth(raw)
+    source = checked["source"]
+    _require(checked["mode"] != "unresolved", "双份标注尚未仲裁")
+    sheet = checked["references"][-1]
+    events = defaultdict(list)
+    for clip in sheet["clips"]:
+        for event in clip["events"]:
+            events[event["brand_id"]].append(event)
+    _require(events, "没有已标注的品牌正例")
+    _require(isinstance(manifest_sha256, str) and DIGEST.fullmatch(manifest_sha256), "清单摘要无效")
+    try:
+        data, _ = _load_sample(
+            dict(bundle=bundle, manifest_sha256=manifest_sha256, video_id=source["broadcast_id"])
+        )
+        summary = data["summary"]
+        media = summary["media"]
+        _require(
+            data["job"]["match_id"] == source["match_id"]
+            and summary["source_sha256"] == source["source_sha256"]
+            and media["time_base"] == source["time_base"]
+            and media["clock_estimated"] is False
+            and data["frames"][0]["start_ms"] <= source["start_ms"]
+            and data["frames"][-1]["end_ms"] >= source["end_ms"],
+            "来源、时钟或标注范围不匹配",
+        )
+        report = data["report"]
+        by_brand = {b["brand_id"]: b["intervals"] for b in report["brands"]}
+        brands = {}
+        for brand, rows in events.items():
+            stats = _positive_coverage(rows, by_brand.get(brand, []))
+            stats["gap_frame_status_ms"] = _gap_context(stats["gaps_ms"], data["frames"])
+            brands[brand] = stats
+        return dict(
+            diagnostic_only=True,
+            scope="positive_brand_time_only",
+            source=source,
+            truth_sha256=pin,
+            manifest_sha256=manifest_sha256,
+            revision=data["job"]["revision"],
+            reviews=len(report["reviews"]),
+            limitations=checked["limitations"],
+            brands=brands,
+        )
+    except (ValueError, KeyError, TypeError, IndexError, OSError, AttributeError, RecursionError):
+        raise ConfigError("正例核对失败，请检查报告包与清单") from None
+
+
 def _load_sample(item):
     root = _local(item["bundle"])
     _require(root.is_dir(), "找不到独立事件核验包")
@@ -185,7 +289,6 @@ def _load_sample(item):
         and data["summary"]["media"]["time_base"] in ("pts", "opencv_pos_msec"),
         "事件比较只接受有源时间戳的录像包",
     )
-    _require(not data["summary"].get("calibrated", False) or True, "")
     rows = []
     for frame in data["frames"]:
         from pitchside_ads.football.event_study import TimedObservation
@@ -271,13 +374,12 @@ def _semantic_check(data):
         "报告断档统计与帧证据不一致",
     )
     evidence = data["report"]["evidence"]
-    frame_ids = []
+    frame_ids = set()
     for frame in frames:
-        expected_status = "no_board"
+        decisions = []
         for index, logo in enumerate(frame["logos"]):
             cid = f"frame:{frame['frame_index']}:logo:{index}"
             _require(logo.get("id") == cid and cid not in frame_ids, "帧内候选编号不一致")
-            frame_ids.append(cid)
             reasons = logo.get("reasons")
             _require(type(reasons) is list, "候选拒绝原因无效")
             if reasons:
@@ -288,6 +390,7 @@ def _semantic_check(data):
                     "拒绝候选不能携带品牌或质量记录",
                 )
                 continue
+            frame_ids.add(cid)
             match = logo.get("match")
             quality = logo.get("quality")
             _require(type(match) is dict and type(quality) is dict, "候选检索或质量记录缺失")
@@ -298,7 +401,20 @@ def _semantic_check(data):
                 (brand is not None) == confirmed
                 and match.get("brand_id") == brand
                 and (not confirmed or match.get("best_id") in (None, brand))
-                and (confirmed or reason in ("low_score", "no_gallery"))
+                and (
+                    confirmed
+                    or reason
+                    in (
+                        "low_score",
+                        "no_gallery",
+                        "uncalibrated",
+                        "low_margin",
+                        "tie",
+                        "single_brand",
+                        "edge_review",
+                    )
+                )
+                and logo.get("review_reason") == ("tile_edge" if reason == "edge_review" else None)
                 and match.get("score") is not None,
                 "品牌归属与检索决定不一致",
             )
@@ -316,9 +432,15 @@ def _semantic_check(data):
                 and item.get("cut_id") == str(frame["cut_id"]),
                 "帧候选与报告证据不一致",
             )
-            expected_status = "recognized" if confirmed else "unknown"
-        if not frame["logos"] and frame.get("board_visible"):
-            expected_status = "no_logo"
+            decisions.append(reason)
+        if not decisions:
+            expected_status = "no_logo" if frame.get("board_visible") else "no_board"
+        elif all(reason == "no_gallery" for reason in decisions):
+            expected_status = "no_gallery"
+        elif "matched" not in decisions:
+            expected_status = "unknown"
+        else:
+            expected_status = "recognized" if set(decisions) == {"matched"} else "mixed"
         _require(frame.get("brand_status") == expected_status, "帧品牌状态与候选不一致")
     _require(set(frame_ids) == set(evidence), "帧候选集合与报告证据不一致")
     # The exported model snapshot must remain coherent with observed matches.
