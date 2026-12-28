@@ -24,6 +24,17 @@
 
 ## 开发
 
+### 真实录像联调
+
+在隔离的本机测试工作区启动 API，准备空的本机输出目录。在本目录使用项目 Rust 工具链执行以下命令。示例只连接回环地址，不带本机令牌，适用于未启用鉴权的隔离服务。端口、文件、模型编号与设备按实际目录替换。
+
+```powershell
+cargo run --locked --example check_recording -- 18671 C:\reports upload C:\clips\game.webm 比赛复核 bundle:board-main bundle:logo-main 0
+cargo run --locked --example check_recording -- 18671 C:\reports inspect $job
+```
+
+首条命令创建任务，使用桌面客户端默认的每秒 2 帧采样。标志编号换为 `-` 可只运行栏面模型。第二条命令只检查已有任务，`$job` 填首条返回的任务编号。两条命令均读取报告、签认版本、时间轴、原帧、叠图及掩膜，核对 ZIP 摘要后保存，不覆盖同名文件。实测记录见[正式测试与录像联调](../../docs/football-acceptance-run.md)。
+
 本机已在项目忽略目录安装 Rust GNU 和 MinGW 工具。脚本优先使用这套环境，执行结束后还原环境变量。其他电脑请安装 Rust stable（2024 edition）和 rustfmt、Clippy。Windows 推荐 MSVC 工具链、Visual Studio C++ Build Tools 和 Windows SDK。未安装本地工具时脚本使用 PATH 中的 Cargo。
 
 从仓库根目录运行以下命令，每个常驻进程使用独立终端。

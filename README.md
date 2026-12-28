@@ -1,6 +1,6 @@
 # 足球比赛场边广告栏检测 · 工程框架
 
-当前版本包含两套真实数据的训练配方和专项评估。目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。现有 Web 和桌面端用于调试平台，业务数据库、品牌识别、曝光时间轴和估值页面尚未实现。
+目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。栏面和标志模型已完成一次性测试，[Rust 桌面端](apps/desktop/README.md)已通过本机 API 联调两段比赛短片。实测没有启用品牌图库或费率，不能据此确认品牌曝光与估值。详见[测试结果和限制](docs/football-acceptance-run.md)及[扩展进度](docs/football-graduation.md)。
 
 查看[课程逐项验收与毕设扩展边界](docs/engineering-audit.md)。仅验收合成流程可在独立环境运行 `uv sync --locked --extra tracking` 和 `uv run --no-sync python scripts/smoke.py`。
 
