@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # =====================================================================
-# ODPlatform 镜像（D10，ADR 0034）：一份文件，几个目标，运行环境只有 base 阶段一个来源。
+# Pitchside Ads 镜像（D10，ADR 0034）：一份文件，几个目标，运行环境只有 base 阶段一个来源。
 #
 #   docker build -f deploy/Dockerfile --target web -t odplatform-web:<版本> .    Web 端：odp-api 加前端页面（默认目标）
 #   docker build -f deploy/Dockerfile --target cli -t odplatform-cli:<版本> .    命令行 odp：数据、训练、评估、推理
@@ -127,8 +127,8 @@ COPY --from=cli-build /opt/venv /opt/venv
 COPY --from=cli-build /src/uv.lock /opt/odp/uv.lock
 ENV ODP_CODE_COMMIT=${ODP_CODE_COMMIT} \
     ODP_CODE_LOCK=/opt/odp/uv.lock
-LABEL org.opencontainers.image.title="odplatform-cli" \
-      org.opencontainers.image.description="ODPlatform 命令行 odp" \
+LABEL org.opencontainers.image.title="Pitchside Ads CLI" \
+      org.opencontainers.image.description="Pitchside Ads 命令行工具" \
       org.opencontainers.image.version="${ODP_VERSION}" \
       org.opencontainers.image.revision="${ODP_CODE_COMMIT}"
 USER odp
@@ -145,8 +145,8 @@ COPY --from=api-build /src/uv.lock /opt/odp/uv.lock
 COPY --from=web-build /web/dist /opt/odp/web
 ENV ODP_CODE_COMMIT=${ODP_CODE_COMMIT} \
     ODP_CODE_LOCK=/opt/odp/uv.lock
-LABEL org.opencontainers.image.title="odplatform-web" \
-      org.opencontainers.image.description="ODPlatform Web 端：odp-api 与前端页面" \
+LABEL org.opencontainers.image.title="Pitchside Ads Web" \
+      org.opencontainers.image.description="Pitchside Ads Web 应用与分析服务" \
       org.opencontainers.image.version="${ODP_VERSION}" \
       org.opencontainers.image.revision="${ODP_CODE_COMMIT}"
 USER odp

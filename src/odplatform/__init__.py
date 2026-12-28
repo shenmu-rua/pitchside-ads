@@ -1,5 +1,5 @@
 """
-ODPlatform：通用视觉平台。
+Pitchside Ads 足球广告分析核心库。
 
 版本号只在 pyproject.toml 中写一次（ADR 0002）。这里从“安装信息”里读取，
 两处永远一致：改版本只改 pyproject.toml，不用记得同步改代码。

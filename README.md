@@ -1,4 +1,4 @@
-# 足球比赛场边广告栏检测 · 工程框架
+# Pitchside Ads · 足球转播场边广告分析
 
 目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。栏面和标志模型已完成一次性测试，[Rust 桌面端](apps/desktop/README.md)已通过本机 API 联调两段比赛短片。实测没有启用品牌图库或费率，不能据此确认品牌曝光与估值。详见[测试结果和限制](docs/football-acceptance-run.md)及[扩展进度](docs/football-graduation.md)。
 
@@ -67,4 +67,4 @@ npm --prefix apps/web run build
 
 修改接口后在 apps/web 执行 npm run gen:api 并提交 openapi.json 和 src/api/schema.d.ts。该命令通过 uv 同步环境，后续训练前重新执行上面的完整 sync。部署按 [D10 要求](docs/requirements/D10-deploy.md) 和 [容器决策](docs/adr/0034-single-host-containers.md) 操作。
 
-课程底座来自 ODPlatform，来源和定制范围见[开发说明](docs/football.md)。[课程原版说明](docs/course-platform.md) 中的安全帽仅为教学示例。
+项目基于课程提供的通用视觉平台开发，来源和定制范围见[开发说明](docs/football.md)。[课程平台说明](docs/course-platform.md) 中的安全帽仅为教学示例。

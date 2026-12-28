@@ -69,7 +69,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(url, init);
   } catch {
-    throw new ApiError(0, "连不上后端", "确认后端在运行（uv run odp-api），然后刷新页面");
+    throw new ApiError(0, "连不上后端", "请确认本机分析服务已启动，然后刷新页面。");
   }
   if (!response.ok) throw await toError(response);
   return (await response.json()) as T;

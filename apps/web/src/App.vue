@@ -24,7 +24,7 @@ const links = [
           <rect x="1" y="3" width="30" height="18" rx="2" fill="none" stroke="#f2a516" stroke-width="2"/><path d="M16 3v18" stroke="#f2a516"/><circle cx="16" cy="12" r="4" fill="none" stroke="#f2a516"/></svg>
         <span>
           <strong>足球广告栏检测</strong>
-          <small>ODPlatform</small>
+          <small>Pitchside Ads</small>
         </span>
       </RouterLink>
       <nav aria-label="页面">

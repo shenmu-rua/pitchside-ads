@@ -11,7 +11,7 @@
 [project]
 name = "odp-api"
 version = "0.2.0"
-description = "ODPlatform Web 后端：上传检测、批量检测、历史与统计（FastAPI）"
+description = "Pitchside Ads 的 FastAPI 服务，提供检测、历史查询和统计接口"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

@@ -2,7 +2,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 文档编号 | ODP-REQ-D10 |
+| 文档编号 | REQ-D10 |
 | 版本 | 1.0 |
 | 状态 | 已批准 |
 | 编写 / 审核 / 批准 | 架构组 / 各开发团队 / 产品方 |
@@ -182,7 +182,7 @@ GPU 训练用的叠加文件 `deploy/compose.gpu.yaml`；冒烟测试 `deploy/sm
 提示词模板（按里程碑替换括号里的内容）：
 
 ```text
-你在 ODPlatform 仓库里工作。先读 AGENTS.md、docs/requirements/D10-deploy.md 和 docs/adr/0034-single-host-containers.md。
+你在本项目仓库里工作。先读 AGENTS.md、docs/requirements/D10-deploy.md 和 docs/adr/0034-single-host-containers.md。
 这次只做里程碑（M1）：（复制该里程碑的内容和第 5 节对应的需求编号）。
 要求：
 1. 先列出要新增和修改的文件、每个镜像阶段装什么、对应的测试清单，等我确认后再写。

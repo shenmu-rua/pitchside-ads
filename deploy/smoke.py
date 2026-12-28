@@ -186,7 +186,7 @@ def run(args: argparse.Namespace) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="ODPlatform Web 端冒烟测试（只用标准库）")
+    parser = argparse.ArgumentParser(description="Pitchside Ads Web 端冒烟测试（只用标准库）")
     parser.add_argument("--base", default="http://127.0.0.1:8000", help="服务地址")
     parser.add_argument("--timeout", type=float, default=120, help="等服务健康最多多少秒")
     parser.add_argument("--require-model", action="store_true", help="必须有可用的模型")

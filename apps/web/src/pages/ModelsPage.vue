@@ -54,7 +54,7 @@ async function choose(m: ModelInfo) {
 
     <div v-if="models && !models.length" class="panel empty">
       <p>还没有模型。</p>
-      <p>在服务器上用命令行训练（odp train run）、在验证集上选好阈值之后，模型会出现在这里。</p>
+      <p>在服务器上完成训练并用验证集选定阈值后，模型会出现在这里。</p>
     </div>
 
     <ul v-else-if="models" class="models">

@@ -78,7 +78,7 @@ class WindowOutput:
         title: 窗口标题。
     """
 
-    def __init__(self, folder: Path, *, title: str = "ODPlatform") -> None:
+    def __init__(self, folder: Path, *, title: str = "Pitchside Ads") -> None:
         self.title = title
 
     def write(

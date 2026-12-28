@@ -70,7 +70,7 @@ AREAS: dict[str, Area] = {
 }
 
 MARKER_TEMPLATE = """\
-# ODPlatform 工作区标记文件。
+# Pitchside Ads 工作区标记文件。
 # 这个文件所在的目录就是工作区根目录，平台的所有路径都相对它计算。
 # 不要删除或移动它；需要换位置时，把整个工作区目录一起移动。
 version: 1
@@ -257,7 +257,7 @@ def init_workspace(root: Path | None = None) -> tuple[Path, list[str]]:
 
     Returns:
         (工作区根目录的绝对路径, 本次新建的条目列表)，例如
-        ``(Path("/home/me/ODPlatform"), ["odp-workspace.yaml", "runs/", ".odp/"])``。
+        ``(Path("/home/me/pitchside-ads"), ["odp-workspace.yaml", "runs/", ".odp/"])``。
     """
     if root is None:
         root = Path(os.environ.get(ENV_HOME) or Path.cwd())

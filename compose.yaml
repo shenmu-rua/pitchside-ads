@@ -1,4 +1,4 @@
-# ODPlatform 单机部署（D10，ADR 0034）。完整步骤见 README 的“用 Docker 部署”一节：
+# Pitchside Ads 单机部署（D10，ADR 0034）。完整步骤见 README 的“用 Docker 部署”一节：
 #
 #   cp deploy/env.example .env          改好 ODP_WORKSPACE 等几项（.env 不进 git）
 #   docker compose run --rm cli init    第一次：在工作区目录里建好工作区

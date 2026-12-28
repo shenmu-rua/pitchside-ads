@@ -1,4 +1,4 @@
-# ODPlatform
+# 课程通用视觉平台
 
 通用视觉平台：把“数据接入 → 质检 → 划分 → 训练 → 评估 → 推理”这条链路做成可复现、可追溯、可扩展的工程。
 第一个落地的任务是目标检测。
@@ -11,8 +11,8 @@
 ## 快速开始
 
 ```bash
-git clone <仓库地址> ODPlatform
-cd ODPlatform
+git clone <仓库地址> pitchside-ads
+cd pitchside-ads
 uv sync                      # 按 uv.lock 创建 .venv 并安装全部依赖（含开发依赖）
 uv run odp --version         # 输出：odp 0.9.0
 uv run odp init              # 补齐工作区（创建 runs/、.odp/、configs/、data/），并记录一次运行
@@ -99,7 +99,7 @@ docker compose ps                        # 状态是 healthy 就好了
 ## 目录结构
 
 ```
-ODPlatform/
+pitchside-ads/
 ├── odp-workspace.yaml   工作区标记文件：仓库根目录就是工作区
 ├── src/odplatform/      平台代码
 │   ├── cli/             命令行：根命令与子命令
@@ -130,4 +130,4 @@ ODPlatform/
 
 ## 开发规则
 
-见 [AGENTS.md](AGENTS.md)：常用命令、代码规则、提交前检查和提交信息格式都写在那里。
+常用命令、工程约束和提交前检查见 [AGENTS.md](../AGENTS.md)。

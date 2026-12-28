@@ -1,4 +1,4 @@
-# odp-web：Web 前端
+# Pitchside Ads · Web 前端
 
 Vue 3 + TypeScript（严格模式）+ Vite。五个页面：检测、批量、历史（含详情）、统计、模型。只通过 `/api/v1/` 访问后端，不读工作区里的文件。
 

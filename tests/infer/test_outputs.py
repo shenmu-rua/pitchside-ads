@@ -60,4 +60,4 @@ def test_window_stops_on_escape(tmp_path, fake_cv2):
     with pytest.raises(StopRequested):
         out.write(frame(1), DET, Image.new("RGB", (64, 48)))
     out.close()
-    assert len(fake_cv2["shown"]) == 2 and fake_cv2["destroyed"] == ["ODPlatform"]
+    assert len(fake_cv2["shown"]) == 2 and fake_cv2["destroyed"] == ["Pitchside Ads"]

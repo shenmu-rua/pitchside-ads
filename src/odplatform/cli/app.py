@@ -99,5 +99,5 @@ def show_error(exc: OdpError) -> None:
 @click.option("-v", "--verbose", count=True, help="显示更多过程信息（可叠加，如 -vv）。")
 @click.option("-q", "--quiet", is_flag=True, help="只显示警告和错误。")
 def cli(verbose: int, quiet: bool) -> None:
-    """ODPlatform 命令行：通用视觉平台。"""
+    """Pitchside Ads 命令行工具，支持数据准备、训练、评估和推理。"""
     setup_logging(-1 if quiet else verbose)  # 日志只在这里配置一次

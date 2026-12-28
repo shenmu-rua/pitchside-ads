@@ -1,12 +1,12 @@
 # =====================================================================
-# ODPlatform 项目配置（PEP 621 标准格式）
+# Pitchside Ads 项目配置（PEP 621 标准格式）
 # 依赖列表不要手改：用 uv add / uv remove，它会同时更新 uv.lock。
 # =====================================================================
 
 [project]
 name = "odplatform"               # 项目名：安装、发布和代码里 import 都用它
 version = "0.9.0"                 # 版本号只写在这里，代码通过 importlib.metadata 读取
-description = "ODPlatform：通用视觉平台（目标检测优先）"
+description = "Pitchside Ads 足球转播场边广告分析工具"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"  # 锁定 3.12：深度学习依赖对 Python 版本敏感，全员用同一个小版本
 dependencies = [

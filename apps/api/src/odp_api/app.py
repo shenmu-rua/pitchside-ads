@@ -106,7 +106,7 @@ def openapi_document() -> dict[str, Any]:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="odp-api", description="ODPlatform Web 后端：上传检测、批量检测、历史与统计"
+        prog="odp-api", description="启动 Pitchside Ads 本机分析服务，管理检测记录和备份"
     )
     parser.add_argument("--host", default=DEFAULT_HOST, help="监听地址（默认只监听本机）")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="端口（默认 8000）")

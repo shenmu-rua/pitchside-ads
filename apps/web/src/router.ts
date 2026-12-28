@@ -23,5 +23,5 @@ export const router = createRouter({
 });
 
 router.afterEach((to) => {
-  document.title = `${String(to.meta.title ?? "ODPlatform")} - 足球广告栏检测`;
+  document.title = `${String(to.meta.title ?? "足球广告栏检测")} · Pitchside Ads`;
 });
