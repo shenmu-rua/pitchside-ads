@@ -59,11 +59,39 @@ def test_discovery_and_optional_dependencies(monkeypatch):
         {"min_coverage": 1.01},
         {"unknown": 5},
         {"edge_recheck": 1},
+        {"context_pixels": True},
+        {"context_pixels": -1},
+        {"context_pixels": 21, "tile_size": 20},
     ],
 )
 def test_bad_parameters(options):
     with pytest.raises(ConfigError):
         stage(**options)
+
+
+def test_context_is_clipped_and_centers_remain_in_original_window(np):
+    pixels = Image.new("RGB", (60, 40))
+    mask = np.zeros((40, 60), bool)
+    mask[4:20, 20:40] = True
+    predictor = Predictor([box(8, 4, 24, 16), box(24, 5, 32, 15), box(0, 4, 6, 10)])
+    frame = stage(context_pixels=8)(pixels, mask, predictor)
+    assert frame.tiles == ((12, 0, 48, 28),)
+    assert predictor.calls[0].size == (36, 28)
+    assert len(frame.candidates) == 1
+    assert frame.candidates[0].quad == tuple(box(20, 4, 36, 16)["quad"])
+    assert frame.candidates[0].patch is not None
+
+
+def test_context_does_not_expand_mask_or_spend_extra_budget(np):
+    mask = np.zeros((30, 50), bool)
+    mask[10:20, :40] = True
+    predictor = Predictor([box(0, 0, 20, 24)])
+    frame = stage(tile_size=20, max_tiles=1, context_pixels=10)(
+        Image.new("RGB", (50, 30)), mask, predictor
+    )
+    assert frame.tiles == ((0, 0, 30, 30),) and frame.skipped_tiles == 2
+    assert "low_coverage" in frame.candidates[0].reasons
+    assert frame.candidates[0].patch is None
 
 
 def test_input_contract(np):

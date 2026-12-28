@@ -19,6 +19,12 @@ if TYPE_CHECKING:
 type Rect = tuple[int, int, int, int]
 
 
+def _center_in(quad: tuple[float, ...], core: Rect) -> bool:
+    """扩边只提供上下文。候选中心仍由原半开窗口负责。"""
+    x, y = sum(quad[::2]) / 4, sum(quad[1::2]) / 4
+    return core[0] <= x < core[2] and core[1] <= y < core[3]
+
+
 @dataclass(frozen=True, slots=True)
 class LogoCandidate:
     """quad 是原帧像素系的八个数。patch 只在可送去识别时存在，不参与导出。"""
@@ -166,6 +172,7 @@ class BoardLogos:
         duplicate_iou: float = 0.50,
         edge_recheck: bool = False,
         edge_review: bool = False,
+        context_pixels: int = 0,
     ) -> None:
         if type(edge_recheck) is not bool or type(edge_review) is not bool:
             raise ConfigError("边缘复检开关须为布尔值")
@@ -173,6 +180,9 @@ class BoardLogos:
         self.edge_review = edge_review
         if any(type(n) is not int or n <= 0 for n in (min_area, min_side, tile_size, max_tiles)):
             raise ConfigError("栏面面积、最短边、窗口大小和数量上限须为正整数")
+        if type(context_pixels) is not int or not 0 <= context_pixels <= tile_size:
+            raise ConfigError("上下文宽度须为非负整数且不能超过窗口大小")
+        self.context_pixels = context_pixels
         if tile_size < min_side:
             raise ConfigError("窗口大小不能小于最短边")
         if (
@@ -281,11 +291,22 @@ class BoardLogos:
         windows, ignored, skipped = self._windows(mask)
         candidates = []
         retry = []
-        for i, (tile, board) in enumerate(windows):
+        for i, (core, board) in enumerate(windows):
+            tile = core
+            if pad := self.context_pixels:
+                tile = (
+                    max(0, core[0] - pad),
+                    max(0, core[1] - pad),
+                    min(image.width, core[2] + pad),
+                    min(image.height, core[3] + pad),
+                )
+                windows[i] = (tile, board)
             crop = image.crop(tile)
             edge = []
             for row in predictor.predict(crop, crop.size):
                 item = self._candidate(row, i, tile, board, mask)
+                if pad and not _center_in(item.quad, core):
+                    continue
                 candidates.append(item)
                 if self.edge_recheck and item.reasons == ("tile_edge",):
                     edge.append(item.quad)
@@ -298,11 +319,11 @@ class BoardLogos:
                     min(image.height, bottom + 16),
                 )
                 if padded != tile:
-                    retry.append((padded, board, edge))
+                    retry.append((padded, board, edge, core))
         if retry:
             from pitchside_ads.eval.logo_obb import _quad, quad_iou
 
-            for tile, board, edge in retry:
+            for tile, board, edge, core in retry:
                 if len(windows) >= self.max_tiles:
                     skipped += 1
                     continue
@@ -312,6 +333,8 @@ class BoardLogos:
                 targets = [_quad(q) for q in edge]
                 for row in predictor.predict(crop, crop.size):
                     item = self._candidate(row, i, tile, board, mask)
+                    if self.context_pixels and not _center_in(item.quad, core):
+                        continue
                     if not item.reasons and any(
                         quad_iou(_quad(item.quad), q) >= 0.5 for q in targets
                     ):
