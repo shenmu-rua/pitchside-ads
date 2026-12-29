@@ -353,6 +353,7 @@ def _gallery(identifier, device, root, config):
             "margin",
             "batch",
             "excluded_sha256",
+            "suggestion",
         }
     )
     manifest = _path(root, config["gallery"])
@@ -365,6 +366,12 @@ def _gallery(identifier, device, root, config):
     threshold = config.get("threshold")
     margin = config.get("margin")
     batch = config.get("batch", 8)
+    policy = None
+    if "suggestion" in config:
+        from pitchside_ads.football.plugins.brand_dino import suggestion_policy
+
+        _require(threshold is None and margin is None)
+        policy = suggestion_policy(config["suggestion"])
     _require(type(batch) is int and batch > 0)
     _require(
         (threshold is None and margin is None)
@@ -405,8 +412,11 @@ def _gallery(identifier, device, root, config):
             item = local_file(ref.image)
             _require(item.stat().st_nlink == 1 and hash_file(item) == ref.sha256)
         info["device"] = device
+        if policy:
+            info["suggestion"] = policy
         kwargs = {
             "gallery": str(manifest),
+            **({"suggestion": policy} if policy else {}),
             "gallery_sha256": digest,
             "weights": str(weights),
             "device": device,
@@ -455,6 +465,7 @@ class LoadedModels:
                 observed = self.brand.evidence()
                 _require(
                     observed["model_sha256"] == expected["weights_sha256"]
+                    and observed.get("suggestion") == expected.get("suggestion")
                     and observed["gallery_pinned"] is True
                     and all(
                         observed[k] == expected[k]

@@ -6,7 +6,7 @@ import hashlib
 import math
 import re
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import groupby
 from typing import TYPE_CHECKING
 
@@ -33,9 +33,48 @@ class BrandMatch:
     second_id: str | None = None
     second_score: float | None = None
     reference_sha256: str | None = None
+    withheld: str | None = None
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        result = asdict(self)
+        if self.withheld is None:
+            del result["withheld"]
+        return result
+
+
+def suggestion_policy(value: dict) -> dict:
+    """单独限制未校准图库的提示，不能开启自动确认。"""
+    if (
+        type(value) is not dict
+        or value.keys() != {"min_score", "min_margin", "chroma_floor"}
+        or not all(type(v) in (int, float) and 0 <= v <= 1 for v in value.values())
+    ):
+        raise ConfigError("近邻提示须明确指定 [0,1] 内的最低分数、分差和颜色强度")
+    return dict(value)
+
+
+def _chroma(image):
+    from PIL import ImageStat
+
+    rgb = ImageStat.Stat(image).mean
+    mean = sum(rgb) / 3
+    return tuple((x - mean) / 255 for x in rgb)
+
+
+def _suggest(match, query, reference, policy):
+    reason = None
+    if match.score is None or match.score < policy["min_score"]:
+        reason = "low_score"
+    elif match.margin is None or match.margin <= 0 or match.margin < policy["min_margin"]:
+        reason = "low_margin"
+    elif (
+        min(max(query) - min(query), max(reference) - min(reference)) >= policy["chroma_floor"]
+        and sum(a * b for a, b in zip(query, reference, strict=True)) < 0
+    ):
+        reason = "color_conflict"
+    if reason is None:
+        return match
+    return replace(match, best_id=None, second_id=None, reference_sha256=None, withheld=reason)
 
 
 def _check_crop(crop: Image.Image) -> None:
@@ -88,6 +127,7 @@ class BrandDino:
         batch: int = 8,
         gallery_sha256: str = "",
         excluded_sha256: tuple[str, ...] = (),
+        suggestion: dict | None = None,
     ):
         if type(batch) is not int or batch <= 0:
             raise ConfigError("品牌检索 batch 须为正整数")
@@ -99,6 +139,10 @@ class BrandDino:
         self._batch = batch
         self._threshold = _threshold(threshold, -1, 1)
         self._margin = _threshold(margin, 0, 2)
+        self._suggestion = suggestion_policy(suggestion) if suggestion is not None else None
+        self._colors = {}
+        if suggestion is not None and (threshold is not None or not gallery_sha256):
+            raise ConfigError("拒识提示仅适用于固定摘要的未校准图库")
         if (threshold is None) != (margin is None):
             raise ConfigError("相似度和分差阈值须同时提供或同时省略")
         self._weights = local_path(weights) if weights != "" else None
@@ -142,6 +186,8 @@ class BrandDino:
             crops = []
             for ref in self._references[i : i + self._batch]:
                 crop = ref.read()
+                if self._suggestion:
+                    self._colors[ref.sha256] = _chroma(crop)
                 key = crop.size, hashlib.sha256(crop.tobytes()).digest()
                 if key in seen:
                     raise ConfigError("品牌图库包含像素相同的重复素材")
@@ -225,7 +271,13 @@ class BrandDino:
         for i in range(0, len(crops), self._batch):
             query = self._encode(crops[i : i + self._batch])
             scores = np.einsum("bd,nd->bn", query, self._features).clip(-1, 1)
-            results.extend(self._decide(row) for row in scores)
+            for crop, row in zip(crops[i : i + self._batch], scores, strict=True):
+                match = self._decide(row)
+                if self._suggestion:
+                    match = _suggest(
+                        match, _chroma(crop), self._colors[match.reference_sha256], self._suggestion
+                    )
+                results.append(match)
         return results
 
     __call__ = match
@@ -233,6 +285,7 @@ class BrandDino:
     def evidence(self) -> dict:
         return {
             "schema": "football-brand-evidence-v1",
+            **({"suggestion": dict(self._suggestion)} if self._suggestion else {}),
             "feature_version": "dino-s14-l12-area-v1",
             "gallery_sha256": self._sha,
             "gallery_pinned": self._pinned,

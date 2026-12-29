@@ -282,6 +282,15 @@ def _gallery(data, device):
         ),
         "品牌图库来源或阈值无效",
     )
+    if "suggestion" in data:
+        policy = data["suggestion"]
+        check(
+            item["threshold"] is None
+            and type(policy) is dict
+            and set(policy) == {"min_score", "min_margin", "chroma_floor"},
+            "提示过滤参数无效或与自动归属混用",
+        )
+        item["suggestion"] = {k: _number(v, hi=1) for k, v in policy.items()}
     return item
 
 
@@ -330,6 +339,10 @@ def _vote_summary(value):
 
 
 def check_vote_config(config, summary):
+    check(
+        config.get("board_logos", {}).get("scoreboard") == summary.get("scoreboard"),
+        "比分条布局与任务配置不一致",
+    )
     if "vote_review" not in config and "vote_review" not in summary:
         return
     pinned = config["vote_review"]
@@ -380,6 +393,19 @@ def summary_record(data):
     }
     if "vote_review" in data:
         result["vote_review"] = _vote_summary(data["vote_review"])
+    if "scoreboard" in data:
+        params = data["scoreboard"]
+        check(
+            type(params) is dict
+            and set(params) == {"columns", "top", "bottom", "contrast"}
+            and type(params["columns"]) is list
+            and len(params["columns"]) == 5
+            and all(_number(a, hi=1) < _number(b, hi=1) for a, b in pairwise(params["columns"]))
+            and _number(params["top"], hi=1) < _number(params["bottom"], hi=1)
+            and _number(params["contrast"], hi=1) > 0,
+            "比分条布局无效",
+        )
+        result["scoreboard"] = params
     check(
         result["source_sha256"] is None or DIGEST.fullmatch(result["source_sha256"]), "来源摘要无效"
     )
@@ -732,6 +758,38 @@ def _check_trace(facts):
     ):
         check(digest(current) == digest(expected), "报告来源、抽样或评估结论发生变化")
     _check_coverage(facts)
+    policy = (models.get("brand") or {}).get("suggestion")
+    for frame in facts["frames"]:
+        for logo in frame.get("logos", ()):
+            match = logo.get("match") or {}
+            if "scoreboard" in logo.get("reasons", ()):
+                check(
+                    "scoreboard" in summary
+                    and not match
+                    and logo.get("quality") is None
+                    and logo.get("brand_id") is None
+                    and logo["id"] not in facts["report"]["evidence"],
+                    "比分条不得携带品牌或计入曝光",
+                )
+            if policy and match:
+                check(
+                    match.get("brand_id") is None and logo.get("brand_id") is None,
+                    "过滤提示不得自动确认品牌",
+                )
+                score, margin = match.get("score"), match.get("margin")
+                if score is None or score < policy["min_score"]:
+                    check(match.get("withheld") == "low_score", "低相似度提示未拒识")
+                elif margin is None or margin <= 0 or margin < policy["min_margin"]:
+                    check(match.get("withheld") == "low_margin", "低分差提示未拒识")
+            if "withheld" in match:
+                check(
+                    policy
+                    and match["withheld"] in ("low_score", "low_margin", "color_conflict")
+                    and all(
+                        match.get(k) is None for k in ("best_id", "second_id", "reference_sha256")
+                    ),
+                    "拒识候选不得展示近邻品牌",
+                )
     snapshot = (facts["acceptance"] or {}).get("snapshot", {})
     if "summary" in snapshot:
         check(

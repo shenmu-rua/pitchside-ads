@@ -20,12 +20,36 @@ pub struct Logo {
 }
 
 impl Logo {
+    pub fn withheld_message(&self) -> Option<&'static str> {
+        Some(match self.recognition.as_ref()?["withheld"].as_str()? {
+            "low_score" => "未知品牌 · 图库相似度不足",
+            "low_margin" => "未知品牌 · 前两名分差过小",
+            "color_conflict" => "未知品牌 · 画面与参考图颜色冲突",
+            _ => "未知品牌 · 近邻提示已隐藏",
+        })
+    }
+
     pub fn supplemental(&self) -> bool {
         self.review_reason.as_deref() == Some("board_vote")
     }
 
     fn valid_origin(&self) -> bool {
         let matched = self.recognition.as_ref();
+        if self.withheld_message().is_some()
+            && (self.brand_id.is_some()
+                || matched.is_some_and(|m| {
+                    ["best_id", "second_id", "reference_sha256", "brand_id"]
+                        .iter()
+                        .any(|key| !m[*key].is_null())
+                }))
+        {
+            return false;
+        }
+        if self.reasons.iter().any(|reason| reason == "scoreboard")
+            && (self.brand_id.is_some() || matched.is_some() || self.quality.is_some())
+        {
+            return false;
+        }
         let vote = matched.is_some_and(|m| m["reason"] == "vote_review");
         if !self.supplemental() {
             return !vote && self.vote_coverage.is_none();
@@ -429,6 +453,25 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn hidden_neighbours_and_scoreboard_never_expose_brand_hints() {
+        let mut logo: Logo = serde_json::from_value(serde_json::json!({
+            "id":"x","score":0.8,"coverage":0.9,"reasons":[],
+            "quad":[0,0,20,0,20,10,0,10],
+            "match":{"reason":"uncalibrated","withheld":"low_margin"}
+        }))
+        .unwrap();
+        assert!(logo.valid_origin());
+        assert!(logo.withheld_message().unwrap().contains("分差"));
+        logo.recognition.as_mut().unwrap()["best_id"] = Value::from("unsafe");
+        assert!(!logo.valid_origin());
+        logo.reasons.push("scoreboard".into());
+        logo.recognition = None;
+        assert!(logo.valid_origin());
+        logo.brand_id = Some("unsafe".into());
+        assert!(!logo.valid_origin());
+    }
+
     #[test]
     fn supplemental_navigation_preserves_gaps_and_skips_current_frame() {
         let raw = serde_json::json!({"id":"first","score":0.9,"coverage":0.25,

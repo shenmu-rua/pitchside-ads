@@ -256,6 +256,9 @@ fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut
         return;
     };
     let number = frame.frame_index;
+    if let Some(message) = logo.withheld_message() {
+        ui.label(text(message, 12., GOLD));
+    }
     if logo.supplemental() {
         ui.label(text("三模型补检  ·  未经确认不计入品牌曝光", 12., GOLD).strong());
         if let Some(hint) = logo

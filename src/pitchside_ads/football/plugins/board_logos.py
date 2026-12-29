@@ -173,7 +173,14 @@ class BoardLogos:
         edge_recheck: bool = False,
         edge_review: bool = False,
         context_pixels: int = 0,
+        scoreboard: dict | None = None,
     ) -> None:
+        self.scoreboard = None
+        if scoreboard is not None:
+            if not isinstance(scoreboard, dict):
+                raise ConfigError("比分条配置须为字典")
+            params = STAGES.check_params("scoreboard", scoreboard, where="board-logos")
+            self.scoreboard = STAGES.get("scoreboard")(**params)
         if type(edge_recheck) is not bool or type(edge_review) is not bool:
             raise ConfigError("边缘复检开关须为布尔值")
         self.edge_recheck = edge_recheck
@@ -339,6 +346,14 @@ class BoardLogos:
                         quad_iou(_quad(item.quad), q) >= 0.5 for q in targets
                     ):
                         candidates.append(item)
+        rect = self.scoreboard(image) if self.scoreboard else None
+        if rect:
+            candidates = [
+                replace(item, reasons=(*item.reasons, "scoreboard"))
+                if _center_in(item.quad, rect)
+                else item
+                for item in candidates
+            ]
         return LogoFrame(
             tuple(tile for tile, _ in windows),
             _resolve(image, candidates, self.duplicate_iou, edge_review=self.edge_review),

@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, Protocol
 from PIL import Image, ImageDraw
 
 from pitchside_ads.common.errors import ConfigError, PitchsideError
-from pitchside_ads.common.fileio import atomic_write_bytes
+from pitchside_ads.common.fileio import atomic_write_bytes, read_json
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.football.bundle import new_output
 from pitchside_ads.football.exposure import Candidate, Observation, Rate, Rules
@@ -79,6 +79,17 @@ class AnalysisResult:
 
 def _stage(name, params):
     return STAGES.get(name)(**STAGES.check_params(name, params, where="football.analysis"))
+
+
+def load_scoreboard(layout: str) -> dict:
+    """读取并验证本机转播布局，任务保存参数而不持有配置路径。"""
+    from pitchside_ads.football.brand_gallery import local_file, local_path
+
+    params = read_json(local_file(local_path(layout)))
+    if not isinstance(params, dict):
+        raise ConfigError("比分条配置须为字典")
+    _stage("scoreboard", params)
+    return params
 
 
 def _check_stop(stop):
@@ -516,6 +527,13 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         )
     if model.logo is None:
         limits.append("未加载标志模型，栏面没有候选不能证明没有标志。")
+    if config.board_logos.get("scoreboard"):
+        limits.append("已按指定转播布局过滤比分条内标志。更换布局需重新核对。")
+    if model.brand_info.get("suggestion"):
+        withheld = sum(
+            bool((logo["match"] or {}).get("withheld")) for f in frames for logo in f["logos"]
+        )
+        limits.append(f"已对 {withheld} 个证据不足的候选隐藏图库近邻，保留未知供复核。")
     if model.vote_review is not None:
         added = sum(f["vote_review"]["added"] for f in frames)
         limits.append(f"栏面补检追加 {added} 个候选，复核前不计入品牌曝光，质量按主掩膜核算。")
@@ -572,6 +590,11 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "unsearched_ms": unsearched,
         "unknown_brand_ms": unknown,
         "brand_evidence": info,
+        **(
+            {"scoreboard": deepcopy(config.board_logos["scoreboard"])}
+            if config.board_logos.get("scoreboard")
+            else {}
+        ),
         **({"vote_review": model.vote_info} if model.vote_review is not None else {}),
     }
 

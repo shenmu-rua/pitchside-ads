@@ -343,7 +343,9 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
             if let Some(ratio) = logo.vote_coverage {
                 pair(ui, "补检掩膜覆盖", format!("{:.1}%", ratio * 100.));
             }
-            if let Some(hint) = logo
+            if let Some(message) = logo.withheld_message() {
+                ui.label(text(message, 12., GOLD));
+            } else if let Some(hint) = logo
                 .recognition
                 .as_ref()
                 .and_then(|m| m["best_id"].as_str())
@@ -368,7 +370,9 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
                     _ => {}
                 }
             }
-            if !logo.reasons.is_empty() {
+            if logo.reasons.iter().any(|reason| reason == "scoreboard") {
+                ui.label(text("比分条已排除，不计入品牌曝光。", 12., GOLD));
+            } else if !logo.reasons.is_empty() {
                 ui.label(text(logo.reasons.join(" · "), 12., GOLD));
             }
             ui.label(text(&logo.id, 10., DIM).monospace());

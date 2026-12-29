@@ -20,7 +20,12 @@ from PIL import Image, ImageOps
 
 from pitchside_ads.common.fileio import atomic_write_bytes
 from pitchside_ads.common.fingerprint import canonical_json
-from pitchside_ads.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
+from pitchside_ads.football.analysis import (
+    AnalysisCancelled,
+    AnalysisConfig,
+    load_scoreboard,
+    run_analysis,
+)
 from pitchside_ads.football.exposure import Rate, Rules
 from pitchside_ads.football.media import MediaReader, open_media
 from pitchside_api.config import MAX_IMAGE_BYTES, MAX_PIXELS, MB
@@ -145,6 +150,8 @@ class FootballJobs(FootballReports):
         self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
         self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
         self._vote_choice = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
+        layout = os.environ.get("PITCHSIDE_FOOTBALL_SCOREBOARD")
+        self._scoreboard = load_scoreboard(layout) if layout is not None else None
         ratio = os.environ.get("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO")
         self._visibility = None
         if ratio is not None:
@@ -271,6 +278,8 @@ class FootballJobs(FootballReports):
             config["board_logos"] = {"edge_recheck": True}
         if logo and brand and self._edge_review:
             config.setdefault("board_logos", {})["edge_review"] = True
+        if logo and self._scoreboard:
+            config.setdefault("board_logos", {})["scoreboard"] = self._scoreboard
         if self._visibility:
             config["board_visibility"] = dict(self._visibility)
         if logo and brand and self.vote_review_enabled:

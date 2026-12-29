@@ -218,6 +218,29 @@ def test_gallery_integrity_and_external_exclusions(tmp_path):
         _stage(gallery=_gallery(folder))
 
 
+def test_suggestion_rejects_without_automatic_confirmation(tmp_path, reader):
+    path = _gallery(tmp_path, _ref(tmp_path), _ref(tmp_path, "other", GREEN, "green.png"))
+    settings = dict(gallery=path, gallery_sha256=_sha(path))
+    policy = dict(min_score=0.7, min_margin=0.1, chroma_floor=0.1)
+    lookup = _stage(**settings, suggestion=policy)
+    wrong = _crop(GREEN)
+    wrong.paste(RED, (7, 7, 11, 11))
+    good, opposite, weak, tied = lookup([_crop(), wrong, _crop(BLUE), _crop((255, 255, 0))])
+    assert good.best_id == "acme" and good.brand_id is None
+    assert opposite.withheld == "color_conflict"
+    assert weak.withheld == "low_score" and tied.withheld == "low_margin"
+    for match in [opposite, weak, tied]:
+        assert match.best_id is match.second_id is match.reference_sha256 is match.brand_id is None
+        assert match.score is not None and match.to_dict()["withheld"]
+    assert lookup.evidence()["suggestion"] == policy
+    assert _stage(**settings)([wrong])[0].best_id == "acme"
+    with pytest.raises(ConfigError):
+        _stage(**settings, suggestion=policy, threshold=0.7, margin=0.1)
+    for bad in [{}, policy | {"min_score": True}, policy | {"min_margin": float("nan")}]:
+        with pytest.raises(ConfigError):
+            _stage(**settings, suggestion=bad)
+
+
 def test_content_and_image_boundaries(tmp_path, reader):
     item = _ref(tmp_path)
     path = tmp_path / item["image"]

@@ -467,6 +467,17 @@ def test_gallery_and_encoder_are_explicit_and_pinned(
             loaded.verify()
         path.write_bytes(original)
     assert len(calls) == 1
+    policy = dict(min_score=0.7, min_margin=0.1, chroma_floor=0.1)
+    configured = {**source, "suggestion": policy}
+    guarded = FootballModels(_config(tmp_path, galleries={"main": configured}))
+    with pytest.raises(ConfigError):
+        guarded.snapshot(**args, brand="gallery:main")
+    configured.update(threshold=None, margin=None)
+    guarded = FootballModels(_config(tmp_path, galleries={"main": configured}))
+    snap = guarded.snapshot(**args, brand="gallery:main")
+    assert snap["brand"]["suggestion"] == policy
+    guarded.load(snap).verify()
+    assert calls[-1]["suggestion"] == policy
     bad = {**source, "excluded_sha256": [hash_file(img)]}
     service = FootballModels(_config(tmp_path, galleries={"main": bad}))
     with pytest.raises(ConfigError):

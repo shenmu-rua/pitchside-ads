@@ -22,7 +22,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 
 ## 实验与使用限制
 
-已完成[弱栏面过滤](football-board-visibility.md)、[标志复核带](football-logo-review.md)及[品牌图库和估值联调](football-brand-run.md)的阶段性验证。新增[图库对照](football-gallery-expanded.md)、[德国片纠错与杯赛复测](football-broadcast-gallery.md)、[跨场拒识诊断](football-brand-calibration.md)及[两个窗口的计时核查](football-event-pilot.md)。自动确认仍关闭。双人独立标注、仲裁和全场多采样率对照尚未完成。
+已完成[弱栏面过滤](football-board-visibility.md)、[标志复核带](football-logo-review.md)及[品牌图库和估值联调](football-brand-run.md)的阶段性验证。新增[图库对照](football-gallery-expanded.md)、[德国片纠错与杯赛复测](football-broadcast-gallery.md)、[跨场拒识诊断](football-brand-calibration.md)、[比分条与拒识复验](football-rejection-run.md)及[两个窗口的计时核查](football-event-pilot.md)。自动确认仍关闭。双人独立标注、仲裁和全场多采样率对照尚未完成。
 
 固定数据版本为 football-board-sn@f0ada83eb26d 和 football-logo-ee@2f4c5d36ca44。广告栏保留官方 100 / 100 / 100 划分，缺少完整比赛标识，不能据此断言严格跨场互斥。标志按 4 / 2 / 2 场比赛划分，训练侧只有 19 张、69 个框。
 
@@ -101,7 +101,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | V06 | 栏面切片与回映 | 已完成 | P0 | 连通域长边切片、交叠、四角坐标回映与透视校正 | football/plugins/board_logos.py | 2de80dd · [原图对照](football-tile-study.md)、[录像复核](football-tile-audit.md)和[三种子补检](football-board-vote.md)，保留默认窗口，支持[后端和桌面补检复核](football-vote-review.md)，未确认不计时 |
 | V07 | 区域筛选与去重 | 已完成 | P0 | 保留遮挡孔、跨片去重索引、低覆盖和边缘截断原因 | football/plugins/board_logos.py | tests/football/test_board_logos.py |
 | V08 | 品牌图库核验 | 已完成 | P0 | 核验来源、图像指纹、重复和排除列表，空库不加载网络 | football/brand_gallery.py | 38a458b |
-| V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数和品牌分差双约束，不沿用上一帧身份 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
+| V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数、分差与可选颜色冲突检查，保留未知复核 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
 | V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | decf0c8 · 两场开发验证全部拒识，缺独立校准 |
 | V11 | 短轨迹及事件匹配 | 已完成 | P1 | 同镜头邻帧关联，按品牌一对一匹配并统计频次误差 | football/tracks.py | b9886df |
 | V12 | 证据图片索引 | 已完成 | P0 | 绑定源时间、原图、叠图、掩膜和摘要，限制磁盘用量 | football/analysis.py | da03583 · 合成图片与预算 |

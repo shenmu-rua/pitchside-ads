@@ -10,6 +10,47 @@ from pitchside_ads.football.registry import STAGES
 
 NAME = "board-logos"
 
+LAYOUT = dict(columns=[0, 0.25, 0.5, 0.75, 1], top=0, bottom=0.25, contrast=0.3)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"columns": [0, 0.5, 0.5, 0.75, 1]},
+        {"columns": [0, 1]},
+        {"contrast": False},
+        {"contrast": 0},
+        {"bottom": -1},
+        {"top": float("nan")},
+        {"top": 0.25},
+    ],
+)
+def test_invalid_scoreboard(bad):
+    with pytest.raises(ConfigError):
+        stage(scoreboard=LAYOUT | bad)
+
+
+def test_scoreboard_requires_full_layout_and_preserves_other_ads(np):
+    image = Image.new("RGB", (120, 80), "black")
+    image.paste("red", (30, 0, 60, 20))
+    image.paste("white", (90, 0, 120, 20))
+    gate = STAGES.get("scoreboard")(**LAYOUT)
+    assert gate(image) == (0, 0, 120, 20)
+    assert gate(image.resize((1, 1))) is None
+    mask = np.ones((80, 120), dtype=bool)
+
+    def run(**params):
+        return stage(**params)(
+            image, mask, Predictor([box(5, 4, 24, 16), box(5, 14, 24, 26)])
+        ).candidates
+
+    assert all(c.patch for c in run())
+    ad, team = run(scoreboard=LAYOUT, edge_review=True)
+    assert team.reasons == ("scoreboard",) and team.patch is None
+    assert ad.patch is not None and not ad.reasons
+    image.paste("black", (90, 0, 120, 20))
+    assert gate(image) is None and all(c.patch for c in run(scoreboard=LAYOUT))
+
 
 def stage(**options):
     return STAGES.get(NAME)(**STAGES.check_params(NAME, options, where="football"))

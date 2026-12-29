@@ -1,6 +1,6 @@
 # Pitchside Ads · 足球转播场边广告分析
 
-目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。栏面和标志模型已完成一次性测试，[Rust 桌面端](apps/desktop/README.md)已通过本机 API 联调两段比赛短片。后续接入了[品牌候选复核、曝光计时和情景估值](docs/football-brand-run.md)。[桌面补检复核](docs/football-vote-review.md)可按需开启。可按赛事切换[转播与杯赛图库](docs/football-broadcast-gallery.md)。[品牌跨场验证](docs/football-brand-calibration.md)尚未达到自动确认条件，[短片计时核查](docs/football-event-pilot.md)发现明显漏计，报价仅作演示。详见[测试结果和限制](docs/football-acceptance-run.md)及[扩展进度](docs/football-graduation.md)。
+目标仅限足球比赛边线及球门后方的固定广告牌与 LED 屏。球衣、看台横幅、转播贴图均不计入。栏面和标志模型已完成一次性测试，[Rust 桌面端](apps/desktop/README.md)已通过本机 API 联调两段比赛短片。后续接入了[品牌候选复核、曝光计时和情景估值](docs/football-brand-run.md)。[桌面补检复核](docs/football-vote-review.md)可按需开启。可按赛事切换[转播与杯赛图库](docs/football-broadcast-gallery.md)。已加入[库外提示过滤与比分条排除](docs/football-rejection-run.md)。[品牌跨场验证](docs/football-brand-calibration.md)尚未达到自动确认条件，[短片计时核查](docs/football-event-pilot.md)发现明显漏计，报价仅作演示。详见[测试结果和限制](docs/football-acceptance-run.md)及[扩展进度](docs/football-graduation.md)。
 
 查看[课程逐项验收与毕设扩展边界](docs/engineering-audit.md)。仅验收合成流程可在独立环境运行 `uv sync --locked --extra tracking` 和 `uv run --no-sync python scripts/smoke.py`。
 

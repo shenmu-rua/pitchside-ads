@@ -316,6 +316,33 @@ def test_image_has_no_timing_and_rejects_estimates(service):
         service.submit_file(_image(), filename="b.png", board="a", rates=[{}])
 
 
+def test_scoreboard_config_pinned_and_exported(tmp_path, monkeypatch):
+    layout = dict(columns=[0, 0.25, 0.5, 0.75, 1], top=0.25, bottom=0.75, contrast=0.3)
+    path = tmp_path / "private-layout.json"
+    path.write_text(json.dumps(layout), encoding="utf-8")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_SCOREBOARD", str(path))
+    svc = FootballJobs(tmp_path / "f", models=Models())
+    try:
+        path.write_text("{}", encoding="utf-8")
+        image = Image.new("RGB", (96, 40), "black")
+        image.paste("red", (24, 10, 48, 30))
+        image.paste("white", (72, 10, 96, 30))
+        file = BytesIO()
+        image.save(file, "PNG")
+        file.seek(0)
+        job = svc.submit_file(file, filename="a.png", board="a", logo="b")["id"]
+        row = _done(svc, job)
+        facts = _facts(svc, job, row["exports"][0])
+        assert (
+            facts["summary"]["scoreboard"] == layout == row["config"]["board_logos"]["scoreboard"]
+        )
+        assert path.name not in json.dumps(facts)
+        assert facts["frames"][0]["logos"][0]["reasons"] == ["scoreboard"]
+        assert not facts["report"]["evidence"]
+    finally:
+        svc.close()
+
+
 def test_cancel_queued_and_running_is_bounded_and_idempotent(service):
     service.models.resume.clear()
     job = service.submit_file(_image(), filename="one.png", board="a")["id"]
