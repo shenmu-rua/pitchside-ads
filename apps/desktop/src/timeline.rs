@@ -9,12 +9,32 @@ pub struct Logo {
     pub id: String,
     pub score: f64,
     pub coverage: f64,
+    pub review_reason: Option<String>,
+    pub vote_coverage: Option<f64>,
     pub brand_id: Option<String>,
     #[serde(rename = "match")]
     pub recognition: Option<Value>,
     pub quality: Option<Value>,
     pub reasons: Vec<String>,
     pub quad: Vec<f64>,
+}
+
+impl Logo {
+    pub fn supplemental(&self) -> bool {
+        self.review_reason.as_deref() == Some("board_vote")
+    }
+
+    fn valid_origin(&self) -> bool {
+        let matched = self.recognition.as_ref();
+        let vote = matched.is_some_and(|m| m["reason"] == "vote_review");
+        if !self.supplemental() {
+            return !vote && self.vote_coverage.is_none();
+        }
+        vote && self.brand_id.is_none()
+            && matched.is_some_and(|m| m["brand_id"].is_null())
+            && self.reasons.is_empty()
+            && self.vote_coverage.is_some_and(|v| (0.0..=1.).contains(&v))
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -90,6 +110,7 @@ pub fn parse_timecode(code: &str) -> Option<u64> {
 #[derive(Debug)]
 pub struct Timeline {
     frames: Vec<Sample>,
+    supplemental_frames: Vec<usize>,
     full: Range<u64>,
     viewport: Range<u64>,
     cursor: u64,
@@ -113,6 +134,9 @@ impl Timeline {
             return Err("单图时间无效".into());
         }
         for row in &frames {
+            if row.logos.iter().any(|l| !l.valid_origin()) {
+                return Err("补检来源与品牌状态不一致，请核对原始任务".into());
+            }
             if (!image && row.start_ms >= row.end_ms)
                 || row.width == 0
                 || row.height == 0
@@ -141,6 +165,11 @@ impl Timeline {
             frames.last().unwrap().end_ms
         };
         Ok(Self {
+            supplemental_frames: frames
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| f.logos.iter().any(Logo::supplemental).then_some(i))
+                .collect(),
             frames,
             full: start..end,
             viewport: start..end,
@@ -157,6 +186,20 @@ impl Timeline {
     }
     pub fn is_still(&self) -> bool {
         self.image
+    }
+    pub fn supplemental_count(&self) -> usize {
+        self.supplemental_frames.len()
+    }
+    /// Select a distinct archived sample even when the playhead is inside a gap.
+    pub fn adjacent_supplement(&self, forward: bool) -> Option<u64> {
+        let ids = &self.supplemental_frames;
+        let index = if forward {
+            ids.partition_point(|&i| self.frames[i].start_ms <= self.cursor)
+        } else {
+            ids.partition_point(|&i| self.frames[i].end_ms <= self.cursor)
+                .checked_sub(1)?
+        };
+        ids.get(index).map(|&i| self.frames[i].start_ms)
     }
     pub fn frames(&self) -> &[Sample] {
         &self.frames
@@ -385,6 +428,47 @@ mod tests {
             false,
         )
         .unwrap()
+    }
+    #[test]
+    fn supplemental_navigation_preserves_gaps_and_skips_current_frame() {
+        let raw = serde_json::json!({"id":"first","score":0.9,"coverage":0.25,
+            "match":{"reason":"vote_review","brand_id":null,"best_id":"hint"},
+            "reasons":[],"quad":[0,0,20,0,20,10,0,10],"review_reason":"board_vote",
+            "vote_coverage":0.85});
+        let mut a = sample(4, 100, 200);
+        a.logos.push(serde_json::from_value(raw.clone()).unwrap());
+        let mut b = sample(8, 350, 450);
+        b.logos.push(a.logos[0].clone());
+        b.logos[0].id = "second".into();
+        let mut t = Timeline::new(vec![a.clone(), b], false).unwrap();
+        assert_eq!(t.supplemental_count(), 2);
+        assert_eq!(t.adjacent_supplement(false), None);
+        assert_eq!(t.adjacent_supplement(true), Some(350));
+        t.seek(200);
+        assert_eq!(t.adjacent_supplement(false), Some(100));
+        assert_eq!(t.adjacent_supplement(true), Some(350));
+        t.seek(360);
+        assert_eq!(t.adjacent_supplement(true), None);
+        assert_eq!(t.adjacent_supplement(false), Some(100));
+        for field in ["brand_id", "review_reason", "vote_coverage"] {
+            let mut bad = raw.clone();
+            bad[field] = if field == "brand_id" {
+                Value::from("unsafe")
+            } else {
+                Value::Null
+            };
+            a.logos[0] = serde_json::from_value(bad).unwrap();
+            assert!(Timeline::new(vec![a.clone()], false).is_err());
+        }
+        let mut legacy = raw;
+        legacy["match"]["reason"] = "uncalibrated".into();
+        legacy.as_object_mut().unwrap().remove("review_reason");
+        legacy.as_object_mut().unwrap().remove("vote_coverage");
+        a.logos[0] = serde_json::from_value(legacy).unwrap();
+        assert_eq!(
+            Timeline::new(vec![a], false).unwrap().supplemental_count(),
+            0
+        );
     }
     #[test]
     fn half_open_gaps_and_vfr() {

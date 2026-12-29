@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass, field, replace
 from io import BytesIO
 from pathlib import Path
 from threading import Event
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from PIL import Image, ImageDraw
 
@@ -25,8 +25,21 @@ from pitchside_ads.football.registry import STAGES
 from pitchside_ads.football.tracks import TrackCandidate
 
 if TYPE_CHECKING:
+    import numpy as np
+
     from pitchside_ads.football.inference import CalibratedPredictor
+    from pitchside_ads.football.plugins.board_visibility import BoardVisibility
     from pitchside_ads.football.plugins.brand_dino import BrandDino
+
+
+class VoteReview(Protocol):
+    """调用方固定来源并持有补检模型。主掩膜通过可见性门槛后才执行。"""
+
+    def predict(
+        self, image: Image.Image, primary_raw_mask: np.ndarray, visibility: BoardVisibility
+    ) -> np.ndarray: ...
+
+    def evidence(self) -> dict: ...
 
 
 class AnalysisCancelled(PitchsideError):
@@ -233,8 +246,45 @@ def _brand_status(matches):
     return "recognized" if count == len(matches) else "mixed"
 
 
+def _supplement(primary, expanded, row):
+    """在原始候选和切片之后追加。拒绝框不参加去重，也不进入新增清单。"""
+    from pitchside_ads.eval.board_vote import supplemental_candidates
+
+    def entries(items):
+        return [dict(quad=item.quad, score=item.score) for item in items if item.patch is not None]
+
+    additions = supplemental_candidates(entries(primary.candidates), entries(expanded.candidates))
+    # 同分同坐标时保留稳定排序中的第一项及其切片来源。
+    by_key = {}
+    for item in expanded.candidates:
+        if item.patch is not None:
+            by_key.setdefault((item.quad, item.score), item)
+    extra = []
+    for entry in additions:
+        item = by_key[(entry["quad"], entry["score"])]
+        extra.append(
+            replace(
+                item, tile_index=item.tile_index + len(primary.tiles), review_reason="board_vote"
+            )
+        )
+    row["vote_review"].update(
+        primary_tiles=len(primary.tiles),
+        primary_logos=len(primary.candidates),
+        added=len(extra),
+        skipped_tiles=expanded.skipped_tiles,
+        ignored_components=expanded.ignored_components,
+    )
+    return replace(
+        primary,
+        tiles=primary.tiles + expanded.tiles,
+        candidates=primary.candidates + tuple(extra),
+        skipped_tiles=primary.skipped_tiles + expanded.skipped_tiles,
+        ignored_components=primary.ignored_components + expanded.ignored_components,
+    ), extra
+
+
 class _Pipeline:
-    def __init__(self, board, logo, gallery, rules, config, stop):
+    def __init__(self, board, logo, gallery, rules, config, stop, vote_review=None):
         if getattr(board, "task", None) != "segment" or (
             logo is not None and getattr(logo, "task", None) != "obb"
         ):
@@ -248,10 +298,27 @@ class _Pipeline:
             else None
         )
         self.locate = _stage("board-logos", config.board_logos)
+        self.vote_review = vote_review
+        if vote_review is not None:
+            if (
+                self.logo is None
+                or self.gallery is None
+                or self.visibility is None
+                or type(self.brand_info.get("references")) is not int
+                or self.brand_info["references"] <= 0
+            ):
+                raise ConfigError("栏面补检需要标志模型、非空品牌图库和栏面过滤")
+            self.vote_info = deepcopy(vote_review.evidence())
+            if not isinstance(self.vote_info, dict) or not self.vote_info:
+                raise ConfigError("缺少栏面补检来源")
         self.measure = _stage("visibility-quality", config.quality)
         self.track = _stage("brand-tracks", config.tracks)
 
     def _logos(self, image, mask, row):
+        if self.vote_review is not None:
+            row["vote_review"] = dict(
+                primary_tiles=0, primary_logos=0, added=0, skipped_tiles=0, ignored_components=0
+            )
         if not row["board_pixels"]:
             row.update(logo_status="no_board", brand_status="no_board")
             return [], []
@@ -267,12 +334,32 @@ class _Pipeline:
             for v, m in zip(valid, matches, strict=True)
         ]
         _check_stop(self.stop)
+        if self.vote_review is not None:
+            import numpy as np
+
+            expanded_mask = self.vote_review.predict(image, mask.copy(), self.visibility)
+            _check_stop(self.stop)
+            if (
+                not isinstance(expanded_mask, np.ndarray)
+                or expanded_mask.dtype != bool
+                or expanded_mask.shape != mask.shape
+            ):
+                raise ConfigError("栏面补检须返回与主掩膜同尺寸的二维 bool 掩膜")
+            expanded = self.locate(image, expanded_mask, self.logo)
+            _check_stop(self.stop)
+            result, extra = _supplement(result, expanded, row)
+            # 单独检索，保证补检框不改变原有批次、得分或品牌归属。
+            suggestions = _matches([v.patch for v in extra], self.gallery)
+            if any(m.score is None or m.reason == "no_gallery" for m in suggestions):
+                raise ConfigError("栏面补检缺少图库检索证据")
+            matches.extend(replace(m, brand_id=None, reason="vote_review") for m in suggestions)
+            _check_stop(self.stop)
         if not result.tiles:
             status = "no_tiles"
         elif not result.candidates:
             status = "no_logo"
         else:
-            status = "detected" if valid else "rejected"
+            status = "detected" if matches else "rejected"
         row.update(
             logo_status=status,
             brand_status=_brand_status(matches),
@@ -296,6 +383,9 @@ class _Pipeline:
             quality = self.measure(
                 image, mask, item.quad, rules=self.rules, other_brands=len(brands - {brand})
             )
+            if item.review_reason == "board_vote":
+                # 原片证据、分区核查和计费质量均使用主掩膜，另存补检覆盖。
+                details.update(vote_coverage=item.coverage, coverage=quality.coverage)
             details.update(
                 match=match.to_dict() if match is not None else None,
                 brand_id=brand,
@@ -426,6 +516,9 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         )
     if model.logo is None:
         limits.append("未加载标志模型，栏面没有候选不能证明没有标志。")
+    if model.vote_review is not None:
+        added = sum(f["vote_review"]["added"] for f in frames)
+        limits.append(f"栏面补检追加 {added} 个候选，复核前不计入品牌曝光，质量按主掩膜核算。")
     if model.gallery is None:
         limits.append("无品牌图库，未执行品牌检索。")
     if any(f["skipped_tiles"] for f in frames):
@@ -479,6 +572,7 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "unsearched_ms": unsearched,
         "unknown_brand_ms": unknown,
         "brand_evidence": info,
+        **({"vote_review": model.vote_info} if model.vote_review is not None else {}),
     }
 
 
@@ -505,6 +599,7 @@ def run_analysis(
     reader: MediaReader | None = None,
     logo: CalibratedPredictor | None = None,
     gallery: BrandDino | None = None,
+    vote_review: VoteReview | None = None,
     rates: Iterable[Rate] = (),
     source_sha256: str | None = None,
     config: AnalysisConfig | dict | None = None,
@@ -523,7 +618,7 @@ def run_analysis(
         not isinstance(source_sha256, str) or not re.fullmatch("[0-9a-f]{64}", source_sha256)
     ):
         raise ConfigError("源文件摘要须为小写 SHA-256")
-    model = _Pipeline(board, logo, gallery, rules, options, stop)
+    model = _Pipeline(board, logo, gallery, rules, options, stop, vote_review)
     compute = _stage("exposure", {})
     prices = () if isinstance(source, Image.Image) else tuple(rates)
     empty = compute(video_id, [], rules, rates=prices)

@@ -39,6 +39,7 @@ def test_no_models_no_disclosure(client):
     assert result["streams"] == [] and result["limits"]["max_frames"] == 18000
     assert "no-store" in r.headers["cache-control"]
     assert not result["services"]["auth_enabled"]
+    assert result["services"]["vote_review"] is False
     assert client.get(ROOT + "/jobs").json() == {"items": [], "total": 0}
     assert client.get(ROOT + "/jobs/" + "0" * 32).status_code == 404
     assert client.get(ROOT + "/jobs/abc").status_code == 422

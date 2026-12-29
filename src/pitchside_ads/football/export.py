@@ -149,6 +149,7 @@ def _snapshot(job, frames, acceptance, assist) -> dict:
     )
     config = job.get("config") or {}
     summary = export_verify.summary_record(job["summary"])
+    export_verify.check_vote_config(config, summary)
     source = config.get("source")
     if type(source) is dict and "sha256" in source:
         check(source["sha256"] == summary["source_sha256"], "源文件收据与本次报告不匹配")

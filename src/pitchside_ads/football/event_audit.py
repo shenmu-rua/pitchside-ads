@@ -412,9 +412,11 @@ def _semantic_check(data):
                         "tie",
                         "single_brand",
                         "edge_review",
+                        "vote_review",
                     )
                 )
-                and logo.get("review_reason") == ("tile_edge" if reason == "edge_review" else None)
+                and logo.get("review_reason")
+                == {"edge_review": "tile_edge", "vote_review": "board_vote"}.get(reason)
                 and match.get("score") is not None,
                 "品牌归属与检索决定不一致",
             )

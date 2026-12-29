@@ -301,6 +301,52 @@ def model_record(data):
     return models
 
 
+def _vote_summary(value):
+    """仅导出选模表和三个成员的摘要，不复制模型路径和配置。"""
+    check(
+        type(value) is dict
+        and set(value) == {"choice_sha256", "members"}
+        and DIGEST.fullmatch(value["choice_sha256"]),
+        "补检选模表摘要无效",
+    )
+    members = value["members"]
+    check(type(members) is list and len(members) == 3, "补检模型数量无效")
+    for entry in members:
+        check(
+            type(entry) is dict
+            and set(entry) == {"seed", "weights_sha256", "calibration_sha256"}
+            and type(entry["seed"]) is int
+            and DIGEST.fullmatch(entry["weights_sha256"])
+            and DIGEST.fullmatch(entry["calibration_sha256"]),
+            "补检模型摘要无效",
+        )
+    check(
+        {m["seed"] for m in members} == {42, 137, 2026}
+        and len({m["weights_sha256"] for m in members}) == 3
+        and len({m["calibration_sha256"] for m in members}) == 3,
+        "补检成员不得重复",
+    )
+    return value
+
+
+def check_vote_config(config, summary):
+    if "vote_review" not in config and "vote_review" not in summary:
+        return
+    pinned = config["vote_review"]
+    public = {
+        "choice_sha256": pinned["choice_sha256"],
+        "members": [
+            {
+                "seed": m["seed"],
+                "weights_sha256": m["board"]["weights_sha256"],
+                "calibration_sha256": m["board"]["calibration_sha256"],
+            }
+            for m in pinned["members"]
+        ],
+    }
+    check(digest(public) == digest(summary.get("vote_review")), "补检配置与运行摘要不符")
+
+
 def summary_record(data):
     """限定实际媒体测量与分析范围。不会复制任意媒体位置、图库条目或额外参数。"""
     raw = data["media"]
@@ -332,6 +378,8 @@ def summary_record(data):
         **_selected(data, _SUMMARY_INTS, _count),
         "runtime_devices": _selected(devices, _ROLES, _device),
     }
+    if "vote_review" in data:
+        result["vote_review"] = _vote_summary(data["vote_review"])
     check(
         result["source_sha256"] is None or DIGEST.fullmatch(result["source_sha256"]), "来源摘要无效"
     )
@@ -448,6 +496,9 @@ def provenance_csv(facts):
         for key, value in sorted(items.items()):
             if type(value) is dict:
                 write(section + "." + key, value)
+            elif section == "summary.vote_review" and key == "members":
+                for index, member in enumerate(value):
+                    write(f"{section}.members.{index}", member)
             else:
                 writer.writerow([section, key, value])
 
@@ -542,6 +593,127 @@ def _check_coverage(facts):
         check(summary["evidence_bytes"] <= summary["max_evidence_bytes"], "证据图超出预算")
 
 
+def _check_vote_frames(facts):
+    """补检项在原始帧、候选证据和计时记录中必须保持同一身份。"""
+    vote = facts["summary"].get("vote_review")
+    report = facts["report"]
+    if vote is not None:
+        models = facts["models"]
+        check(
+            facts["schema"] == V2
+            and models["board"]
+            and models["logo"]
+            and (models["brand"] or {}).get("enabled")
+            and all(
+                models["board"][k] == vote["members"][0][k]
+                for k in ("weights_sha256", "calibration_sha256")
+            ),
+            "补检来源与主模型不一致",
+        )
+    extras = set()
+    for frame in facts["frames"]:
+        check(("vote_review" in frame) == (vote is not None), "帧补检记录与任务不一致")
+        if vote is None:
+            for logo in frame.get("logos", ()):
+                check(
+                    logo.get("review_reason") != "board_vote"
+                    and "vote_coverage" not in logo
+                    and (logo.get("match") or {}).get("reason") != "vote_review",
+                    "补检候选缺少来源",
+                )
+            continue
+        counts = frame["vote_review"]
+        check(
+            type(counts) is dict
+            and set(counts)
+            == {"primary_tiles", "primary_logos", "added", "skipped_tiles", "ignored_components"}
+            and all(type(n) is int and n >= 0 for n in counts.values()),
+            "补检计数无效",
+        )
+        tiles, logos = frame["tiles"], frame["logos"]
+        boundary = counts["primary_tiles"]
+        check(
+            boundary <= len(tiles)
+            and counts["primary_logos"] + counts["added"] == len(logos)
+            and counts["skipped_tiles"] <= frame["skipped_tiles"]
+            and counts["ignored_components"] <= frame["ignored_components"]
+            and (frame["board_pixels"] or (not any(counts.values()) and not tiles)),
+            "补检计数与原帧不符",
+        )
+        for index, logo in enumerate(logos):
+            added = index >= counts["primary_logos"]
+            tile = _count(logo["tile_index"])
+            match = logo.get("match") or {}
+            check(
+                tile < len(tiles)
+                and (tile >= boundary) == added
+                and (logo.get("review_reason") == "board_vote") == added
+                and (match.get("reason") == "vote_review") == added
+                and ("vote_coverage" in logo) == added,
+                "补检索引或候选来源冲突",
+            )
+            if not added:
+                continue
+            ref = f"frame:{frame['frame_index']}"
+            cid = f"{ref}:logo:{index}"
+            check(
+                logo["id"] == cid
+                and logo["brand_id"] is None
+                and match["brand_id"] is None
+                and logo["reasons"] == []
+                and logo.get("duplicate_of") is None
+                and _number(logo["vote_coverage"], hi=1) > 0
+                and _number(logo["coverage"], hi=1) == logo["quality"]["coverage"]
+                and logo["coverage"] <= logo["vote_coverage"] + 1e-6,
+                "补检候选必须保持未确认",
+            )
+            if facts["summary"]["media"]["kind"] != "image":
+                evidence = report["evidence"][cid]
+                check(
+                    evidence["brand_id"] is None and evidence["evidence_ref"] == ref,
+                    "补检原始证据不得归属品牌",
+                )
+            extras.add(cid)
+    if not extras:
+        return
+    if facts["summary"]["media"]["kind"] != "image":
+        observed = set()
+        for observation in facts["observations"]:
+            for candidate in observation["candidates"]:
+                cid = candidate["id"]
+                if cid in extras:
+                    check(
+                        cid not in observed
+                        and candidate["brand_id"] is None
+                        and candidate["evidence_ref"] == report["evidence"][cid]["evidence_ref"],
+                        "补检原始观察与证据冲突",
+                    )
+                    observed.add(cid)
+        check(extras == observed, "补检候选缺少原始观察")
+    reviews = {}
+    for edit in report["reviews"]:
+        cid = edit["candidate_id"]
+        if cid in extras and not edit["exclude"] and edit["after"]["status"] == "candidate":
+            reviews.setdefault(cid, []).append(edit)
+    for brand in report["brands"]:
+        for interval in brand["intervals"]:
+            for part in interval["segments"]:
+                for cid in extras.intersection([part["candidate_id"], *part["candidate_ids"]]):
+                    check(
+                        any(
+                            edit["brand_id"] == brand["brand_id"] == edit["after"]["brand_id"]
+                            and edit["start_ms"]
+                            <= part["start_ms"]
+                            < part["end_ms"]
+                            <= edit["end_ms"]
+                            and edit["operator"].strip()
+                            and edit["reason"].strip()
+                            for edit in reviews.get(cid, ())
+                        ),
+                        "计入曝光的补检候选缺少对应复核",
+                    )
+
+
 def _check_trace(facts):
     if facts["schema"] == V1:
         check(
@@ -567,6 +739,7 @@ def _check_trace(facts):
         )
     if "config" in snapshot:
         config = snapshot["config"]
+        check_vote_config(config, summary)
         check(
             digest(model_record(config.get("models"))) == digest(models)
             and digest(sampling_record(config.get("media"), summary["media"])) == digest(sampling),
@@ -659,6 +832,17 @@ def trace_lines(facts):
             f"曝光规则下限　得分 {rules['min_score']}　面积占比 {rules['min_area_ratio']}　清晰度 {rules['min_clarity']}　时长 {rules['min_duration_ms']} 毫秒"
         )
     sections.append(("品牌检索", rows))
+    if "vote_review" in summary:
+        added = sum(frame["vote_review"]["added"] for frame in facts["frames"])
+        sections.append(
+            (
+                "三种子补检",
+                [
+                    f"追加候选 {added} 个，只有复核确认后才参与品牌计时。",
+                    f"选模表 SHA-256　{summary['vote_review']['choice_sha256']}",
+                ],
+            )
+        )
     credit = facts["attribution"]
     if credit:
         rows = [
@@ -851,6 +1035,7 @@ def evidence_files(facts: dict) -> dict[str, str]:
     check(facts["summary"]["frames_sha256"] == digest(frames), "帧清单摘要不匹配")
     validate_acceptance(facts)
     _check_trace(facts)
+    _check_vote_frames(facts)
     files, refs = {}, {}
     for frame in frames:
         index = frame["frame_index"]

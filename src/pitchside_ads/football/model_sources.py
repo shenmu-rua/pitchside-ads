@@ -472,6 +472,31 @@ class LoadedModels:
                 )
 
 
+@dataclass(frozen=True)
+class LoadedVoteReview:
+    """只提供追加复核用的并集。主模型由原分析链独立加载、推理和核验。"""
+
+    _auxiliary: tuple[LoadedModels, LoadedModels]
+    _choice: Path = field(repr=False)
+    _evidence: str
+
+    def predict(self, image, primary_raw_mask, visibility):
+        from pitchside_ads.eval.board_vote import vote_masks
+
+        _require(visibility is not None and primary_raw_mask.shape == (image.height, image.width))
+        masks = [item.board.predict(image, image.size) for item in self._auxiliary]
+        return vote_masks(primary_raw_mask, *masks, visibility)["all_union"]
+
+    def evidence(self) -> dict:
+        return json.loads(self._evidence)
+
+    def verify(self) -> None:
+        with _checked("任务执行期间追加复核选模表或模型发生变化"):
+            _require(hash_file(local_file(self._choice)) == self.evidence()["choice_sha256"])
+            for item in self._auxiliary:
+                item.verify()
+
+
 class FootballModels:
     """Server-owned model allowlist. Incoming requests can supply exact IDs only."""
 
@@ -563,6 +588,68 @@ class FootballModels:
     ) -> dict:
         """Pin only the requested sources and all inference settings before queueing."""
         return self._resolve(board, logo, brand, device, lineage=False)[0]
+
+    def vote_snapshot(self, snapshot: dict, choice_path: str) -> dict:
+        """选模表来自服务配置。主模型必须是入选者，复核成员来自同组不同种子。"""
+        from pitchside_ads.eval.board_vote import check_member
+        from pitchside_ads.eval.football_holdout import verify_choice
+        from pitchside_ads.eval.football_selection import SEEDS
+
+        with _checked("追加复核需要匹配的主模型、三种子验证记录和品牌图库"):
+            _require(
+                snapshot["logo"] is not None
+                and snapshot["brand"]["enabled"] is True
+                and snapshot["brand"]["references"] > 0
+            )
+            choice, sha = _read(local_path(choice_path))
+            winner, _ = verify_choice(snapshot["board"], choice)
+            rows = [r for r in choice["rows"] if r["group"] == winner["group"]]
+            _require(winner in rows and sorted(r["seed"] for r in rows) == sorted(SEEDS))
+            check_member(snapshot, winner)
+            members = [dict(seed=winner["seed"], board=snapshot["board"])]
+            for row in sorted(rows, key=lambda r: r["seed"]):
+                if row == winner:
+                    continue
+                name = f"board-seed-{row['seed']}"
+                identifier = f"bundle:{name}" if name in self._bundles else row["calibration"]
+                member = self.snapshot(board=identifier, device=snapshot["device"])
+                check_member(member, row)
+                members.append(dict(seed=row["seed"], board=member["board"]))
+            return dict(choice_sha256=sha, members=members)
+
+    def load_vote_review(self, snapshot: dict, choice_path: str, pinned: dict) -> LoadedVoteReview:
+        """执行前对齐排队时的来源，禁止退回单一模型或临时换用其他权重。"""
+        with _checked("追加复核选模表或模型与排队时不一致"):
+            current = self.vote_snapshot(snapshot, choice_path)
+            _require(_json(current) == _json(pinned))
+            extra = []
+            public = []
+            for index, member in enumerate(current["members"]):
+                board = member["board"]
+                public.append(
+                    {
+                        "seed": member["seed"],
+                        "weights_sha256": board["weights_sha256"],
+                        "calibration_sha256": board["calibration_sha256"],
+                    }
+                )
+                if index:
+                    # load() 会再次核对原始训练、验证记录或模型包，并在发布前复查。
+                    extra.append(
+                        self.load(
+                            dict(
+                                board=board,
+                                logo=None,
+                                device=snapshot["device"],
+                                brand=self._brand(None, snapshot["device"])[0],
+                            )
+                        )
+                    )
+            return LoadedVoteReview(
+                (extra[0], extra[1]),
+                local_path(choice_path),
+                _json(dict(choice_sha256=current["choice_sha256"], members=public)),
+            )
 
     def load(self, snapshot: dict) -> LoadedModels:
         """Recheck selected sources and local validation lineage before loading a runner."""

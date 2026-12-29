@@ -78,6 +78,26 @@ fn main() -> Result<(), String> {
     }
     let timeline = client.timeline(&id, false, || true)?;
     let frames = timeline.frames();
+    if detail.job.summary["vote_review"].is_object() {
+        let cues = pitchside_desktop::reconciliation::cues(&report)?;
+        let mut total = 0;
+        for sample in frames {
+            for logo in sample.logos.iter().filter(|l| l.supplemental()) {
+                let cue = cues
+                    .iter()
+                    .find(|c| c.id == logo.id)
+                    .ok_or("报告缺少补检候选")?;
+                if cue.brand.is_some() || cue.source(&timeline).is_none() {
+                    return Err("补检候选已自动归属或与帧证据不一致".into());
+                }
+                total += 1;
+            }
+        }
+        println!(
+            "supplemental_frames={} supplemental_candidates={total}",
+            timeline.supplemental_count()
+        );
+    }
     let frame = frames
         .iter()
         .find(|f| f.board_visible && f.has_evidence())

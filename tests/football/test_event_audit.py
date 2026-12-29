@@ -697,6 +697,119 @@ def test_pinned_replay_is_read_only_and_cannot_mix_input_and_output(tmp_path, ki
     assert _pins(tmp_path) == before
 
 
+def _vote_fixture(job, frames):
+    members = [
+        dict(seed=seed, weights_sha256=str(i + 1) * 64, calibration_sha256=str(i + 6) * 64)
+        for i, seed in enumerate((137, 42, 2026))
+    ]
+    job["summary"]["vote_review"] = dict(choice_sha256="f" * 64, members=members)
+    job["config"]["vote_review"] = dict(
+        choice_sha256="f" * 64,
+        members=[
+            dict(
+                seed=m["seed"],
+                board=dict(
+                    _detector("board"),
+                    weights_sha256=m["weights_sha256"],
+                    calibration_sha256=m["calibration_sha256"],
+                ),
+            )
+            for m in members
+        ],
+    )
+    for frame in frames:
+        frame["tiles"] = [[0, 0, 100, 16]]
+        frame["vote_review"] = dict(
+            primary_tiles=0, primary_logos=0, added=1, skipped_tiles=0, ignored_components=0
+        )
+        logo = frame["logos"][0]
+        logo.update(tile_index=0, review_reason="board_vote", vote_coverage=1.0, coverage=0.3)
+        logo["quality"]["coverage"] = 0.3
+        logo["match"]["reason"] = "vote_review"
+
+
+def _vote_bundle(tmp_path):
+    return _bundle(tmp_path, schedule=[(100, 600, "low"), (600, 1100, "low")], edit=_vote_fixture)
+
+
+def test_vote_bundle_retains_digest_and_only_reviewed_interval(tmp_path):
+    root, spec = _vote_bundle(tmp_path)
+    facts = read_json(root / "facts.json")
+    assert facts["summary"]["vote_review"]["members"][0]["seed"] == 137
+    assert "summary.vote_review.members.2" in (root / "csv/provenance.csv").read_text(
+        encoding="utf8"
+    )
+    assert "三种子补检" in (root / "report.md").read_text(encoding="utf8")
+    assert facts["report"]["known_ms"] == 500 and facts["report"]["unknown_ms"] == 500
+    truth = _truth()
+    truth["source"]["broadcast_id"] = "v1"
+    truth["sheets"][0]["clips"][0]["events"][0]["brand_id"] = "B"
+    path = tmp_path / "truth.json"
+    write_json(path, truth)
+    result = positive_coverage(root, path, spec["manifest_sha256"])
+    assert result["brands"]["B"]["covered_ms"] == 500
+    assert all(v["brand_id"] is None for v in facts["report"]["evidence"].values())
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        "seed",
+        "source",
+        "injected",
+        "brand",
+        "marker",
+        "boundary",
+        "count",
+        "review",
+        "evidence",
+        "raw",
+        "coverage",
+    ],
+)
+def test_rehashed_vote_metadata_and_auto_attribution_rejected(tmp_path, bad):
+    root, _ = _vote_bundle(tmp_path)
+    facts = read_json(root / "facts.json")
+    vote = facts["summary"]["vote_review"]
+    frame = facts["frames"][0]
+    logo = frame["logos"][0]
+    if bad == "seed":
+        vote["members"][1]["seed"] = 137
+    elif bad == "source":
+        vote["members"][0]["weights_sha256"] = "c" * 64
+    elif bad == "injected":
+        vote["members"][0]["path"] = "hidden"
+    elif bad == "brand":
+        logo["brand_id"] = logo["match"]["brand_id"] = "B"
+    elif bad == "marker":
+        logo["match"]["reason"] = "low_score"
+    elif bad == "boundary":
+        frame["vote_review"]["primary_tiles"] = 1
+    elif bad == "count":
+        frame["vote_review"]["added"] = 0
+    elif bad == "review":
+        facts["report"]["reviews"].clear()
+    elif bad == "raw":
+        facts["observations"][0]["candidates"][0]["brand_id"] = "B"
+    elif bad == "coverage":
+        logo["coverage"] = 0.8
+    else:
+        facts["report"]["evidence"][logo["id"]]["brand_id"] = "B"
+    facts["summary"]["frames_sha256"] = digest(facts["frames"])
+    facts["report_sha256"] = digest(facts["report"])
+    with pytest.raises(ValueError, match="补检"):
+        _rewrite(root, facts)
+
+
+def test_vote_config_must_match_exported_evidence(tmp_path):
+    def edit(job, frames):
+        _vote_fixture(job, frames)
+        job["config"]["vote_review"]["choice_sha256"] = "a" * 64
+
+    with pytest.raises(ConfigError):
+        _bundle(tmp_path, schedule=[(100, 600, "low")], edit=edit)
+
+
 def test_gap_context_keeps_unsampled_holes_and_reuses_spanning_frame():
     frames = [
         dict(start_ms=2, end_ms=20, logo_status="no_logo"),

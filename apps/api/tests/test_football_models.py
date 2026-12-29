@@ -60,6 +60,87 @@ def _package(tmp_path, calibrated):
     return path, {"path": path.name, "manifest_sha256": hash_file(path / bundle.MANIFEST)}
 
 
+def test_vote_pins_primary_and_auxiliary_sources(tmp_path, monkeypatch):
+    """真实选模元数据，两个辅助预测器使用合成掩膜。"""
+    np = pytest.importorskip("numpy")
+    table = read_json(_FIXTURES.parents[1] / "docs/soccernet-choice.json")
+    choice = tmp_path / "private-table.json"
+    write_json(choice, table)
+    winner = table["selected"]
+    rows = [row for row in table["rows"] if row["group"] == winner["group"]]
+    service = FootballModels()
+    loaded = []
+    verified = []
+    by_id = {row["calibration"]: row for row in rows}
+    # 同时覆盖隔离目录中的显式模型包和本机验证记录。
+    auxiliary = [r for r in rows if r != winner]
+    name = f"board-seed-{auxiliary[0]['seed']}"
+    service._bundles[name] = {}
+    by_id["bundle:" + name] = auxiliary[0]
+
+    def snapshot(*, board, device):
+        row = by_id[board]
+        data = dict(
+            row,
+            id=board,
+            part="val",
+            simulated=False,
+            task="segment",
+            calibration_sha256=row["metrics_sha256"],
+            thresholds_from=row["calibration"],
+            dataset=table["dataset"],
+        )
+        return dict(board=data, device=device, logo=None, brand={"enabled": False})
+
+    def load(pin):
+        identifier = pin["board"]["id"]
+        loaded.append(identifier)
+        assert pin["logo"] is None and pin["brand"]["enabled"] is False
+        mask = np.zeros((4, 6), bool)
+        mask[:, 1:3] = True
+        return SimpleNamespace(
+            board=SimpleNamespace(predict=lambda frame, size: mask),
+            verify=lambda: verified.append(identifier),
+        )
+
+    monkeypatch.setattr(service, "snapshot", snapshot)
+    monkeypatch.setattr(service, "load", load)
+    original = snapshot(board=winner["calibration"], device="cpu")
+    primary = dict(original, logo={"id": "logo"}, brand={"enabled": True, "references": 2})
+    with pytest.raises(ConfigError):
+        service.vote_snapshot(original, str(choice))
+    with pytest.raises(ConfigError):
+        service.vote_snapshot(
+            dict(primary, board=snapshot(board=auxiliary[0]["calibration"], device="cpu")["board"]),
+            str(choice),
+        )
+    pin = service.vote_snapshot(primary, str(choice))
+    assert loaded == [] and pin["choice_sha256"] == hash_file(choice)
+    assert pin["members"][0]["board"] == primary["board"]
+    with pytest.raises(ConfigError):
+        service.load_vote_review(primary, str(choice), dict(pin, choice_sha256="0" * 64))
+    runner = service.load_vote_review(primary, str(choice), pin)
+    assert sorted(loaded) == sorted(["bundle:" + name, auxiliary[1]["calibration"]])
+    evidence = runner.evidence()
+    assert "private" not in json.dumps(evidence)
+    assert set(evidence["members"][0]) == {"seed", "weights_sha256", "calibration_sha256"}
+    evidence["members"].clear()
+    assert len(runner.evidence()["members"]) == 3
+    image = Image.new("RGB", (6, 4))
+    raw = np.zeros((4, 6), bool)
+    raw[:, 0] = True
+    assert runner.predict(image, raw, lambda n, total: n >= 8).sum() == 12
+    assert not runner.predict(image, raw, lambda n, total: n >= 9).any()
+    assert raw.sum() == 4
+    runner.verify()
+    assert verified == loaded
+    choice.write_bytes(choice.read_bytes() + b" ")
+    with pytest.raises(ConfigError):
+        runner.verify()
+    with pytest.raises(ConfigError):
+        service.load_vote_review(primary, str(choice), pin)
+
+
 def test_board_only_replays_exact_validation_without_aliases_or_brand(
     calibrated, boards, monkeypatch
 ):

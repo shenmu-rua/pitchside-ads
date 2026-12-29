@@ -79,6 +79,18 @@ impl Capture {
         if self.current == 11 {
             d.space = Space::Revision;
             d.revisions.tab = revisions::Tab::Evidence;
+            // Use the same identity and revision checks as the inspector link.
+            if let (Some(t), Some(detail), Some(acceptance)) = (
+                &d.review.monitor.timeline,
+                &d.work.detail,
+                &d.work.acceptance,
+            ) && let Some(logo) = t
+                .current()
+                .and_then(|f| f.logos.iter().find(|l| l.supplemental()))
+                && d.revisions.locate(&logo.id, t, detail, acceptance).is_err()
+            {
+                return false;
+            }
             return d.work.acceptance.is_some() && d.review.monitor.idle();
         }
         if self.current == 7 || self.current == 8 {

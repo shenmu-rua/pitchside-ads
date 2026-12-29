@@ -17,6 +17,7 @@ pub(super) struct Selection {
     pos: usize,
     filter: String,
     only_unknown: bool,
+    only_supplemental: bool,
     editor: Option<Zone>,
     times: Vec<(String, Duration)>,
     zoomed: bool,
@@ -29,10 +30,17 @@ impl Selection {
         if !self.editing() {
             self.filter.clear();
             self.only_unknown = false;
+            self.only_supplemental = false;
             self.pos = n;
         }
     }
-    fn select(&mut self, ui: &mut Ui, cues: &[Cue], cursor: Option<u64>) -> Vec<usize> {
+    fn select(
+        &mut self,
+        ui: &mut Ui,
+        cues: &[Cue],
+        timeline: Option<&pitchside_desktop::timeline::Timeline>,
+    ) -> Vec<usize> {
+        let cursor = timeline.map(|t| t.cursor());
         ui.add_enabled_ui(!self.editing(), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.add(
@@ -42,9 +50,14 @@ impl Selection {
                         .char_limit(200),
                 );
                 ui.checkbox(&mut self.only_unknown, "仅原始未知");
+                if self.only_supplemental || timeline.is_some_and(|t| t.supplemental_count() > 0) {
+                    ui.checkbox(&mut self.only_supplemental, "仅补检")
+                        .on_hover_text("按原始来源筛选，已复核的补检候选也会保留");
+                }
                 if ui.small_button("清除筛选").clicked() {
                     self.filter.clear();
-                    self.only_unknown = false
+                    self.only_unknown = false;
+                    self.only_supplemental = false;
                 }
                 let hit = cursor.and_then(|at| at_cursor(cues, at));
                 if ui
@@ -62,6 +75,10 @@ impl Selection {
         let filter = self.filter.trim();
         let keep = |c: &Cue| {
             (!self.only_unknown || c.brand.is_none())
+                && (!self.only_supplemental
+                    || timeline
+                        .and_then(|t| c.source(t))
+                        .is_some_and(|(_, _, logo)| logo.supplemental()))
                 && (filter.is_empty()
                     || c.id.contains(filter)
                     || c.brand.as_deref().is_some_and(|s| s.contains(filter)))
@@ -239,6 +256,16 @@ fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut
         return;
     };
     let number = frame.frame_index;
+    if logo.supplemental() {
+        ui.label(text("三模型补检  ·  未经确认不计入品牌曝光", 12., GOLD).strong());
+        if let Some(hint) = logo
+            .recognition
+            .as_ref()
+            .and_then(|m| m["best_id"].as_str())
+        {
+            pair(ui, "图库近邻（仅供参考）", hint);
+        }
+    }
     let has = frame.original_sha256.is_some();
     let score = logo.score;
     ui.horizontal_wrapped(|ui| {
@@ -322,8 +349,9 @@ impl Session {
             ));
             return;
         }
-        let cursor = review.monitor.timeline.as_ref().map(|t| t.cursor());
-        let list = self.picks.select(ui, &self.cues, cursor);
+        let list = self
+            .picks
+            .select(ui, &self.cues, review.monitor.timeline.as_ref());
         if list.is_empty() {
             ui.label("没有符合条件的候选。");
             return;
@@ -540,6 +568,7 @@ mod tests {
         let mut s = Selection {
             pos: 2,
             only_unknown: true,
+            only_supplemental: true,
             filter: "A".into(),
             editor: Some(Zone::from(None, Edit::new("A", 0, 10))),
             ..Default::default()
@@ -547,11 +576,13 @@ mod tests {
         s.target(42);
         assert_eq!(s.pos, 2);
         assert!(s.only_unknown);
+        assert!(s.only_supplemental);
         assert_eq!(s.filter, "A");
         s.editor = None;
         s.target(42);
         assert_eq!(s.pos, 42);
         assert!(!s.only_unknown);
+        assert!(!s.only_supplemental);
         assert!(s.filter.is_empty());
     }
     #[test]

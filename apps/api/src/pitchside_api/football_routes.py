@@ -171,7 +171,7 @@ def test_llm_settings(body: spec.LlmSettingsInput) -> spec.LlmTestResult:
 def catalog(jobs: Jobs, role: Read) -> spec.Catalog:
     return spec.Catalog(
         **jobs.catalog(),
-        services=service_status(),
+        services={**service_status(), "vote_review": jobs.vote_review_enabled},
         role=role,
         acceptance_ready=jobs.acceptance.ready,
         recovered=jobs.recovered,

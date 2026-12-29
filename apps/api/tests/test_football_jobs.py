@@ -161,6 +161,77 @@ def test_visibility_limit_is_pinned_at_start(tmp_path, monkeypatch, video):
         service.close()
 
 
+def test_vote_choice_requires_explicit_visibility_for_brand_jobs(tmp_path, monkeypatch):
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_VOTE_CHOICE", "private-table.json")
+    monkeypatch.delenv("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO", raising=False)
+    models = Models()
+    svc = FootballJobs(tmp_path / "f", models=models)
+    try:
+        assert svc.vote_review_enabled
+        entries = models.catalog()
+        entries["board"].append({"id": "bundle:board-seed-42"})
+        monkeypatch.setattr(models, "catalog", lambda: entries)
+        assert svc.catalog()["board"] == [{"id": "a"}]
+        assert len(entries["board"]) == 2
+        plain = svc.submit_file(_image(), filename="one.png", board="a", logo="b")
+        assert "vote_review" not in _done(svc, plain["id"])["config"]
+        monkeypatch.setattr(models, "snapshot", lambda **kwargs: kwargs)
+        with pytest.raises(ApiError, match="最低占比"):
+            svc.submit_file(_image(), filename="two.png", board="a", logo="b", brand="gallery:c")
+    finally:
+        svc.close()
+
+
+def test_vote_worker_rechecks_before_publish(tmp_path, monkeypatch):
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_VOTE_CHOICE", "private-table.json")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO", "0.001")
+    models = Models()
+    pin = {"choice_sha256": "c" * 64}
+    events = []
+
+    def snapshot(main, path):
+        assert path == "private-table.json"
+        events.append("pin")
+        return pin
+
+    def reject():
+        events.append("verify")
+        raise ConfigError("private-table.json")
+
+    runner = SimpleNamespace(verify=reject)
+
+    def load(main, path, frozen):
+        assert path == "private-table.json" and frozen == pin
+        events.append("load")
+        return runner
+
+    real = jobs.run_analysis
+
+    def analyze(**kwargs):
+        assert kwargs.pop("vote_review") is runner
+        events.append("analysis")
+        return real(**kwargs)
+
+    initial = models.snapshot(board="a", logo="b", brand=None, device="cpu")
+    monkeypatch.setattr(models, "snapshot", lambda **kwargs: initial)
+    monkeypatch.setattr(models, "vote_snapshot", snapshot, raising=False)
+    monkeypatch.setattr(models, "load_vote_review", load, raising=False)
+    monkeypatch.setattr(jobs, "run_analysis", analyze)
+    svc = FootballJobs(tmp_path / "f", models=models)
+    try:
+        monkeypatch.delenv("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
+        job = svc.submit_file(
+            _image(), filename="input.png", board="a", logo="b", brand="gallery:c"
+        )
+        row = _done(svc, job["id"], status="failed")
+        assert events == ["pin", "load", "analysis", "verify"]
+        assert row["config"]["vote_review"] == pin
+        assert not row["exports"] and row["revision"] == 0
+        assert "private-table" not in json.dumps(row)
+    finally:
+        svc.close()
+
+
 def test_independent_video_has_no_fake_brands_and_archive_is_verifiable(service, video):
     submitted = service.submit_file(BytesIO(video), filename="match.avi", title="上半场", board="a")
     job = submitted["id"]

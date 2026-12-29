@@ -11,7 +11,7 @@ from PIL import Image
 from pitchside_ads.common.errors import ConfigError
 from pitchside_ads.common.fingerprint import canonical_json, hash_file
 from pitchside_ads.football.analysis import AnalysisCancelled, AnalysisConfig, run_analysis
-from pitchside_ads.football.exposure import Candidate, Observation, Rate, Rules
+from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
 from pitchside_ads.football.media import (
     DecodedFrame,
     MediaReader,
@@ -139,6 +139,152 @@ def test_edge_review_never_credits_even_a_matched_brand(tmp_path):
     assert row["brand_status"] == "unknown"
     assert not result.report["brands"]
     assert result.report["unknown_ms"] == 500
+
+
+VOTE_CONFIG = {"board_visibility": {"min_area_ratio": 0.001}}
+
+
+class NarrowBoard(Board):
+    def predict(self, image, size):
+        mask = super().predict(image, size)
+        mask[:, 44:] = False
+        return mask
+
+
+class Vote:
+    def __init__(self):
+        self.calls = 0
+
+    def predict(self, image, primary_raw_mask, visibility):
+        self.calls += 1
+        assert visibility.min_area_ratio == 0.001
+        assert np.array_equal(primary_raw_mask, NarrowBoard().predict(image, image.size))
+        # 原地扩展也不得污染主证据。
+        primary_raw_mask[8:32, 44:92] = True
+        primary_raw_mask[0, 0] = True
+        return primary_raw_mask
+
+    def evidence(self):
+        return {"choice_sha256": "c" * 64}
+
+
+def test_vote_only_appends_preserving_original_geometry_and_credit(tmp_path):
+    class SeparateBatches(Gallery):
+        def match(self, crops):
+            assert len(crops) == 1
+            return super().match(crops)
+
+    def execute(path, gallery, vote):
+        return _run(
+            path,
+            board=NarrowBoard(),
+            logo=Logo(count=2),
+            gallery=gallery,
+            config=VOTE_CONFIG,
+            vote_review=vote,
+        )
+
+    baseline = execute(tmp_path / "original", SeparateBatches(MATCH), None)
+    vote = Vote()
+    gallery = SeparateBatches(MATCH)
+    result = execute(tmp_path / "extra", gallery, vote)
+    _roundtrip(result)
+    assert vote.calls == 1 and gallery.calls == 2
+    assert "vote_review" not in baseline.summary and "vote_review" not in baseline.frames[0]
+    assert result.summary["vote_review"] == vote.evidence()
+    row = result.frames[0]
+    original = baseline.frames[0]
+    assert row["vote_review"] == dict(
+        primary_tiles=1, primary_logos=2, added=1, skipped_tiles=0, ignored_components=1
+    )
+    assert row["logos"][:2] == original["logos"]
+    assert row["tiles"][:1] == original["tiles"] and row["tiles"][1] == [4, 8, 92, 32]
+    assert row["tracks"] == original["tracks"]
+    assert row["mask_sha256"] == original["mask_sha256"]
+    assert result.report["brands"] == baseline.report["brands"]
+    assert result.observations[0]["candidates"][:1] == baseline.observations[0]["candidates"]
+    assert row["brand_status"] == "mixed" and row["ignored_components"] == 1
+    extra = row["logos"][2]
+    assert extra["id"] == "frame:0:logo:2" and extra["tile_index"] == 1
+    assert extra["review_reason"] == "board_vote" and extra["match"]["reason"] == "vote_review"
+    assert extra["brand_id"] is extra["match"]["brand_id"] is None
+    assert extra["match"]["best_id"] == "A"
+    assert extra["vote_coverage"] == 1 and extra["coverage"] == extra["quality"]["coverage"] == 0
+    assert result.observations[0]["candidates"][1]["brand_id"] is None
+
+
+def test_vote_without_primary_candidate_never_creates_exposure(tmp_path):
+    class SupplementOnly(Logo):
+        def predict(self, image, size):
+            return super().predict(image, size)[1:] if size[0] > 40 else []
+
+    result = _run(
+        tmp_path,
+        board=NarrowBoard(),
+        logo=SupplementOnly(count=2),
+        gallery=Gallery(MATCH),
+        config=VOTE_CONFIG,
+        vote_review=Vote(),
+    )
+    _roundtrip(result)
+    row = result.frames[0]
+    assert row["vote_review"]["primary_logos"] == 0 and row["vote_review"]["added"] == 1
+    assert row["logo_status"] == "detected" and row["brand_status"] == "unknown"
+    assert not row["tracks"] and not result.report["brands"]
+    assert result.report["unknown_ms"] == 500
+
+
+def test_vote_skip_invisible_and_reject_invalid_payload(tmp_path):
+    vote = Vote()
+    args = dict(logo=Logo(), gallery=Gallery(MATCH), config=VOTE_CONFIG, vote_review=vote)
+    result = _run(tmp_path / "hidden", board=Board(False), **args)
+    assert not any(result.frames[0]["vote_review"].values()) and not vote.calls
+    for key in ["logo", "gallery", "config"]:
+        with pytest.raises(ConfigError, match="栏面补检"):
+            _run(tmp_path / key, **(args | {key: None}))
+    vote.predict = lambda *a: np.zeros((1, 1), bool)
+    with pytest.raises(ConfigError, match="栏面补检"):
+        _run(tmp_path / "bad", **args)
+    assert not (tmp_path / "bad" / "frames").exists()
+
+
+def test_vote_empty_consensus_cannot_erase_primary_results(tmp_path):
+    vote = Vote()
+    vote.predict = lambda image, mask, gate: np.zeros_like(mask)
+    args = dict(logo=Logo(), gallery=Gallery(MATCH), config=VOTE_CONFIG)
+    original = _run(tmp_path / "original", **args)
+    rerun = _run(tmp_path / "rerun", vote_review=vote, **args)
+    assert rerun.frames[0]["vote_review"]["added"] == 0
+    assert rerun.frames[0]["logos"] == original.frames[0]["logos"]
+    assert rerun.frames[0]["tracks"] == original.frames[0]["tracks"]
+    assert rerun.report == original.report
+
+
+def test_vote_credit_requires_explicit_review_and_original_quality(tmp_path):
+    class Partial(Logo):
+        def predict(self, image, size):
+            if size[0] <= 40:
+                return []
+            return [{"quad": [30, 4, 50, 4, 50, 19, 30, 19], "score": 0.93}]
+
+    result = _run(
+        tmp_path,
+        board=NarrowBoard(),
+        logo=Partial(),
+        gallery=Gallery(MATCH),
+        config=VOTE_CONFIG,
+        vote_review=Vote(),
+    )
+    assert not result.report["brands"]
+    (raw,) = result.observations
+    candidate = Candidate(**raw["candidates"][0])
+    assert candidate.area_ratio == pytest.approx(10 * 15 / (96 * 40))
+    obs = Observation(**(raw | {"candidates": [candidate]}))
+    review = Review(candidate.id, 100, 400, "B", "operator", "核对原图")
+    revised = STAGES.get("exposure")()("broadcast", [obs], RULES, reviews=[review], rates=RATES)
+    (brand,) = revised["brands"]
+    assert brand["brand_id"] == "B" and brand["duration_ms"] == 300
+    assert revised["evidence"][candidate.id]["brand_id"] is None
 
 
 def _roundtrip(result):

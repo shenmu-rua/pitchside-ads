@@ -176,6 +176,13 @@ impl Desktop {
             ui.label(text("当前仅分析栏面，品牌计时与估值未启用。", 12., GOLD));
         } else if settings.brand.is_none() {
             ui.label(text("保留候选以供复核，未启用自动品牌归属。", 12., GOLD));
+        } else if catalog.services.get("vote_review") == Some(&true) {
+            ui.label(text("三模型补检已配置", 13., AQUA).strong());
+            ui.label(text(
+                "保留原检出，新增框需复核后才能计时。补检会增加推理时间和显存占用。",
+                12.,
+                DIM,
+            ));
         }
         ui.add_space(7.);
         caption(ui, "运行参数", "ENGINE");

@@ -201,10 +201,39 @@ impl Review {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
-    fn frame_info(&self, ui: &mut Ui, detail: &Detail, open: &mut Option<String>, allow: bool) {
+    fn frame_info(&mut self, ui: &mut Ui, detail: &Detail, open: &mut Option<String>, allow: bool) {
         let Some(t) = self.monitor.timeline.as_ref() else {
             return;
         };
+        let count = t.supplemental_count();
+        if count > 0 && !t.is_still() {
+            let prev = t.adjacent_supplement(false);
+            let next = t.adjacent_supplement(true);
+            let mut target = None;
+            frame(ALT, 8, 7).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(text(format!("三模型补检  ·  {count} 帧"), 13., GOLD).strong());
+                ui.horizontal_wrapped(|ui| {
+                    for (label, ms) in [("上一补检帧", prev), ("下一补检帧", next)] {
+                        if ui
+                            .add_enabled(ms.is_some(), egui::Button::new(label).small())
+                            .clicked()
+                        {
+                            target = ms;
+                        }
+                    }
+                });
+                ui.label(text("仅定位原始补检记录，确认结果见核算修订。", 11., DIM));
+            });
+            if let Some(ms) = target {
+                self.jump(ms);
+                ui.ctx().request_repaint();
+                return;
+            }
+            ui.add_space(5.);
+        } else if count == 0 && detail.job.summary["vote_review"].is_object() {
+            ui.label(text("已执行补检，无新增候选", 12., DIM));
+        }
         let Some(f) = t.current() else {
             ui.label(text(
                 "此处为采样缺口。没有证据帧，不能沿用上一帧结果。",
@@ -305,9 +334,15 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
     for logo in &row.logos {
         frame(ALT, 8, 7).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            if logo.supplemental() {
+                ui.label(text("三模型补检  ·  原始记录", 12., GOLD).strong());
+            }
             ui.label(text(logo.brand_id.as_deref().unwrap_or("品牌未确认"), 14., AQUA).strong());
             pair(ui, "检出置信度", format!("{:.1}%", logo.score * 100.));
-            pair(ui, "覆盖比", format!("{:.1}%", logo.coverage * 100.));
+            pair(ui, "原掩膜覆盖", format!("{:.1}%", logo.coverage * 100.));
+            if let Some(ratio) = logo.vote_coverage {
+                pair(ui, "补检掩膜覆盖", format!("{:.1}%", ratio * 100.));
+            }
             if let Some(hint) = logo
                 .recognition
                 .as_ref()
@@ -317,6 +352,13 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
             }
             if let Some(m) = &logo.recognition {
                 match m["reason"].as_str() {
+                    Some("vote_review") => {
+                        ui.label(text(
+                            "补检框不自动计时。请对照原图确认品牌和区间。",
+                            12.,
+                            GOLD,
+                        ));
+                    }
                     Some("edge_review") => {
                         ui.label(text("切片边缘候选，仅供复核。请对照完整原帧。", 12., GOLD));
                     }

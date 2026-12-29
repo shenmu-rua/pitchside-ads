@@ -144,6 +144,7 @@ class FootballJobs(FootballReports):
         self._evidence = max_evidence_bytes
         self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
         self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
+        self._vote_choice = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
         ratio = os.environ.get("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO")
         self._visibility = None
         if ratio is not None:
@@ -165,9 +166,23 @@ class FootballJobs(FootballReports):
         self._worker = Thread(target=self._work, name="football-analysis", daemon=True)
         self._worker.start()
 
+    @property
+    def vote_review_enabled(self) -> bool:
+        return self._vote_choice is not None
+
     def catalog(self) -> dict:
+        catalog = self.models.catalog()
+        if self.vote_review_enabled:
+            catalog = {
+                **catalog,
+                "board": [
+                    item
+                    for item in catalog["board"]
+                    if not item["id"].startswith("bundle:board-seed-")
+                ],
+            }
         return {
-            **self.models.catalog(),
+            **catalog,
             "streams": sorted(self._streams),
             "limits": {
                 "max_pending": self._max_pending,
@@ -258,6 +273,10 @@ class FootballJobs(FootballReports):
             config.setdefault("board_logos", {})["edge_review"] = True
         if self._visibility:
             config["board_visibility"] = dict(self._visibility)
+        if logo and brand and self.vote_review_enabled:
+            if not self._visibility:
+                raise ApiError(400, "追加复核需要服务明确设置栏面最低占比")
+            config["vote_review"] = self.models.vote_snapshot(config["models"], self._vote_choice)
         folder = job_dir(self.root, job_id)
         with self._changed:
             self._available()
@@ -372,6 +391,13 @@ class FootballJobs(FootballReports):
         config = row["config"]
         task.stage = "加载或核验模型"
         loaded = self.models.load(config["models"])
+        vote = None
+        if "vote_review" in config:
+            if self._vote_choice is None or not config.get("board_visibility"):
+                raise ApiError(400, "追加复核配置缺失")
+            vote = self.models.load_vote_review(
+                config["models"], self._vote_choice, config["vote_review"]
+            )
         progress = _Progress(self.store, job_id)
         task.stage = "解码或逐帧分析"
         with TemporaryDirectory(dir=local(self.root), prefix=".analysis-") as tmp:
@@ -394,6 +420,7 @@ class FootballJobs(FootballReports):
                     stop=task.cancel,
                     on_progress=progress,
                     on_frame=_Budget(),
+                    **({"vote_review": vote} if vote is not None else {}),
                     **media,
                 )
             progress.flush()
@@ -401,6 +428,9 @@ class FootballJobs(FootballReports):
             if not task.stream:
                 source_file(folder, config["source"])
             loaded.verify()
+            if vote is not None:
+                vote.verify()
+                del vote
             devices = {}
             for key in ("board", "logo", "brand"):
                 observed = getattr(getattr(loaded, key, None), "device", None)

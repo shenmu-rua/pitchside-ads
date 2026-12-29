@@ -57,3 +57,4 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | [0042](0042-football-analysis-draft.md) | 将模型分析草稿与正式核验包隔离 |
 | [0043](0043-desktop-model-settings.md) | 模型服务的桌面配置、凭据与连接测试 |
 | [0044](0044-pitchside-names.md) | Pitchside 命名与已有工作区升级 |
+| [0045](0045-football-vote-review.md) | 追加栏面补检候选 |
