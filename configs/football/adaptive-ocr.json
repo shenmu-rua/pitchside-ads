@@ -1,0 +1,10 @@
+{
+  "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
+  "offsets": [2, 5, 6],
+  "min_exact": 0.80,
+  "min_repeat": 0.65,
+  "min_visual": 0.40,
+  "min_correlation": 0.78,
+  "max_ms": 350,
+  "max_candidates": 512
+}

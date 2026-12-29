@@ -60,3 +60,4 @@ ADR 记录项目里重要且不容易推翻的设计决定：当时面临什么�
 | [0045](0045-football-vote-review.md) | 追加栏面补检候选 |
 | [0046](0046-football-suggestion-filter.md) | 比分条排除与图库近邻拒识 |
 | [0047](0047-temporal-hints.md) | 跨帧复核提示与推理前遮挡比分条 |
+| [0048](0048-adaptive-ocr.md) | 自适应采样与离线文字辅助复核 |

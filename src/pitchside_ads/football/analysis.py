@@ -56,8 +56,11 @@ class AnalysisConfig:
     max_evidence_bytes: int = 512 * 1024 * 1024
     calibrated: bool = False
     temporal: dict | None = None
+    ocr: dict | None = None
 
     def __post_init__(self):
+        if self.ocr is not None and not isinstance(self.ocr, dict):
+            raise ConfigError("OCR 参数须为字典")
         if self.temporal is not None and not isinstance(self.temporal, dict):
             raise ConfigError("跨帧提示参数须为字典")
         if self.board_visibility is not None and not isinstance(self.board_visibility, dict):
@@ -82,6 +85,16 @@ class AnalysisResult:
 
 def _stage(name, params):
     return STAGES.get(name)(**STAGES.check_params(name, params, where="football.analysis"))
+
+
+def load_ocr(path: str) -> dict:
+    from pitchside_ads.football.brand_gallery import local_file, local_path
+
+    params = read_json(local_file(local_path(path)))
+    if not isinstance(params, dict):
+        raise ConfigError("OCR 配置须为字典")
+    _stage("adaptive-ocr", params)
+    return params
 
 
 def load_temporal(path: str) -> dict:
@@ -339,6 +352,13 @@ class _Pipeline:
             self.vote_info = deepcopy(vote_review.evidence())
             if not isinstance(self.vote_info, dict) or not self.vote_info:
                 raise ConfigError("缺少栏面补检来源")
+        self.ocr = None
+        self.ocr_stats = {}
+        self.raw_brands = {}
+        if config.ocr is not None:
+            if not self.brand_info.get("suggestion") or self.gallery is None or self.logo is None:
+                raise ConfigError("文字提示需要启用拒识的图库和标志模型")
+            self.ocr = _stage("adaptive-ocr", config.ocr)
         self.temporal = None
         if config.temporal is not None:
             if not self.brand_info.get("suggestion") or self.gallery is None or self.logo is None:
@@ -497,8 +517,13 @@ class _Pipeline:
             }
         if rect:
             row["masked_scoreboard"] = list(rect)
-        descriptors = [] if self.temporal else None
+        descriptors = [] if self.temporal or self.ocr else None
         candidates, tracks = self._logos(image, mask, row, descriptors)
+        if self.ocr:
+            matched = (item for item in row["logos"] if item.get("match"))
+            for item, desc in zip(matched, descriptors, strict=True):
+                if item["match"].get("withheld"):
+                    self.raw_brands[item["id"]] = desc[0]
         if self.temporal:
             self.temporal(row, descriptors)
         observation = None
@@ -574,6 +599,10 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         if config.board_logos["scoreboard"].get("before_inference"):
             count = sum("masked_scoreboard" in frame for frame in frames)
             limits.append(f"推理前已遮挡 {count} 帧比分条，原始证据未遮挡。")
+    if model.ocr:
+        extra = model.ocr_stats["additional"]
+        hints = model.ocr_stats["hints"]
+        limits.append(f"OCR 追加 {extra} 次邻帧裁剪识别，补充 {hints} 条文字提示，不计时。")
     if config.temporal:
         count = sum("temporal" in (logo["match"] or {}) for f in frames for logo in f["logos"])
         limits.append(f"跨帧补充 {count} 条待复核提示，未自动确认品牌或补时。")
@@ -638,6 +667,7 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "unsearched_ms": unsearched,
         "unknown_brand_ms": unknown,
         "brand_evidence": info,
+        **({"ocr": deepcopy(config.ocr), "ocr_stats": model.ocr_stats} if model.ocr else {}),
         **({"temporal": deepcopy(config.temporal)} if config.temporal else {}),
         **(
             {"scoreboard": deepcopy(config.board_logos["scoreboard"])}
@@ -677,9 +707,13 @@ def run_analysis(
     config: AnalysisConfig | dict | None = None,
     stop: Event | None = None,
     on_progress: Callable | None = None,
+    ocr_video: Path | None = None,
+    ocr_weights: Path | None = None,
     on_frame: Callable[[dict], bool | None] | None = None,
 ) -> AnalysisResult:
-    """单遍处理本地录像、受控直播或已解码图片。调用方持有模型与外部 reader。
+    """处理本地录像、受控直播或已解码图片。调用方持有模型与外部 reader。
+
+    开启 OCR 后按需回读本地录像。文字提示只出现在最终记录。
 
     on_frame 收到已处理帧的独立副本。仅返回 False 表示达到记录预算，保留本帧后结束。
     启用双向复核后，回调不含后续帧贡献的提示，以最终帧记录为准。
@@ -741,6 +775,17 @@ def run_analysis(
                 raise ConfigError("没有有效采样或解码未正常结束")
             if stats.sampled_frames != len(frames):
                 raise ConfigError("采样总数与分析帧数不符")
+        if model.ocr:
+            video = source if isinstance(source, Path) else ocr_video
+            if stats.kind != "file" or video is None or ocr_weights is None:
+                raise ConfigError("文字提示需要本地录像和 OCR 权重")
+            model.ocr_stats = model.ocr(
+                frames,
+                model.raw_brands,
+                video=video,
+                weights=ocr_weights,
+                check=lambda: _check_stop(stop),
+            )
         report = empty if image else compute(video_id, observations, rules, rates=prices)
         summary = _summary(frames, stats, options, source_sha256, model, evidence, report)
         rows = []

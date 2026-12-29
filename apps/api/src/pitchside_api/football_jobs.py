@@ -18,11 +18,13 @@ from uuid import uuid4
 
 from PIL import Image, ImageOps
 
+from pitchside_ads.common.errors import ConfigError
 from pitchside_ads.common.fileio import atomic_write_bytes
 from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.football.analysis import (
     AnalysisCancelled,
     AnalysisConfig,
+    load_ocr,
     load_scoreboard,
     load_temporal,
     run_analysis,
@@ -151,6 +153,11 @@ class FootballJobs(FootballReports):
         self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
         self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
         self._vote_choice = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
+        ocr = os.environ.get("PITCHSIDE_FOOTBALL_OCR")
+        self._ocr = load_ocr(ocr) if ocr is not None else None
+        self._ocr_weights = os.environ.get("PITCHSIDE_FOOTBALL_OCR_WEIGHTS")
+        if self._ocr and not self._ocr_weights:
+            raise ConfigError("缺少本地 OCR 权重配置")
         temporal = os.environ.get("PITCHSIDE_FOOTBALL_TEMPORAL")
         self._temporal = load_temporal(temporal) if temporal is not None else None
         layout = os.environ.get("PITCHSIDE_FOOTBALL_SCOREBOARD")
@@ -288,6 +295,13 @@ class FootballJobs(FootballReports):
             and (config["models"].get("brand") or {}).get("suggestion")
         ):
             config["temporal"] = self._temporal
+        if (
+            kind == "file"
+            and logo
+            and self._ocr
+            and (config["models"].get("brand") or {}).get("suggestion")
+        ):
+            config["ocr"] = self._ocr
         if logo and self._scoreboard:
             config.setdefault("board_logos", {})["scoreboard"] = self._scoreboard
         if self._visibility:
@@ -434,6 +448,7 @@ class FootballJobs(FootballReports):
                     config=AnalysisConfig(
                         max_evidence_bytes=config["max_evidence_bytes"],
                         temporal=config.get("temporal"),
+                        ocr=config.get("ocr"),
                         board_logos=config.get("board_logos", {}),
                         board_visibility=config.get("board_visibility"),
                     ),
@@ -441,6 +456,14 @@ class FootballJobs(FootballReports):
                     on_progress=progress,
                     on_frame=_Budget(),
                     **({"vote_review": vote} if vote is not None else {}),
+                    **(
+                        {
+                            "ocr_video": source_file(folder, config["source"]),
+                            "ocr_weights": Path(self._ocr_weights),
+                        }
+                        if config.get("ocr") and self._ocr_weights
+                        else {}
+                    ),
                     **media,
                 )
             progress.flush()

@@ -29,6 +29,30 @@ impl Logo {
         })
     }
 
+    pub fn ocr_message(&self) -> Option<String> {
+        let m = self.recognition.as_ref()?;
+        if !matches!(m["withheld"].as_str(), Some("low_score" | "low_margin"))
+            || !m["temporal"].is_null()
+        {
+            return None;
+        }
+        let hint = &m["ocr"];
+        let brand = hint["brand_id"].as_str()?;
+        let word = hint["word"].as_str()?;
+        let frames = hint["evidence"].as_array()?;
+        if brand.trim().is_empty() || word.trim().is_empty() || !(1..=2).contains(&frames.len()) {
+            return None;
+        }
+        let ids = frames
+            .iter()
+            .map(|v| v["frame_index"].as_u64().map(|n| n.to_string()))
+            .collect::<Option<Vec<_>>>()?
+            .join("、");
+        Some(format!(
+            "OCR 提示 {brand} · 读到 {word} · 源帧 {ids} · 待复核，不计时"
+        ))
+    }
+
     pub fn temporal_message(&self) -> Option<String> {
         let m = self.recognition.as_ref()?;
         if !matches!(m["withheld"].as_str(), Some("low_score" | "low_margin")) {
@@ -56,6 +80,9 @@ impl Logo {
 
     fn valid_origin(&self) -> bool {
         let matched = self.recognition.as_ref();
+        if matched.is_some_and(|m| !m["ocr"].is_null()) && self.ocr_message().is_none() {
+            return false;
+        }
         if matched.is_some_and(|m| !m["temporal"].is_null()) && self.temporal_message().is_none() {
             return false;
         }
@@ -494,6 +521,13 @@ mod tests {
         logo.recognition.as_mut().unwrap()["temporal"]["source_id"] = Value::from(logo.id.clone());
         assert!(!logo.valid_origin());
         logo.recognition.as_mut().unwrap()["temporal"] = Value::Null;
+        logo.recognition.as_mut().unwrap()["ocr"] =
+            serde_json::json!({"brand_id":"ebro","word":"ebro","evidence":[{"frame_index":18}]});
+        assert!(logo.valid_origin());
+        assert!(logo.ocr_message().unwrap().contains("源帧 18"));
+        logo.recognition.as_mut().unwrap()["ocr"]["evidence"] = serde_json::json!([]);
+        assert!(!logo.valid_origin());
+        logo.recognition.as_mut().unwrap()["ocr"] = Value::Null;
         logo.recognition.as_mut().unwrap()["best_id"] = Value::from("unsafe");
         assert!(!logo.valid_origin());
         logo.reasons.push("scoreboard".into());

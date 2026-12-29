@@ -339,6 +339,7 @@ def _vote_summary(value):
 
 
 def check_vote_config(config, summary):
+    check(config.get("ocr") == summary.get("ocr"), "OCR 配置不符")
     check(config.get("temporal") == summary.get("temporal"), "跨帧配置不符")
     check(
         config.get("board_logos", {}).get("scoreboard") == summary.get("scoreboard"),
@@ -394,6 +395,27 @@ def summary_record(data):
     }
     if "vote_review" in data:
         result["vote_review"] = _vote_summary(data["vote_review"])
+    if "ocr" in data:
+        params = data["ocr"]
+        numeric = {"min_exact", "min_repeat", "min_visual", "min_correlation"}
+        check(
+            type(params) is dict
+            and set(params) == numeric | {"sha256", "offsets", "max_ms", "max_candidates"}
+            and DIGEST.fullmatch(params["sha256"])
+            and all(_number(params[k], hi=1) > 0 for k in numeric)
+            and params["min_repeat"] <= params["min_exact"]
+            and 0 < _count(params["max_ms"]) <= 1000
+            and 0 < _count(params["max_candidates"]) <= 4096
+            and type(params["offsets"]) is list
+            and 1 <= len(params["offsets"]) <= 6
+            and all(0 < _count(v) <= 24 for v in params["offsets"])
+            and params["offsets"] == sorted(set(params["offsets"])),
+            "OCR 参数无效",
+        )
+        result["ocr"] = params
+        result["ocr_stats"] = _selected(
+            data["ocr_stats"], ("candidates", "reads", "additional", "hints", "skipped"), _count
+        )
     if "temporal" in data:
         params = data["temporal"]
         numeric = {
@@ -768,6 +790,76 @@ def _check_vote_frames(facts):
                     )
 
 
+def _check_ocr(frames, summary, policy):
+    params = summary.get("ocr")
+    count = 0
+    for f in frames:
+        for logo in f.get("logos", ()):
+            m = logo.get("match") or {}
+            if "ocr" not in m:
+                continue
+            count += 1
+            hint = m["ocr"]
+            check(
+                params
+                and policy
+                and m.get("withheld") in ("low_score", "low_margin")
+                and not m.get("temporal")
+                and m["score"] >= params["min_visual"]
+                and m["margin"] > 0
+                and type(hint) is dict
+                and set(hint) == {"brand_id", "word", "evidence"},
+                "文字提示不允许自动归属或叠加",
+            )
+            key = "".join(c for c in hint["brand_id"].lower().replace("+", "plus") if c.isalnum())
+            word = hint["word"]
+            votes = hint["evidence"]
+            check(
+                len(key) >= 4
+                and type(word) is str
+                and (
+                    word == key
+                    or (
+                        len(key) >= 6
+                        and len(key) == len(word)
+                        and sum(a != b for a, b in zip(key, word, strict=True)) == 1
+                    )
+                )
+                and type(votes) is list
+                and len(votes) in (1, 2)
+                and len({v["frame_index"] for v in votes}) == len(votes),
+                "文字证据不符",
+            )
+            for v in votes:
+                offset = _count(v["frame_index"]) - f["frame_index"]
+                dt = _count(v["source_ms"]) - f["source_ms"]
+                check(
+                    set(v) == {"frame_index", "source_ms", "score", "correlation"}
+                    and _number(v["correlation"], hi=1) >= params["min_correlation"]
+                    and (
+                        (
+                            abs(offset) in params["offsets"]
+                            and offset * dt > 0
+                            and abs(dt) <= params["max_ms"]
+                        )
+                        or (offset == 0 and abs(dt) <= 1)
+                    )
+                    and _number(v["score"], hi=1) >= params["min_repeat"]
+                    and (
+                        len(votes) == 2
+                        or (not offset and word == key and v["score"] >= params["min_exact"])
+                    ),
+                    "文字支持帧不符",
+                )
+    if params:
+        stats = summary["ocr_stats"]
+        check(
+            count == stats["hints"] <= stats["candidates"] <= params["max_candidates"]
+            and stats["additional"] <= stats["reads"],
+            "文字提示统计不符",
+        )
+
+
 def _check_temporal(frames, summary, policy):
     params = summary.get("temporal")
     layout = summary.get("scoreboard", {})
@@ -858,6 +950,7 @@ def _check_trace(facts):
         check(digest(current) == digest(expected), "报告来源、抽样或评估结论发生变化")
     _check_coverage(facts)
     policy = (models.get("brand") or {}).get("suggestion")
+    _check_ocr(facts["frames"], summary, policy)
     _check_temporal(facts["frames"], summary, policy)
     for frame in facts["frames"]:
         for logo in frame.get("logos", ()):
