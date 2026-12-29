@@ -222,6 +222,22 @@ def test_staged_export_keeps_provenance_and_is_portable(tmp_path, monkeypatch):
     assert result.value.code == 0
 
 
+def test_running_exporter_uses_loaded_verifier(tmp_path, monkeypatch):
+    from pitchside_ads.football import export, export_verify
+
+    expected = Path(export_verify.__file__).read_bytes()
+    replacement = tmp_path / "replacement.py"
+    replacement.write_text("# another version", encoding="utf8")
+    monkeypatch.setattr(export_verify, "__file__", str(replacement))
+    job, frames = _data(tmp_path / "media")
+    info = _run(tmp_path, job, frames)
+    assert (
+        (tmp_path / info["directory"] / "verify.py").read_bytes()
+        == expected
+        == export._VERIFIER_SOURCE
+    )
+
+
 def test_single_image_and_independent_scenario(tmp_path):
     job, frames = _data(tmp_path / "media", image=True)
     _run(tmp_path, job, frames)

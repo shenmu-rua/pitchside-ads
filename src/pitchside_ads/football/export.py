@@ -32,6 +32,9 @@ from pitchside_ads.football.export_verify import (
 )
 from pitchside_ads.football.exposure import Candidate, Observation, Rate, Review, Rules
 
+# Keep offline verification in sync with this worker even during an in-place upgrade.
+_VERIFIER_SOURCE = Path(export_verify.__file__).read_bytes()
+
 _JOB = (
     "id",
     "video_id",
@@ -255,7 +258,7 @@ def _copy_evidence(facts: dict, root: Path, folder: Path) -> None:
 
 
 def _pack(folder: Path, archive: Path) -> dict:
-    atomic_write_bytes(folder / "verify.py", Path(export_verify.__file__).read_bytes())
+    atomic_write_bytes(folder / "verify.py", _VERIFIER_SOURCE)
     entries = sorted(
         (f.relative_to(folder).as_posix(), f) for f in folder.rglob("*") if f.is_file()
     )
