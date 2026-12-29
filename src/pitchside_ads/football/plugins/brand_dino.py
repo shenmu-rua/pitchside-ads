@@ -257,7 +257,7 @@ class BrandDino:
             reference_sha256=digest,
         )
 
-    def match(self, crops: Sequence[Image.Image]) -> list[BrandMatch]:
+    def match(self, crops: Sequence[Image.Image], *, descriptors=None) -> list[BrandMatch]:
         """顺序与输入相同，实例不保存上一帧的候选。"""
         if not isinstance(crops, Sequence) or isinstance(crops, (bytes, str)):
             raise ConfigError("品牌检索需要 PIL RGB 裁正图序列")
@@ -271,12 +271,13 @@ class BrandDino:
         for i in range(0, len(crops), self._batch):
             query = self._encode(crops[i : i + self._batch])
             scores = np.einsum("bd,nd->bn", query, self._features).clip(-1, 1)
-            for crop, row in zip(crops[i : i + self._batch], scores, strict=True):
+            for crop, row, vector in zip(crops[i : i + self._batch], scores, query, strict=True):
                 match = self._decide(row)
                 if self._suggestion:
-                    match = _suggest(
-                        match, _chroma(crop), self._colors[match.reference_sha256], self._suggestion
-                    )
+                    color, ref = _chroma(crop), self._colors[match.reference_sha256]
+                    if descriptors is not None:
+                        descriptors.append((match.best_id, vector.copy(), color, ref))
+                    match = _suggest(match, color, ref, self._suggestion)
                 results.append(match)
         return results
 

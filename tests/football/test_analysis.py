@@ -707,3 +707,61 @@ def test_recorded_stream_can_be_explicitly_finished_but_not_a_file(tmp_path):
         _run(tmp_path / "file", reader=_reader(_sample(0), stop_reason="operator_stop"))
     with pytest.raises(ConfigError):
         _run(tmp_path / "empty", reader=_reader(kind="stream", stop_reason="operator_stop"))
+
+
+def test_scoreboard_before_models_preserves_evidence(tmp_path):
+    sample = _sample(0)
+    sample.image.paste("black", (0, 0, 96, 10))
+    sample.image.paste("red", (24, 0, 48, 10))
+    sample.image.paste("white", (72, 0, 96, 10))
+
+    class CheckBoard(Board):
+        def predict(self, image, size):
+            assert image.getpixel((30, 5)) == (128, 128, 128)
+            return super().predict(image, size)
+
+    layout = dict(
+        columns=[0, 0.25, 0.5, 0.75, 1], top=0, bottom=0.25, contrast=0.3, before_inference=True
+    )
+    result = _run(
+        tmp_path,
+        reader=_reader(sample),
+        board=CheckBoard(),
+        logo=Logo(),
+        config=AnalysisConfig(board_logos={"scoreboard": layout}),
+    )
+    assert result.frames[0]["masked_scoreboard"] == [0, 0, 96, 10]
+    assert result.frames[0]["board_pixels"] == 88 * 22
+    assert sample.image.getpixel((30, 5)) == (255, 0, 0)
+
+
+def test_temporal_pipeline_unconfirmed(tmp_path):
+    from pitchside_ads.football.analysis import load_temporal
+
+    class Review(Gallery):
+        def evidence(self):
+            return {
+                "references": 3,
+                "brands": 2,
+                "suggestion": {"min_score": 0.65, "min_margin": 0.02, "chroma_floor": 0.04},
+            }
+
+        def match(self, crops, *, descriptors):
+            self.calls += 1
+            descriptors.append(("B", np.array([1.0, 0.0]), (0, 0, 0), (0, 0, 0)))
+            if self.calls == 1:
+                return [replace(UNKNOWN, best_id=None, second_id=None, withheld="low_margin")]
+            return [replace(UNKNOWN, margin=0.1)]
+
+    params = load_temporal("configs/football/temporal-hints.json")
+    result = _run(
+        tmp_path,
+        reader=_reader(_sample(0), _sample(1)),
+        gallery=Review(),
+        logo=Logo(),
+        config=AnalysisConfig(temporal=params),
+    )
+    m = result.frames[0]["logos"][0]["match"]
+    assert m["temporal"]["source_id"] == result.frames[1]["logos"][0]["id"]
+    assert m["best_id"] is None and m["brand_id"] is None and m["withheld"] == "low_margin"
+    assert result.summary["temporal"] == params

@@ -275,7 +275,12 @@ class BoardLogos:
         return LogoCandidate(index, mapped, float(score), coverage, tuple(reasons))
 
     def __call__(
-        self, image: Image.Image, mask: np.ndarray, predictor: CalibratedPredictor
+        self,
+        image: Image.Image,
+        mask: np.ndarray,
+        predictor: CalibratedPredictor,
+        *,
+        excluded_rect: Rect | None = None,
     ) -> LogoFrame:
         try:
             import cv2  # noqa: F401
@@ -295,6 +300,15 @@ class BoardLogos:
             raise ConfigError("可见掩膜须为与原帧同高宽的二维 bool 数组")
         if getattr(predictor, "task", None) != "obb":
             raise ConfigError("需要已校准的标志 OBB 预测器")
+        rect = excluded_rect
+        if rect is None and self.scoreboard:
+            rect = self.scoreboard(image)
+            if rect and self.scoreboard.before_inference:
+                image = image.copy()
+                image.paste((128, 128, 128), rect)
+                x, y, right, bottom = rect
+                mask = mask.copy()
+                mask[y:bottom, x:right] = False
         windows, ignored, skipped = self._windows(mask)
         candidates = []
         retry = []
@@ -346,7 +360,6 @@ class BoardLogos:
                         quad_iou(_quad(item.quad), q) >= 0.5 for q in targets
                     ):
                         candidates.append(item)
-        rect = self.scoreboard(image) if self.scoreboard else None
         if rect:
             candidates = [
                 replace(item, reasons=(*item.reasons, "scoreboard"))

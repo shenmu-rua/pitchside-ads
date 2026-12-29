@@ -343,6 +343,9 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
             if let Some(ratio) = logo.vote_coverage {
                 pair(ui, "补检掩膜覆盖", format!("{:.1}%", ratio * 100.));
             }
+            if let Some(hint) = logo.temporal_message() {
+                ui.label(text(hint, 12., GOLD).strong());
+            }
             if let Some(message) = logo.withheld_message() {
                 ui.label(text(message, 12., GOLD));
             } else if let Some(hint) = logo

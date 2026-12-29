@@ -316,8 +316,11 @@ def test_image_has_no_timing_and_rejects_estimates(service):
         service.submit_file(_image(), filename="b.png", board="a", rates=[{}])
 
 
-def test_scoreboard_config_pinned_and_exported(tmp_path, monkeypatch):
+@pytest.mark.parametrize("before", [False, True])
+def test_scoreboard_config_pinned_and_exported(tmp_path, monkeypatch, before):
     layout = dict(columns=[0, 0.25, 0.5, 0.75, 1], top=0.25, bottom=0.75, contrast=0.3)
+    if before:
+        layout["before_inference"] = True
     path = tmp_path / "private-layout.json"
     path.write_text(json.dumps(layout), encoding="utf-8")
     monkeypatch.setenv("PITCHSIDE_FOOTBALL_SCOREBOARD", str(path))
@@ -337,7 +340,11 @@ def test_scoreboard_config_pinned_and_exported(tmp_path, monkeypatch):
             facts["summary"]["scoreboard"] == layout == row["config"]["board_logos"]["scoreboard"]
         )
         assert path.name not in json.dumps(facts)
-        assert facts["frames"][0]["logos"][0]["reasons"] == ["scoreboard"]
+        if before:
+            assert facts["frames"][0]["masked_scoreboard"] == [0, 10, 96, 30]
+            assert facts["frames"][0]["board_pixels"] == 88 * 4
+        else:
+            assert facts["frames"][0]["logos"][0]["reasons"] == ["scoreboard"]
         assert not facts["report"]["evidence"]
     finally:
         svc.close()

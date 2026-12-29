@@ -24,6 +24,7 @@ from pitchside_ads.football.analysis import (
     AnalysisCancelled,
     AnalysisConfig,
     load_scoreboard,
+    load_temporal,
     run_analysis,
 )
 from pitchside_ads.football.exposure import Rate, Rules
@@ -150,6 +151,8 @@ class FootballJobs(FootballReports):
         self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
         self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
         self._vote_choice = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
+        temporal = os.environ.get("PITCHSIDE_FOOTBALL_TEMPORAL")
+        self._temporal = load_temporal(temporal) if temporal is not None else None
         layout = os.environ.get("PITCHSIDE_FOOTBALL_SCOREBOARD")
         self._scoreboard = load_scoreboard(layout) if layout is not None else None
         ratio = os.environ.get("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO")
@@ -278,6 +281,13 @@ class FootballJobs(FootballReports):
             config["board_logos"] = {"edge_recheck": True}
         if logo and brand and self._edge_review:
             config.setdefault("board_logos", {})["edge_review"] = True
+        if (
+            kind == "file"
+            and logo
+            and self._temporal
+            and (config["models"].get("brand") or {}).get("suggestion")
+        ):
+            config["temporal"] = self._temporal
         if logo and self._scoreboard:
             config.setdefault("board_logos", {})["scoreboard"] = self._scoreboard
         if self._visibility:
@@ -423,6 +433,7 @@ class FootballJobs(FootballReports):
                     source_sha256=config["source"].get("sha256"),
                     config=AnalysisConfig(
                         max_evidence_bytes=config["max_evidence_bytes"],
+                        temporal=config.get("temporal"),
                         board_logos=config.get("board_logos", {}),
                         board_visibility=config.get("board_visibility"),
                     ),

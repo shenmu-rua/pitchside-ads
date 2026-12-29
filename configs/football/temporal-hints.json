@@ -1,0 +1,15 @@
+{
+  "window_ms": 8000,
+  "capacity": 512,
+  "min_score": 0.45,
+  "anchor_margin": 0.05,
+  "similarity": 0.72,
+  "color_distance": 0.09,
+  "ref_floor": 0.04,
+  "query_floor": 0.035,
+  "color_cosine": 0.85,
+  "stable_score": 0.72,
+  "stable_margin": 0.005,
+  "stable_anchor": 0.03,
+  "near_duplicate": 0.94
+}

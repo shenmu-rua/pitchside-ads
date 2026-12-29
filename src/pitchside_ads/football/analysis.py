@@ -55,8 +55,11 @@ class AnalysisConfig:
     tracks: dict = field(default_factory=dict)
     max_evidence_bytes: int = 512 * 1024 * 1024
     calibrated: bool = False
+    temporal: dict | None = None
 
     def __post_init__(self):
+        if self.temporal is not None and not isinstance(self.temporal, dict):
+            raise ConfigError("跨帧提示参数须为字典")
         if self.board_visibility is not None and not isinstance(self.board_visibility, dict):
             raise ConfigError("栏面过滤参数须为字典")
         if not all(
@@ -79,6 +82,16 @@ class AnalysisResult:
 
 def _stage(name, params):
     return STAGES.get(name)(**STAGES.check_params(name, params, where="football.analysis"))
+
+
+def load_temporal(path: str) -> dict:
+    from pitchside_ads.football.brand_gallery import local_file, local_path
+
+    params = read_json(local_file(local_path(path)))
+    if not isinstance(params, dict):
+        raise ConfigError("跨帧提示配置须为字典")
+    _stage("temporal-hints", params)
+    return params
 
 
 def load_scoreboard(layout: str) -> dict:
@@ -210,12 +223,16 @@ class _Evidence:
         self.used += size
 
 
-def _matches(crops, gallery):
+def _matches(crops, gallery, descriptors=None):
     if not crops:
         return []
     if gallery is None:
         return [None] * len(crops)
-    matches = gallery.match(crops)
+    matches = (
+        gallery.match(crops)
+        if descriptors is None
+        else gallery.match(crops, descriptors=descriptors)
+    )
     if len(matches) != len(crops):
         raise ConfigError("品牌匹配数量与裁正标志不一致")
     for match in matches:
@@ -322,10 +339,15 @@ class _Pipeline:
             self.vote_info = deepcopy(vote_review.evidence())
             if not isinstance(self.vote_info, dict) or not self.vote_info:
                 raise ConfigError("缺少栏面补检来源")
+        self.temporal = None
+        if config.temporal is not None:
+            if not self.brand_info.get("suggestion") or self.gallery is None or self.logo is None:
+                raise ConfigError("跨帧提示需要已启用拒识的图库和标志模型")
+            self.temporal = _stage("temporal-hints", config.temporal)
         self.measure = _stage("visibility-quality", config.quality)
         self.track = _stage("brand-tracks", config.tracks)
 
-    def _logos(self, image, mask, row):
+    def _logos(self, image, mask, row, descriptors):
         if self.vote_review is not None:
             row["vote_review"] = dict(
                 primary_tiles=0, primary_logos=0, added=0, skipped_tiles=0, ignored_components=0
@@ -336,10 +358,12 @@ class _Pipeline:
         if self.logo is None:
             row.update(logo_status="no_model", brand_status="no_logo_model")
             return [], []
-        result = self.locate(image, mask, self.logo)
+        rect = row.get("masked_scoreboard")
+        layout = {"excluded_rect": tuple(rect)} if rect else {}
+        result = self.locate(image, mask, self.logo, **layout)
         _check_stop(self.stop)
         valid = [v for v in result.candidates if v.patch is not None]
-        matches = _matches([v.patch for v in valid], self.gallery)
+        matches = _matches([v.patch for v in valid], self.gallery, descriptors)
         matches = [
             replace(m, brand_id=None, reason="edge_review") if v.review_reason and m else m
             for v, m in zip(valid, matches, strict=True)
@@ -356,11 +380,15 @@ class _Pipeline:
                 or expanded_mask.shape != mask.shape
             ):
                 raise ConfigError("栏面补检须返回与主掩膜同尺寸的二维 bool 掩膜")
-            expanded = self.locate(image, expanded_mask, self.logo)
+            if rect:
+                x, y, right, bottom = rect
+                expanded_mask = expanded_mask.copy()
+                expanded_mask[y:bottom, x:right] = False
+            expanded = self.locate(image, expanded_mask, self.logo, **layout)
             _check_stop(self.stop)
             result, extra = _supplement(result, expanded, row)
             # 单独检索，保证补检框不改变原有批次、得分或品牌归属。
-            suggestions = _matches([v.patch for v in extra], self.gallery)
+            suggestions = _matches([v.patch for v in extra], self.gallery, descriptors)
             if any(m.score is None or m.reason == "no_gallery" for m in suggestions):
                 raise ConfigError("栏面补检缺少图库检索证据")
             matches.extend(replace(m, brand_id=None, reason="vote_review") for m in suggestions)
@@ -421,6 +449,11 @@ class _Pipeline:
         import numpy as np
 
         image = sample.image
+        scoreboard = self.locate.scoreboard
+        rect = scoreboard(image) if scoreboard and scoreboard.before_inference else None
+        if rect:
+            image = image.copy()
+            image.paste((128, 128, 128), rect)
         mask = self.board.predict(image, image.size)
         _check_stop(self.stop)
         if (
@@ -429,6 +462,10 @@ class _Pipeline:
             or mask.shape != (image.height, image.width)
         ):
             raise ConfigError("栏面预测须为与原帧同尺寸的二维 bool 并集掩膜")
+        if rect:
+            x, y, right, bottom = rect
+            mask = mask.copy()
+            mask[y:bottom, x:right] = False
         raw_pixels = pixels = int(mask.sum())
         if self.visibility is not None and pixels and not self.visibility(pixels, mask.size):
             mask = np.zeros_like(mask)
@@ -458,7 +495,12 @@ class _Pipeline:
                 "min_area_ratio": self.visibility.min_area_ratio,
                 "filtered": pixels != raw_pixels,
             }
-        candidates, tracks = self._logos(image, mask, row)
+        if rect:
+            row["masked_scoreboard"] = list(rect)
+        descriptors = [] if self.temporal else None
+        candidates, tracks = self._logos(image, mask, row, descriptors)
+        if self.temporal:
+            self.temporal(row, descriptors)
         observation = None
         if not image_only:
             start, end, cut = sample.start_ms, sample.end_ms, str(sample.cut_id)
@@ -471,7 +513,7 @@ class _Pipeline:
                         "candidate_ids": list(point.candidate_ids),
                     }
                 )
-        evidence.save(row, image, mask)
+        evidence.save(row, sample.image, mask)
         return row, observation
 
 
@@ -529,6 +571,12 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         limits.append("未加载标志模型，栏面没有候选不能证明没有标志。")
     if config.board_logos.get("scoreboard"):
         limits.append("已按指定转播布局过滤比分条内标志。更换布局需重新核对。")
+        if config.board_logos["scoreboard"].get("before_inference"):
+            count = sum("masked_scoreboard" in frame for frame in frames)
+            limits.append(f"推理前已遮挡 {count} 帧比分条，原始证据未遮挡。")
+    if config.temporal:
+        count = sum("temporal" in (logo["match"] or {}) for f in frames for logo in f["logos"])
+        limits.append(f"跨帧补充 {count} 条待复核提示，未自动确认品牌或补时。")
     if model.brand_info.get("suggestion"):
         withheld = sum(
             bool((logo["match"] or {}).get("withheld")) for f in frames for logo in f["logos"]
@@ -590,6 +638,7 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "unsearched_ms": unsearched,
         "unknown_brand_ms": unknown,
         "brand_evidence": info,
+        **({"temporal": deepcopy(config.temporal)} if config.temporal else {}),
         **(
             {"scoreboard": deepcopy(config.board_logos["scoreboard"])}
             if config.board_logos.get("scoreboard")
@@ -633,6 +682,7 @@ def run_analysis(
     """单遍处理本地录像、受控直播或已解码图片。调用方持有模型与外部 reader。
 
     on_frame 收到已处理帧的独立副本。仅返回 False 表示达到记录预算，保留本帧后结束。
+    启用双向复核后，回调不含后续帧贡献的提示，以最终帧记录为准。
     外部直播 reader 可用 operator_stop 标记正常结束片段。stop 仍表示取消且不发布。
     """
     _check_stop(stop)
@@ -651,6 +701,8 @@ def run_analysis(
         evidence = _Evidence(folder, options.max_evidence_bytes)
         with _reader(source, reader, options, stop) as opened:
             stats = opened.stats
+            if options.temporal and stats.kind != "file":
+                raise ConfigError("跨帧提示仅支持文件录像")
             image = stats.kind == "image"
             for sample in opened:
                 _check_stop(stop)

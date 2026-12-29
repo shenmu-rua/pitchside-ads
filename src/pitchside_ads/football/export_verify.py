@@ -339,6 +339,7 @@ def _vote_summary(value):
 
 
 def check_vote_config(config, summary):
+    check(config.get("temporal") == summary.get("temporal"), "跨帧配置不符")
     check(
         config.get("board_logos", {}).get("scoreboard") == summary.get("scoreboard"),
         "比分条布局与任务配置不一致",
@@ -393,11 +394,38 @@ def summary_record(data):
     }
     if "vote_review" in data:
         result["vote_review"] = _vote_summary(data["vote_review"])
+    if "temporal" in data:
+        params = data["temporal"]
+        numeric = {
+            "min_score",
+            "anchor_margin",
+            "stable_score",
+            "stable_margin",
+            "stable_anchor",
+            "near_duplicate",
+            "similarity",
+            "color_distance",
+            "ref_floor",
+            "query_floor",
+            "color_cosine",
+        }
+        check(
+            type(params) is dict
+            and set(params) == numeric | {"window_ms", "capacity"}
+            and type(params["window_ms"]) is int
+            and 0 < params["window_ms"] <= 60000
+            and type(params["capacity"]) is int
+            and 0 < params["capacity"] <= 4096
+            and all(_number(params[k], hi=1) >= 0 for k in numeric),
+            "跨帧配置无效",
+        )
+        result["temporal"] = params
     if "scoreboard" in data:
         params = data["scoreboard"]
         check(
             type(params) is dict
-            and set(params) == {"columns", "top", "bottom", "contrast"}
+            and set(params) - {"before_inference"} == {"columns", "top", "bottom", "contrast"}
+            and type(params.get("before_inference", False)) is bool
             and type(params["columns"]) is list
             and len(params["columns"]) == 5
             and all(_number(a, hi=1) < _number(b, hi=1) for a, b in pairwise(params["columns"]))
@@ -740,6 +768,77 @@ def _check_vote_frames(facts):
                     )
 
 
+def _check_temporal(frames, summary, policy):
+    params = summary.get("temporal")
+    layout = summary.get("scoreboard", {})
+    anchors = {}
+    pending = []
+    segment = 0
+    previous = None
+    last = -1
+    for f in frames:
+        if "masked_scoreboard" in f:
+            check(
+                layout.get("before_inference")
+                and f["masked_scoreboard"]
+                == [
+                    round(layout["columns"][0] * f["width"]),
+                    round(layout["top"] * f["height"]),
+                    round(layout["columns"][-1] * f["width"]),
+                    round(layout["bottom"] * f["height"]),
+                ],
+                "遮挡范围与比分条布局不符",
+            )
+        current = (f.get("cut_id"), f.get("width"), f.get("height"))
+        ms = f.get("start_ms", 0)
+        if previous != current or f.get("gap_before_ms") or ms <= last:
+            segment += 1
+        previous, last = current, ms
+        for logo in f.get("logos", ()):
+            m = logo.get("match") or {}
+            if params and m.get("best_id") and "withheld" not in m and "temporal" not in m:
+                anchors[logo["id"]] = (segment, ms, m)
+            if "temporal" in m:
+                pending.append((segment, ms, m))
+    for section, ms, m in pending:
+        hint = m["temporal"]
+        check(
+            params
+            and policy
+            and type(hint) is dict
+            and set(hint) == {"brand_id", "source_id", "similarity", "color_distance"}
+            and m.get("withheld") in ("low_score", "low_margin")
+            and m["score"] >= params["min_score"]
+            and m["margin"] > 0
+            and _number(hint["similarity"], hi=1) >= params["similarity"]
+            and _number(hint["color_distance"]) <= params["color_distance"]
+            and type(hint["source_id"]) is str
+            and hint["source_id"] in anchors,
+            "跨帧提示无效",
+        )
+        origin, time, anchor = anchors[hint["source_id"]]
+        check(
+            section == origin
+            and 0 < abs(ms - time) <= params["window_ms"]
+            and hint["brand_id"] == anchor["best_id"]
+            and (
+                anchor["margin"] >= params["anchor_margin"]
+                or (
+                    m["withheld"] == "low_margin"
+                    and (
+                        m["margin"] >= params["stable_margin"]
+                        or hint["similarity"] >= params["near_duplicate"]
+                        or (
+                            m["score"] >= params["stable_score"]
+                            and anchor["margin"] >= params["stable_anchor"]
+                        )
+                    )
+                )
+            ),
+            "跨帧来源不符",
+        )
+
+
 def _check_trace(facts):
     if facts["schema"] == V1:
         check(
@@ -759,6 +858,7 @@ def _check_trace(facts):
         check(digest(current) == digest(expected), "报告来源、抽样或评估结论发生变化")
     _check_coverage(facts)
     policy = (models.get("brand") or {}).get("suggestion")
+    _check_temporal(facts["frames"], summary, policy)
     for frame in facts["frames"]:
         for logo in frame.get("logos", ()):
             match = logo.get("match") or {}

@@ -256,6 +256,9 @@ fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut
         return;
     };
     let number = frame.frame_index;
+    if let Some(hint) = logo.temporal_message() {
+        ui.label(text(hint, 12., GOLD).strong());
+    }
     if let Some(message) = logo.withheld_message() {
         ui.label(text(message, 12., GOLD));
     }

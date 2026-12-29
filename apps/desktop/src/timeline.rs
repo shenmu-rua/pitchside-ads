@@ -29,12 +29,36 @@ impl Logo {
         })
     }
 
+    pub fn temporal_message(&self) -> Option<String> {
+        let m = self.recognition.as_ref()?;
+        if !matches!(m["withheld"].as_str(), Some("low_score" | "low_margin")) {
+            return None;
+        }
+        let hint = &m["temporal"];
+        let brand = hint["brand_id"].as_str()?;
+        let source = hint["source_id"].as_str()?;
+        let similarity = hint["similarity"].as_f64()?;
+        if brand.trim().is_empty()
+            || source.trim().is_empty()
+            || source == self.id
+            || !(0.0..=1.0).contains(&similarity)
+        {
+            return None;
+        }
+        Some(format!(
+            "跨帧提示 {brand} · 相似度 {similarity:.2} · 来源 {source} · 待复核，不计时"
+        ))
+    }
+
     pub fn supplemental(&self) -> bool {
         self.review_reason.as_deref() == Some("board_vote")
     }
 
     fn valid_origin(&self) -> bool {
         let matched = self.recognition.as_ref();
+        if matched.is_some_and(|m| !m["temporal"].is_null()) && self.temporal_message().is_none() {
+            return false;
+        }
         if self.withheld_message().is_some()
             && (self.brand_id.is_some()
                 || matched.is_some_and(|m| {
@@ -463,6 +487,13 @@ mod tests {
         .unwrap();
         assert!(logo.valid_origin());
         assert!(logo.withheld_message().unwrap().contains("分差"));
+        logo.recognition.as_mut().unwrap()["temporal"] =
+            serde_json::json!({"brand_id":"A","source_id":"frame:99:logo:0","similarity":0.85});
+        assert!(logo.valid_origin());
+        assert!(logo.temporal_message().unwrap().contains("待复核"));
+        logo.recognition.as_mut().unwrap()["temporal"]["source_id"] = Value::from(logo.id.clone());
+        assert!(!logo.valid_origin());
+        logo.recognition.as_mut().unwrap()["temporal"] = Value::Null;
         logo.recognition.as_mut().unwrap()["best_id"] = Value::from("unsafe");
         assert!(!logo.valid_origin());
         logo.reasons.push("scoreboard".into());

@@ -10,7 +10,18 @@ from pitchside_ads.football.registry import STAGES
 
 @STAGES.register("scoreboard", description="按四个相邻色块的对比度识别比分条")
 class Scoreboard:
-    def __init__(self, *, columns: list[float], top: float, bottom: float, contrast: float):
+    def __init__(
+        self,
+        *,
+        columns: list[float],
+        top: float,
+        bottom: float,
+        contrast: float,
+        before_inference: bool = False,
+    ):
+        if type(before_inference) is not bool:
+            raise ConfigError("推理前遮挡须为布尔值")
+        self.before_inference = before_inference
         if (
             not isinstance(columns, list)
             or len(columns) != 5
