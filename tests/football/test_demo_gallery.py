@@ -54,6 +54,52 @@ def test_compatible_uncalibrated_expansion(tmp_path, gallery_command):
     assert extra & narrow == baseline
     assert extra | narrow < expanded
     assert set(Counter(key for key, _ in expanded).values()) == {4}
+    broadcast = generate("broadcast", "--broadcast")
+    assert baseline < broadcast
+    assert Counter(key for key, _ in broadcast - baseline) == {
+        "hisense": 2,
+        "budweiser": 1,
+        "crypto.com": 1,
+    }
+    assert generate("combined", "--expanded", "--broadcast") == expanded | broadcast
+
+
+def test_broadcast_missing_font_is_atomic(tmp_path, gallery_command, monkeypatch):
+    original = ImageFont.truetype
+
+    def load(name, size):
+        if name == "missing.ttf":
+            raise OSError("missing font")
+        return original(name, size)
+
+    monkeypatch.setattr(ImageFont, "truetype", load)
+    target = tmp_path / "gallery"
+    args = [str(target), "--script-font", "missing.ttf"]
+    result = CliRunner().invoke(gallery_command, [*args, "--broadcast"])
+    assert result.exit_code and "字体" in result.output and not target.exists()
+    assert CliRunner().invoke(gallery_command, args).exit_code == 0
+
+
+def test_cup_is_separate_and_uncalibrated(tmp_path, gallery_command):
+    runner = CliRunner()
+    target = tmp_path / "cup"
+    args = [str(target), "--cup"]
+    for option in ("--expanded", "--broadcast", "--narrow", "--extra-brands"):
+        result = runner.invoke(gallery_command, [*args, option])
+        assert result.exit_code and "独立图库" in result.output and not target.exists()
+    result = runner.invoke(gallery_command, args)
+    assert result.exit_code == 0, result.exception
+    galleries = read_json(target / "config.json")["galleries"]
+    assert set(galleries) == {"cup"}
+    entry = galleries["cup"]
+    assert set(entry) == {"gallery", "gallery_sha256", "weights"}
+    _, refs = read_gallery(str(target / entry["gallery"]), entry["gallery_sha256"], ())
+    counts = Counter(ref.brand_id for ref in refs)
+    assert len(counts) == 14 and len(refs) == 80
+    assert counts["ebro"] == 12 and counts["code-red"] == 8
+    assert counts["hsn"] == 6 and counts["rodilla"] == 4
+    assert {"ebro", "taco-bell", "nescafe"} <= counts.keys()
+    assert not counts.keys() & gallery_command.callback.__globals__["NAMES"].keys()
 
 
 def test_failed_build_preserves_output(tmp_path, gallery_command):

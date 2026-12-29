@@ -22,7 +22,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 
 ## 实验与使用限制
 
-已完成[弱栏面过滤](football-board-visibility.md)、[标志复核带](football-logo-review.md)及[品牌图库和估值联调](football-brand-run.md)的阶段性验证。新增[图库对照](football-gallery-expanded.md)、[跨场拒识诊断](football-brand-calibration.md)及[两个窗口的计时核查](football-event-pilot.md)。自动确认仍关闭。双人独立标注、仲裁和全场多采样率对照尚未完成。
+已完成[弱栏面过滤](football-board-visibility.md)、[标志复核带](football-logo-review.md)及[品牌图库和估值联调](football-brand-run.md)的阶段性验证。新增[图库对照](football-gallery-expanded.md)、[德国片纠错与杯赛复测](football-broadcast-gallery.md)、[跨场拒识诊断](football-brand-calibration.md)及[两个窗口的计时核查](football-event-pilot.md)。自动确认仍关闭。双人独立标注、仲裁和全场多采样率对照尚未完成。
 
 固定数据版本为 football-board-sn@f0ada83eb26d 和 football-logo-ee@2f4c5d36ca44。广告栏保留官方 100 / 100 / 100 划分，缺少完整比赛标识，不能据此断言严格跨场互斥。标志按 4 / 2 / 2 场比赛划分，训练侧只有 19 张、69 个框。
 
