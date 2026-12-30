@@ -68,7 +68,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | D03 | 数据版本深度核验 | 已完成 | P0 | 按任务和几何计算指纹，训练副本修改不影响原件 | data/pipeline.py | f0ada83eb26d、2f4c5d36ca44 |
 | D04 | 数据分布和质检报告 | 已完成 | P0 | 每版报告能由样本、问题与处置快照重建 | data/validate | docs/adr/0036-experiment-evidence.md |
 | D05 | 空场和负样本 | 已完成 | P0 | 独立 8 张补充无栏图，完成一次性误报评估并说明样本限制 | scripts/evaluate_board_negatives.py | 无栏 8 张中 7 张有误报，详见 docs/football-acceptance-run.md |
-| D06 | 独立真实比赛录像 | 部分完成 | P0 | 两段短视频逐帧检查时间戳，另需跨整场、跨台标注 | football/media.py | 543 帧与 1151 帧 |
+| D06 | 独立真实比赛录像 | 部分完成 | P0 | 两段短视频逐帧检查时间戳，另需跨整场、跨台标注 | football/media.py | [逐帧时间核对](football-file-timing.md)已覆盖 44,059 帧剪辑，仍缺完整比赛 |
 | D07 | 人工曝光发生表 | 部分完成 | P0 | 双人标注起止时间、广告位、遮挡和品牌，保留仲裁记录 | docs/football-event-pilot.md | 两份不同录像的辅助草稿，缺双人独立标注及仲裁 |
 | D08 | 格式转换与主动质检 | 已完成 | P1 | 保留标注人、类别几何、跨划分近似重复和处理前后计数 | data/convert | 4d11f0b、2576341、c86c30c · 组件验收，实标见指南表 |
 
@@ -102,7 +102,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | V07 | 区域筛选与去重 | 已完成 | P0 | 保留遮挡孔、跨片去重索引、低覆盖和边缘截断原因 | football/plugins/board_logos.py | tests/football/test_board_logos.py |
 | V08 | 品牌图库核验 | 已完成 | P0 | 核验来源、图像指纹、重复和排除列表，空库不加载网络 | football/brand_gallery.py | 38a458b |
 | V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数、分差与可选颜色冲突检查，保留未知复核 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
-| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | [跨场文字复核](football-cross-gallery.md)已验证负例，缺独立正例校准与计时真值 |
+| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | [图形复核](football-graphic.md)新增七场短片，清晰库内正例仅 5 框，图形误提示 2 次，尚未校准 |
 | V11 | 短轨迹及事件匹配 | 已完成 | P1 | 同镜头邻帧关联，按品牌一对一匹配并统计频次误差 | football/tracks.py | b9886df |
 | V12 | 证据图片索引 | 已完成 | P0 | 绑定源时间、原图、叠图、掩膜和摘要，限制磁盘用量 | football/analysis.py | da03583 · 合成图片与预算 |
 

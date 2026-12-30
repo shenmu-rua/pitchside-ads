@@ -14,7 +14,14 @@ from pitchside_ads.football.registry import STAGES
 )
 class CrossGallery:
     def __init__(
-        self, *, gallery_sha256: str, sha256: str, min_exact: float, min_length: int, aliases: dict
+        self,
+        *,
+        gallery_sha256: str,
+        sha256: str,
+        min_exact: float,
+        min_length: int,
+        aliases: dict,
+        graphics: dict | None = None,
     ):
         try:
             self.words = text_lexicon(
@@ -33,6 +40,10 @@ class CrossGallery:
         self.minimum = min_exact
         self.names = set(aliases)
         self.reader = None
+        self.graphics = None
+        if graphics is not None:
+            args = STAGES.check_params("graphic-hints", graphics, where="cross-gallery")
+            self.graphics = STAGES.get("graphic-hints")(**args)
 
     def bind(self, weights, brand_ids, gallery_sha256):
         if not weights or set(brand_ids) != self.names or gallery_sha256 != self.gallery_sha256:
@@ -77,3 +88,5 @@ class CrossGallery:
                 "adds" if not original else ("agrees" if original == brand else "corrects")
             )
             match["text_hint"] = hint
+        if self.graphics and len(hits) <= 1:
+            self.graphics.collect(patch, match)

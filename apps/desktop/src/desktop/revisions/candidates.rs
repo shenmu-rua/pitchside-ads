@@ -18,6 +18,7 @@ pub(super) struct Selection {
     filter: String,
     only_unknown: bool,
     only_supplemental: bool,
+    only_graphic: bool,
     editor: Option<Zone>,
     times: Vec<(String, Duration)>,
     zoomed: bool,
@@ -31,6 +32,7 @@ impl Selection {
             self.filter.clear();
             self.only_unknown = false;
             self.only_supplemental = false;
+            self.only_graphic = false;
             self.pos = n;
         }
     }
@@ -45,7 +47,7 @@ impl Selection {
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     TextEdit::singleline(&mut self.filter)
-                        .hint_text("候选编号或原品牌")
+                        .hint_text("编号、原品牌或图形提示")
                         .desired_width(174.)
                         .char_limit(200),
                 );
@@ -54,10 +56,15 @@ impl Selection {
                     ui.checkbox(&mut self.only_supplemental, "仅补检")
                         .on_hover_text("按原始来源筛选，已复核的补检候选也会保留");
                 }
+                if self.only_graphic || timeline.is_some_and(|t| t.graphic_count() > 0) {
+                    ui.checkbox(&mut self.only_graphic, "仅图形提示")
+                        .on_hover_text("只筛选原始提示，复核后仍可定位");
+                }
                 if ui.small_button("清除筛选").clicked() {
                     self.filter.clear();
                     self.only_unknown = false;
                     self.only_supplemental = false;
+                    self.only_graphic = false;
                 }
                 let hit = cursor.and_then(|at| at_cursor(cues, at));
                 if ui
@@ -74,13 +81,14 @@ impl Selection {
         });
         let filter = self.filter.trim();
         let keep = |c: &Cue| {
+            let logo = || timeline.and_then(|t| c.source(t)).map(|(_, _, logo)| logo);
+            let graphic = || logo().and_then(|l| l.graphic());
             (!self.only_unknown || c.brand.is_none())
-                && (!self.only_supplemental
-                    || timeline
-                        .and_then(|t| c.source(t))
-                        .is_some_and(|(_, _, logo)| logo.supplemental()))
+                && (!self.only_supplemental || logo().is_some_and(|l| l.supplemental()))
+                && (!self.only_graphic || graphic().is_some())
                 && (filter.is_empty()
                     || c.id.contains(filter)
+                    || graphic().is_some_and(|(name, _, _)| name.contains(filter))
                     || c.brand.as_deref().is_some_and(|s| s.contains(filter)))
         };
         let list: Vec<usize> = cues
@@ -258,6 +266,7 @@ fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut
     let number = frame.frame_index;
     if let Some(hint) = logo
         .text_message()
+        .or_else(|| logo.graphic_message())
         .or_else(|| logo.ocr_message())
         .or_else(|| logo.temporal_message())
     {

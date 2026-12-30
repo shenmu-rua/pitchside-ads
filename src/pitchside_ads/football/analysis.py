@@ -622,6 +622,11 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
             limits.append(f"推理前已遮挡 {count} 帧比分条，原始证据未遮挡。")
     if model.cross_gallery:
         count = sum("text_hint" in (logo.get("match") or {}) for f in frames for logo in f["logos"])
+        if model.cross_gallery.graphics:
+            extra = sum(
+                "graphic_hint" in (logo.get("match") or {}) for f in frames for logo in f["logos"]
+            )
+            limits.append(f"本录像文字参考补充 {extra} 条图形提示，未确认、不计时。")
         limits.append(
             f"跨场文字模式保留 {count} 条独立文字提示。图形和模糊标志可能漏识，复核前不计时。"
         )
@@ -809,6 +814,8 @@ def run_analysis(
                 raise ConfigError("没有有效采样或解码未正常结束")
             if stats.sampled_frames != len(frames):
                 raise ConfigError("采样总数与分析帧数不符")
+        if model.cross_gallery and model.cross_gallery.graphics:
+            model.cross_gallery.graphics(frames, check=lambda: _check_stop(stop))
         if model.ocr:
             video = source if isinstance(source, Path) else ocr_video
             if stats.kind != "file" or video is None or ocr_weights is None:

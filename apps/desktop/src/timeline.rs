@@ -2,7 +2,10 @@
 //! Markers and the in/out range only change the viewer, never the reported exposure.
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::BTreeSet, ops::Range};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+};
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Logo {
@@ -20,6 +23,35 @@ pub struct Logo {
 }
 
 impl Logo {
+    pub fn graphic(&self) -> Option<(&str, &str, f64)> {
+        let m = self.recognition.as_ref()?;
+        let hint = &m["graphic_hint"];
+        let name = hint["brand_id"].as_str()?;
+        let source = hint["source_id"].as_str()?;
+        let score = hint["similarity"].as_f64()?;
+        let margin = hint["margin"].as_f64()?;
+        if self.withheld_message().is_none()
+            || source == self.id
+            || source.trim().is_empty()
+            || name.trim().is_empty()
+            || !(0.0..=1.0).contains(&score)
+            || !(0.0..=score).contains(&margin)
+            || ["text_hint", "ocr", "temporal", "graphic_anchor"]
+                .iter()
+                .any(|k| !m[*k].is_null())
+        {
+            return None;
+        }
+        Some((name, source, score))
+    }
+
+    pub fn graphic_message(&self) -> Option<String> {
+        let (name, source, score) = self.graphic()?;
+        Some(format!(
+            "图形相似 · {name} · {score:.2} · 文字来源 {source} · 待复核，不计时"
+        ))
+    }
+
     pub fn withheld_message(&self) -> Option<&'static str> {
         Some(match self.recognition.as_ref()?["withheld"].as_str()? {
             "unverified_visual" => "未知品牌 · 视觉近邻未获确认",
@@ -104,6 +136,9 @@ impl Logo {
 
     fn valid_origin(&self) -> bool {
         let matched = self.recognition.as_ref();
+        if matched.is_some_and(|m| !m["graphic_hint"].is_null()) && self.graphic().is_none() {
+            return false;
+        }
         if matched.is_some_and(|m| !m["text_hint"].is_null()) && self.text_message().is_none() {
             return false;
         }
@@ -213,6 +248,8 @@ pub fn parse_timecode(code: &str) -> Option<u64> {
 pub struct Timeline {
     frames: Vec<Sample>,
     supplemental_frames: Vec<usize>,
+    graphic_frames: Vec<usize>,
+    anchors: BTreeMap<String, u64>,
     full: Range<u64>,
     viewport: Range<u64>,
     cursor: u64,
@@ -266,7 +303,37 @@ impl Timeline {
         } else {
             frames.last().unwrap().end_ms
         };
+        let mut sources = BTreeMap::new();
+        for f in &frames {
+            for logo in &f.logos {
+                if let Some(m) = &logo.recognition
+                    && !m["graphic_anchor"].is_null()
+                    && (logo.text_message().is_none()
+                        || sources
+                            .insert(
+                                logo.id.clone(),
+                                (f.start_ms, m["text_hint"]["brand_id"].as_str()),
+                            )
+                            .is_some())
+                {
+                    return Err("图形参考缺少文字证据或来源重复".into());
+                }
+            }
+        }
+        let mut graphic_frames = Vec::new();
+        for (i, f) in frames.iter().enumerate() {
+            for (name, id, _) in f.logos.iter().filter_map(Logo::graphic) {
+                if sources.get(id).and_then(|v| v.1) != Some(name) {
+                    return Err("图形提示与原始文字来源不符".into());
+                }
+                if graphic_frames.last() != Some(&i) {
+                    graphic_frames.push(i);
+                }
+            }
+        }
         Ok(Self {
+            graphic_frames,
+            anchors: sources.into_iter().map(|(id, (ms, _))| (id, ms)).collect(),
             supplemental_frames: frames
                 .iter()
                 .enumerate()
@@ -294,7 +361,18 @@ impl Timeline {
     }
     /// Select a distinct archived sample even when the playhead is inside a gap.
     pub fn adjacent_supplement(&self, forward: bool) -> Option<u64> {
-        let ids = &self.supplemental_frames;
+        self.adjacent(&self.supplemental_frames, forward)
+    }
+    pub fn graphic_count(&self) -> usize {
+        self.graphic_frames.len()
+    }
+    pub fn graphic_source(&self, id: &str) -> Option<u64> {
+        self.anchors.get(id).copied()
+    }
+    pub fn adjacent_graphic(&self, forward: bool) -> Option<u64> {
+        self.adjacent(&self.graphic_frames, forward)
+    }
+    fn adjacent(&self, ids: &[usize], forward: bool) -> Option<u64> {
         let index = if forward {
             ids.partition_point(|&i| self.frames[i].start_ms <= self.cursor)
         } else {
@@ -569,6 +647,27 @@ mod tests {
         assert!(logo.valid_origin());
         logo.brand_id = Some("unsafe".into());
         assert!(!logo.valid_origin());
+    }
+
+    #[test]
+    fn graphic_navigation_requires_a_matching_text_source() {
+        let mut a = sample(1, 10, 100);
+        let mut b = sample(4, 200, 300);
+        let mut raw = serde_json::json!({"id":"a","score":0.8,"coverage":0.9,"reasons":[],
+        "quad":[0,0,20,0,20,10,0,10],"match":{"withheld":"low_score","graphic_anchor":"code",
+        "text_hint":{"brand_id":"visa","word":"visa","score":0.95,"action":"adds"}}});
+        a.logos.push(serde_json::from_value(raw.clone()).unwrap());
+        raw["id"] = Value::from("b");
+        raw["match"] = serde_json::json!({"withheld":"low_score","graphic_hint":{"brand_id":"visa","source_id":"a","similarity":0.8,"margin":0.09}});
+        b.logos.push(serde_json::from_value(raw).unwrap());
+        assert!(Timeline::new(vec![b.clone()], false).is_err());
+        let mut t = Timeline::new(vec![a.clone(), b.clone()], false).unwrap();
+        assert_eq!(t.adjacent_graphic(true), Some(200));
+        t.seek(200);
+        assert_eq!(t.adjacent_graphic(false), None);
+        assert_eq!(t.graphic_source("a"), Some(10));
+        b.logos[0].recognition.as_mut().unwrap()["graphic_hint"]["brand_id"] = Value::from("other");
+        assert!(Timeline::new(vec![a, b], false).is_err());
     }
 
     #[test]

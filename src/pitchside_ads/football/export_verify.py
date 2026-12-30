@@ -338,11 +338,79 @@ def _vote_summary(value):
     return value
 
 
+def graphic_policy(params):
+    check(
+        type(params) is dict
+        and set(params) == {"min_similarity", "min_margin", "max_chroma", "max_anchors"}
+        and _number(params["min_similarity"], hi=1) > 0
+        and _number(params["min_margin"], hi=1) > 0
+        and _number(params["max_chroma"], hi=1) >= 0
+        and 1 <= _count(params["max_anchors"]) <= 256,
+        "图形匹配参数无效",
+    )
+    return params
+
+
+def _signature(code):
+    check(type(code) is str and re.fullmatch("[0-9a-f]{126}", code), "图形指纹无效")
+    return int(code[:60], 16), int(code[60:120], 16), bytes.fromhex(code[120:])
+
+
+def graphic_anchors(frames, limit):
+    found = []
+    for f in frames:
+        for logo in f["logos"]:
+            m = logo.get("match") or {}
+            if "graphic_anchor" in m:
+                check("text_hint" in m and isinstance(m["text_hint"], dict), "图形来源缺少文字")
+                found.append(
+                    (logo["id"], m["text_hint"].get("brand_id"), _signature(m["graphic_anchor"]))
+                )
+    if len(found) <= limit:
+        return found
+    return [found[i * len(found) // limit] for i in range(limit)]
+
+
+def graphic_choice(codes, anchors, policy):
+    """Recompute the nearest distinct brands from the recorded binary descriptors."""
+    check(type(codes) is list and len(codes) == 8, "图形视图缺失")
+    views = [_signature(code) for code in codes]
+    rgb = views[0][2]
+    best = {}
+    for source, brand, (light, edges, color) in anchors:
+        delta = [a - b for a, b in zip(rgb, color, strict=True)]
+        if max(abs(v - sum(delta) / 3) for v in delta) > 255 * policy["max_chroma"]:
+            continue
+        penalty = 0.1 * max(map(abs, delta)) / 255
+        score = max(
+            1 - (0.55 * (light ^ a).bit_count() + 0.35 * (edges ^ b).bit_count()) / 240 - penalty
+            for a, b, _ in views
+        )
+        if brand not in best or score > best[brand][0]:
+            best[brand] = (score, source)
+    if not best:
+        return None
+    ranked = sorted(best, key=lambda k: best[k][0], reverse=True)
+    brand = ranked[0]
+    score, source = best[brand]
+    margin = score - (best[ranked[1]][0] if len(ranked) > 1 else 0)
+    if score < policy["min_similarity"] or margin < policy["min_margin"]:
+        return None
+    return dict(
+        brand_id=brand,
+        source_id=source,
+        similarity=round(score, 6),
+        margin=round(margin, 6),
+        views=codes,
+    )
+
+
 def text_lexicon(params):
     """Reject ambiguous normalized aliases before reading any frame."""
     check(
         type(params) is dict
-        and set(params) == {"aliases", "gallery_sha256", "sha256", "min_exact", "min_length"}
+        and set(params) - {"graphics"}
+        == {"aliases", "gallery_sha256", "sha256", "min_exact", "min_length"}
         and all(
             isinstance(params[k], str) and DIGEST.fullmatch(params[k])
             for k in ("sha256", "gallery_sha256")
@@ -353,6 +421,8 @@ def text_lexicon(params):
         and 0 < len(params["aliases"]) <= 512,
         "跨场文字参数无效",
     )
+    if "graphics" in params:
+        graphic_policy(params["graphics"])
     result = {}
     for brand, aliases in params["aliases"].items():
         check(type(aliases) is list and len(aliases) <= 32, "品牌别名列表无效")
@@ -996,6 +1066,8 @@ def _check_trace(facts):
         )
     _check_ocr(facts["frames"], summary, policy)
     _check_temporal(facts["frames"], summary, policy)
+    graphics = (cross or {}).get("graphics")
+    anchors = graphic_anchors(facts["frames"], graphics["max_anchors"]) if graphics else []
     for frame in facts["frames"]:
         for logo in frame.get("logos", ()):
             match = logo.get("match") or {}
@@ -1012,6 +1084,18 @@ def _check_trace(facts):
                 check(
                     match.get("withheld") and "ocr" not in match and "temporal" not in match,
                     "跨场模式不得保留未核实的视觉提示",
+                )
+            if "graphic_anchor" in match:
+                check(graphics and "text_hint" in match, "缺少图形参考配置")
+            if "graphic_hint" in match:
+                graphic = match["graphic_hint"]
+                check(
+                    graphics
+                    and "text_hint" not in match
+                    and type(graphic) is dict
+                    and graphic.get("source_id") != logo["id"]
+                    and graphic_choice(graphic.get("views"), anchors, graphics) == graphic,
+                    "图形提示与文字参考不一致",
                 )
             if "text_hint" in match:
                 hint = match["text_hint"]

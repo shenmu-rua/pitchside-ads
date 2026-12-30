@@ -55,6 +55,7 @@ pub(super) struct Review {
     requested_frame: Option<u64>,
     show_info: bool,
     drag_window: Option<u64>,
+    graphic_return: Option<u64>,
 }
 impl Default for Review {
     fn default() -> Self {
@@ -72,6 +73,7 @@ impl Default for Review {
             requested_frame: None,
             show_info: true,
             drag_window: None,
+            graphic_return: None,
         }
     }
 }
@@ -205,6 +207,54 @@ impl Review {
         let Some(t) = self.monitor.timeline.as_ref() else {
             return;
         };
+        if t.graphic_count() > 0 && !t.is_still() {
+            let mut target = None;
+            frame(ALT, 8, 7).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(
+                    text(format!("图形提示  ·  {} 帧", t.graphic_count()), 13., AQUA).strong(),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    for (label, forward) in [("上一图形帧", false), ("下一图形帧", true)]
+                    {
+                        let ms = t.adjacent_graphic(forward);
+                        if ui
+                            .add_enabled(ms.is_some(), egui::Button::new(label).small())
+                            .clicked()
+                        {
+                            target = ms;
+                        }
+                    }
+                });
+                if let Some(ms) = self.graphic_return
+                    && ui
+                        .small_button(format!("返回图形帧  ·  {}", timecode(ms)))
+                        .clicked()
+                {
+                    target = self.graphic_return.take();
+                }
+                if let Some(sample) = t.current() {
+                    for (name, id, _) in sample.logos.iter().filter_map(|logo| logo.graphic()) {
+                        if let Some(ms) = t.graphic_source(id)
+                            && ui
+                                .small_button(format!("核对 {name} 文字  ·  {}", timecode(ms)))
+                                .on_hover_text(id)
+                                .clicked()
+                        {
+                            self.graphic_return = Some(t.cursor());
+                            target = Some(ms);
+                        }
+                    }
+                }
+                ui.label(text("紫色标记为原始图形提示，复核前不计时。", 11., DIM));
+            });
+            if let Some(ms) = target {
+                self.jump(ms);
+                ui.ctx().request_repaint();
+                return;
+            }
+            ui.add_space(5.);
+        }
         let count = t.supplemental_count();
         if count > 0 && !t.is_still() {
             let prev = t.adjacent_supplement(false);
@@ -345,6 +395,7 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
             }
             if let Some(hint) = logo
                 .text_message()
+                .or_else(|| logo.graphic_message())
                 .or_else(|| logo.ocr_message())
                 .or_else(|| logo.temporal_message())
             {

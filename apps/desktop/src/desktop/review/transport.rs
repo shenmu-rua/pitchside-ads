@@ -8,6 +8,7 @@ struct Column {
     missing: bool,
     estimated: bool,
     suspect: bool,
+    graphic: bool,
     confirmed: bool,
     split: bool,
 }
@@ -21,6 +22,7 @@ fn lanes(t: &Timeline, n: usize) -> Vec<Column> {
         last_cut = Some(&f.cut_id);
         let available = f.has_evidence();
         let review = f.needs_review();
+        let graphic = f.logos.iter().any(|item| item.graphic().is_some());
         let identified = f
             .logos
             .iter()
@@ -35,6 +37,7 @@ fn lanes(t: &Timeline, n: usize) -> Vec<Column> {
             col.archived |= available;
             col.estimated |= f.end_estimated;
             col.suspect |= review;
+            col.graphic |= graphic;
             col.confirmed |= identified;
             col.split |= i == 0 && cut;
         }
@@ -273,6 +276,9 @@ fn draw_track(p: &egui::Painter, r: Rect, t: &Timeline) {
         );
         if c.split {
             col(ruler, base, TYPE);
+        }
+        if c.graphic {
+            col(base - 11., base - 8., Color32::from_rgb(195, 151, 255));
         }
     }
     let view = t.view();
