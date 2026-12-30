@@ -256,7 +256,11 @@ fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut
         return;
     };
     let number = frame.frame_index;
-    if let Some(hint) = logo.ocr_message().or_else(|| logo.temporal_message()) {
+    if let Some(hint) = logo
+        .text_message()
+        .or_else(|| logo.ocr_message())
+        .or_else(|| logo.temporal_message())
+    {
         ui.label(text(hint, 12., GOLD).strong());
     }
     if let Some(message) = logo.withheld_message() {

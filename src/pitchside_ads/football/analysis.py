@@ -57,8 +57,15 @@ class AnalysisConfig:
     calibrated: bool = False
     temporal: dict | None = None
     ocr: dict | None = None
+    cross_gallery: dict | None = None
 
     def __post_init__(self):
+        if self.cross_gallery is not None and (
+            not isinstance(self.cross_gallery, dict)
+            or self.ocr is not None
+            or self.temporal is not None
+        ):
+            raise ConfigError("跨场文字配置须为独立字典且不能与原提示链叠加")
         if self.ocr is not None and not isinstance(self.ocr, dict):
             raise ConfigError("OCR 参数须为字典")
         if self.temporal is not None and not isinstance(self.temporal, dict):
@@ -85,6 +92,16 @@ class AnalysisResult:
 
 def _stage(name, params):
     return STAGES.get(name)(**STAGES.check_params(name, params, where="football.analysis"))
+
+
+def load_cross_gallery(path: str) -> dict:
+    from pitchside_ads.football.brand_gallery import local_file, local_path
+
+    params = read_json(local_file(local_path(path)))
+    if not isinstance(params, dict):
+        raise ConfigError("跨场配置须为字典")
+    _stage("cross-gallery", params)
+    return params
 
 
 def load_ocr(path: str) -> dict:
@@ -352,6 +369,7 @@ class _Pipeline:
             self.vote_info = deepcopy(vote_review.evidence())
             if not isinstance(self.vote_info, dict) or not self.vote_info:
                 raise ConfigError("缺少栏面补检来源")
+        self.cross_gallery = None
         self.ocr = None
         self.ocr_stats = {}
         self.raw_brands = {}
@@ -450,6 +468,9 @@ class _Pipeline:
                 brand_id=brand,
                 quality=asdict(quality),
             )
+            if self.cross_gallery and match is not None:
+                self.cross_gallery(item.patch, details["match"])
+                _check_stop(self.stop)
             # 规则要求归一化品牌分数。保留原始余弦，不用 OBB 置信度替代品牌分数。
             candidates.append(
                 Candidate(
@@ -599,6 +620,11 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         if config.board_logos["scoreboard"].get("before_inference"):
             count = sum("masked_scoreboard" in frame for frame in frames)
             limits.append(f"推理前已遮挡 {count} 帧比分条，原始证据未遮挡。")
+    if model.cross_gallery:
+        count = sum("text_hint" in (logo.get("match") or {}) for f in frames for logo in f["logos"])
+        limits.append(
+            f"跨场文字模式保留 {count} 条独立文字提示。图形和模糊标志可能漏识，复核前不计时。"
+        )
     if model.ocr:
         extra = model.ocr_stats["additional"]
         hints = model.ocr_stats["hints"]
@@ -667,6 +693,7 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "unsearched_ms": unsearched,
         "unknown_brand_ms": unknown,
         "brand_evidence": info,
+        **({"cross_gallery": deepcopy(config.cross_gallery)} if config.cross_gallery else {}),
         **({"ocr": deepcopy(config.ocr), "ocr_stats": model.ocr_stats} if model.ocr else {}),
         **({"temporal": deepcopy(config.temporal)} if config.temporal else {}),
         **(
@@ -726,6 +753,13 @@ def run_analysis(
     ):
         raise ConfigError("源文件摘要须为小写 SHA-256")
     model = _Pipeline(board, logo, gallery, rules, options, stop, vote_review)
+    if options.cross_gallery is not None:
+        if not model.brand_info.get("suggestion") or model.gallery is None or model.logo is None:
+            raise ConfigError("跨场模式仅适用于启用拒识的图库和标志模型")
+        model.cross_gallery = _stage("cross-gallery", options.cross_gallery)
+        model.cross_gallery.bind(
+            ocr_weights, model.gallery.brand_ids, model.brand_info.get("gallery_sha256")
+        )
     compute = _stage("exposure", {})
     prices = () if isinstance(source, Image.Image) else tuple(rates)
     empty = compute(video_id, [], rules, rates=prices)
@@ -735,7 +769,7 @@ def run_analysis(
         evidence = _Evidence(folder, options.max_evidence_bytes)
         with _reader(source, reader, options, stop) as opened:
             stats = opened.stats
-            if options.temporal and stats.kind != "file":
+            if (options.temporal or options.cross_gallery) and stats.kind != "file":
                 raise ConfigError("跨帧提示仅支持文件录像")
             image = stats.kind == "image"
             for sample in opened:

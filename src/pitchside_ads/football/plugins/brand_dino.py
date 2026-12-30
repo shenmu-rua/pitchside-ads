@@ -283,6 +283,10 @@ class BrandDino:
 
     __call__ = match
 
+    @property
+    def brand_ids(self) -> tuple[str, ...]:
+        return tuple(brand for brand, _, _ in self._groups)
+
     def evidence(self) -> dict:
         return {
             "schema": "football-brand-evidence-v1",

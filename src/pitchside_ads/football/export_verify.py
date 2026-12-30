@@ -338,7 +338,38 @@ def _vote_summary(value):
     return value
 
 
+def text_lexicon(params):
+    """Reject ambiguous normalized aliases before reading any frame."""
+    check(
+        type(params) is dict
+        and set(params) == {"aliases", "gallery_sha256", "sha256", "min_exact", "min_length"}
+        and all(
+            isinstance(params[k], str) and DIGEST.fullmatch(params[k])
+            for k in ("sha256", "gallery_sha256")
+        )
+        and _number(params["min_exact"], hi=1) > 0
+        and 3 <= _count(params["min_length"]) <= 64
+        and type(params["aliases"]) is dict
+        and 0 < len(params["aliases"]) <= 512,
+        "跨场文字参数无效",
+    )
+    result = {}
+    for brand, aliases in params["aliases"].items():
+        check(type(aliases) is list and len(aliases) <= 32, "品牌别名列表无效")
+        for value in [brand, *aliases]:
+            check(
+                isinstance(value, str) and value.isprintable() and 0 < len(value.strip()) <= 96,
+                "品牌文字无效",
+            )
+            key = "".join(c for c in value.lower().replace("+", "plus") if c.isalnum())
+            if len(key) >= params["min_length"]:
+                check(result.setdefault(key, brand) == brand, "归一化品牌别名冲突")
+    check(result, "没有可用的文字品牌")
+    return result
+
+
 def check_vote_config(config, summary):
+    check(config.get("cross_gallery") == summary.get("cross_gallery"), "跨场文字配置不符")
     check(config.get("ocr") == summary.get("ocr"), "OCR 配置不符")
     check(config.get("temporal") == summary.get("temporal"), "跨帧配置不符")
     check(
@@ -395,6 +426,10 @@ def summary_record(data):
     }
     if "vote_review" in data:
         result["vote_review"] = _vote_summary(data["vote_review"])
+    if "cross_gallery" in data:
+        text_lexicon(data["cross_gallery"])
+        check("ocr" not in data and "temporal" not in data, "跨场拒识不允许叠加其他提示")
+        result["cross_gallery"] = data["cross_gallery"]
     if "ocr" in data:
         params = data["ocr"]
         numeric = {"min_exact", "min_repeat", "min_visual", "min_correlation"}
@@ -950,6 +985,15 @@ def _check_trace(facts):
         check(digest(current) == digest(expected), "报告来源、抽样或评估结论发生变化")
     _check_coverage(facts)
     policy = (models.get("brand") or {}).get("suggestion")
+    cross = summary.get("cross_gallery")
+    lexicon = text_lexicon(cross) if cross else {}
+    if cross:
+        check(
+            policy
+            and cross["gallery_sha256"] == models["brand"]["gallery_sha256"]
+            and len(cross["aliases"]) == models["brand"]["brands"],
+            "跨场图库不符",
+        )
     _check_ocr(facts["frames"], summary, policy)
     _check_temporal(facts["frames"], summary, policy)
     for frame in facts["frames"]:
@@ -964,6 +1008,29 @@ def _check_trace(facts):
                     and logo["id"] not in facts["report"]["evidence"],
                     "比分条不得携带品牌或计入曝光",
                 )
+            if cross and match:
+                check(
+                    match.get("withheld") and "ocr" not in match and "temporal" not in match,
+                    "跨场模式不得保留未核实的视觉提示",
+                )
+            if "text_hint" in match:
+                hint = match["text_hint"]
+                check(
+                    cross
+                    and type(hint) is dict
+                    and set(hint) == {"brand_id", "word", "score", "view", "action"}
+                    and isinstance(hint["word"], str)
+                    and hint["word"] in lexicon
+                    and lexicon[hint["word"]] == hint["brand_id"]
+                    and _number(hint["score"], hi=1) >= cross["min_exact"]
+                    and hint["view"] in ("original", "padded", "contrast")
+                    and (
+                        hint["action"] in ("agrees", "corrects")
+                        if match.get("withheld") == "unverified_visual"
+                        else hint["action"] == "adds"
+                    ),
+                    "独立文字证据无效",
+                )
             if policy and match:
                 check(
                     match.get("brand_id") is None and logo.get("brand_id") is None,
@@ -977,7 +1044,10 @@ def _check_trace(facts):
             if "withheld" in match:
                 check(
                     policy
-                    and match["withheld"] in ("low_score", "low_margin", "color_conflict")
+                    and (
+                        match["withheld"] in ("low_score", "low_margin", "color_conflict")
+                        or (cross and match["withheld"] == "unverified_visual")
+                    )
                     and all(
                         match.get(k) is None for k in ("best_id", "second_id", "reference_sha256")
                     ),

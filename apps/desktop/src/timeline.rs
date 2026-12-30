@@ -22,11 +22,35 @@ pub struct Logo {
 impl Logo {
     pub fn withheld_message(&self) -> Option<&'static str> {
         Some(match self.recognition.as_ref()?["withheld"].as_str()? {
+            "unverified_visual" => "未知品牌 · 视觉近邻未获确认",
             "low_score" => "未知品牌 · 图库相似度不足",
             "low_margin" => "未知品牌 · 前两名分差过小",
             "color_conflict" => "未知品牌 · 画面与参考图颜色冲突",
             _ => "未知品牌 · 近邻提示已隐藏",
         })
+    }
+
+    pub fn text_message(&self) -> Option<String> {
+        let m = self.recognition.as_ref()?;
+        if self.withheld_message().is_none() || !m["temporal"].is_null() || !m["ocr"].is_null() {
+            return None;
+        }
+        let t = &m["text_hint"];
+        let brand = t["brand_id"].as_str()?;
+        let word = t["word"].as_str()?;
+        let score = t["score"].as_f64()?;
+        let label = match t["action"].as_str()? {
+            "agrees" => "文字与视觉一致",
+            "corrects" => "文字纠错",
+            "adds" => "文字补充",
+            _ => return None,
+        };
+        if brand.trim().is_empty() || word.trim().is_empty() || !(0.0..=1.0).contains(&score) {
+            return None;
+        }
+        Some(format!(
+            "{label} · {brand} · 读到 {word} · OCR {score:.2} · 待复核，不计时"
+        ))
     }
 
     pub fn ocr_message(&self) -> Option<String> {
@@ -80,6 +104,9 @@ impl Logo {
 
     fn valid_origin(&self) -> bool {
         let matched = self.recognition.as_ref();
+        if matched.is_some_and(|m| !m["text_hint"].is_null()) && self.text_message().is_none() {
+            return false;
+        }
         if matched.is_some_and(|m| !m["ocr"].is_null()) && self.ocr_message().is_none() {
             return false;
         }
@@ -528,6 +555,13 @@ mod tests {
         logo.recognition.as_mut().unwrap()["ocr"]["evidence"] = serde_json::json!([]);
         assert!(!logo.valid_origin());
         logo.recognition.as_mut().unwrap()["ocr"] = Value::Null;
+        logo.recognition.as_mut().unwrap()["text_hint"] =
+            serde_json::json!({"brand_id":"visa","word":"visa","score":0.91,"action":"adds"});
+        assert!(logo.valid_origin());
+        assert!(logo.text_message().unwrap().contains("文字补充"));
+        logo.recognition.as_mut().unwrap()["text_hint"]["score"] = Value::from(1.1);
+        assert!(!logo.valid_origin());
+        logo.recognition.as_mut().unwrap()["text_hint"] = Value::Null;
         logo.recognition.as_mut().unwrap()["best_id"] = Value::from("unsafe");
         assert!(!logo.valid_origin());
         logo.reasons.push("scoreboard".into());

@@ -24,6 +24,7 @@ from pitchside_ads.common.fingerprint import canonical_json
 from pitchside_ads.football.analysis import (
     AnalysisCancelled,
     AnalysisConfig,
+    load_cross_gallery,
     load_ocr,
     load_scoreboard,
     load_temporal,
@@ -156,7 +157,9 @@ class FootballJobs(FootballReports):
         ocr = os.environ.get("PITCHSIDE_FOOTBALL_OCR")
         self._ocr = load_ocr(ocr) if ocr is not None else None
         self._ocr_weights = os.environ.get("PITCHSIDE_FOOTBALL_OCR_WEIGHTS")
-        if self._ocr and not self._ocr_weights:
+        cross = os.environ.get("PITCHSIDE_FOOTBALL_CROSS_GALLERY")
+        self._cross = load_cross_gallery(cross) if cross is not None else None
+        if (self._ocr or self._cross) and not self._ocr_weights:
             raise ConfigError("缺少本地 OCR 权重配置")
         temporal = os.environ.get("PITCHSIDE_FOOTBALL_TEMPORAL")
         self._temporal = load_temporal(temporal) if temporal is not None else None
@@ -302,6 +305,17 @@ class FootballJobs(FootballReports):
             and (config["models"].get("brand") or {}).get("suggestion")
         ):
             config["ocr"] = self._ocr
+        info = config["models"].get("brand") or {}
+        if (
+            kind == "file"
+            and logo
+            and self._cross
+            and info.get("suggestion")
+            and info.get("gallery_sha256") == self._cross["gallery_sha256"]
+        ):
+            config.pop("ocr", None)
+            config.pop("temporal", None)
+            config["cross_gallery"] = self._cross
         if logo and self._scoreboard:
             config.setdefault("board_logos", {})["scoreboard"] = self._scoreboard
         if self._visibility:
@@ -449,6 +463,7 @@ class FootballJobs(FootballReports):
                         max_evidence_bytes=config["max_evidence_bytes"],
                         temporal=config.get("temporal"),
                         ocr=config.get("ocr"),
+                        cross_gallery=config.get("cross_gallery"),
                         board_logos=config.get("board_logos", {}),
                         board_visibility=config.get("board_visibility"),
                     ),
@@ -461,7 +476,7 @@ class FootballJobs(FootballReports):
                             "ocr_video": source_file(folder, config["source"]),
                             "ocr_weights": Path(self._ocr_weights),
                         }
-                        if config.get("ocr") and self._ocr_weights
+                        if (config.get("ocr") or config.get("cross_gallery")) and self._ocr_weights
                         else {}
                     ),
                     **media,

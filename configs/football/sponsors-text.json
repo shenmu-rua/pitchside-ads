@@ -1,0 +1,32 @@
+{
+  "gallery_sha256": "740f54437d8c28910a9d1eb65fa12f23a008756858d901426347bc53134afb56",
+  "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
+  "min_exact": 0.8,
+  "min_length": 4,
+  "aliases": {
+    "crypto.com": [
+      "Crypto.com"
+    ],
+    "byjus": [],
+    "vivo": [],
+    "qatar-airways": [
+      "Qatar Airways"
+    ],
+    "budweiser": [],
+    "hisense": [],
+    "hyundai": [],
+    "coca-cola": [],
+    "adidas": [],
+    "visa": [],
+    "kia": [
+      "Kia Motors"
+    ],
+    "mcdonalds": [],
+    "wanda": [
+      "万达Wanda",
+      "Wanda万达"
+    ],
+    "mengniu": [],
+    "qatar-energy": []
+  }
+}
