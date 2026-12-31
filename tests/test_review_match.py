@@ -164,6 +164,46 @@ def test_private_value_recomputes_after_review(tmp_path):
         factory(tmp_path, "local", None)
 
 
+def test_transition_excludes_partial_and_whole_samples():
+    summary = _review_functions()["value_summary"]
+    index, quality = _fixture_data([[(0, 0.01, 1, 1)]] * 5)
+    quality.update(cuts_ms=[1500], excluded_ms=[[1500, 3000]])
+    result = summary(index, quality, {})
+    assert result["known_ms"] == 3500
+    assert result["rows"][0]["intervals"] == 2
+    assert result["by_sample"]["1-0"]["ms"] == 500
+    assert "2-0" not in result["by_sample"]
+    assert result["by_sample"]["3-0"]["ms"] == 1000
+    quality["cuts_ms"] = []
+    with pytest.raises(ValueError, match="excluded"):
+        summary(index, quality, {})
+
+
+def test_study_scores_and_fit_do_not_tune_on_later_frames():
+    pytest.importorskip("cv2")
+    study = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/study_match_emv.py"))
+
+    def scores(values):
+        return "".join(
+            f"frame:{i} pts_time:{i}\nlavfi.scd.score={v}\n" for i, v in enumerate(values)
+        ).encode()
+
+    values = [0, 1, 8, 8, 0, 0, 9, 0]
+    cuts, threshold, count = study["detect"](scores(values), 8000)
+    assert (cuts, count) == ([2000, 6000], 8)
+    assert study["detect"](scores([*values[:4], 0, 0, 32, 0]), 8000)[1] == threshold
+    with pytest.raises(ValueError, match="unordered"):
+        study["detect"](scores(values).replace(b"pts_time:2", b"pts_time:1"), 8000)
+    rows = [
+        dict(split=s, area=a, clarity=a, readable=int(a == 1)) for s in range(2) for a in (0.1, 1)
+    ]
+    fit = study["fit"](rows)
+    rows[-1]["readable"] = 0
+    other = study["fit"](rows)
+    assert fit["validation"] != other["validation"]
+    assert (fit["area"], fit["clarity"]) == (other["area"], other["clarity"])
+
+
 def test_measurement_requires_aligned_mask_and_source(tmp_path):
     cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")

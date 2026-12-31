@@ -16,7 +16,9 @@ import time
 from pathlib import Path
 
 
-def exposure_report(index, quality, actions, price=None, *, confirmed=False):
+def exposure_report(
+    index, quality, actions, price=None, *, confirmed=False, study_rules=None, study_rate=None
+):
     """Adapt the review package to the existing exposure stage, without synthesizing model scores."""
     from bisect import bisect_right
 
@@ -27,6 +29,9 @@ def exposure_report(index, quality, actions, price=None, *, confirmed=False):
     duration = quality["duration_ms"]
     period = quality["nominal_ms"]
     cuts = quality["cuts_ms"]
+    excluded = quality.get("excluded_ms", [])
+    if any(not 0 <= a < b <= duration or a not in cuts for a, b in excluded):
+        raise ValueError("Invalid excluded transition")
     if period <= 0 or duration <= 0 or cuts != sorted(cuts):
         raise ValueError("Invalid observation boundaries")
     names = [b["name"] for b in index["brands"]]
@@ -42,6 +47,8 @@ def exposure_report(index, quality, actions, price=None, *, confirmed=False):
             stop = min(stop, cuts[cut])
         if not 0 <= start < stop <= duration:
             raise ValueError("Invalid sample interval")
+        if any(a <= start < b for a, b in excluded):
+            continue
         active = []
         for i, ((brand, _, _), factors) in enumerate(zip(hits, values, strict=True)):
             key = f"{t}-{i}"
@@ -58,7 +65,11 @@ def exposure_report(index, quality, actions, price=None, *, confirmed=False):
     rates = (
         [Rate(0, duration, price, source="用户输入的单一时段情景", scenario=True)] if price else []
     )
-    return STAGES.get("exposure")()(index["video_sha256"], rows, rules, rates=rates)
+    if study_rate is not None:
+        if price is not None or not study_rate.scenario:
+            raise ValueError("Study requires a single scenario rate")
+        rates = [study_rate]
+    return STAGES.get("exposure")()(index["video_sha256"], rows, study_rules or rules, rates=rates)
 
 
 def per_sample(report, index):
@@ -130,7 +141,7 @@ def value_summary(index, quality, actions, price=None):
     )
 
 
-def review_app(folder: Path, token: str, video: Path | None):
+def review_app(folder: Path, token: str, video: Path | None, *, evidence: Path | None = None):
     from fastapi import FastAPI, Header, HTTPException
     from fastapi.responses import FileResponse, StreamingResponse
 
@@ -155,7 +166,9 @@ def review_app(folder: Path, token: str, video: Path | None):
             record = json.loads(line)
             actions[record["key"]] = record["after"]
 
-    measures = folder / "quality.json"
+    measures = evidence if evidence is not None else folder / "quality.json"
+    if evidence is not None and (not evidence.is_file() or evidence.is_symlink()):
+        raise ValueError("Missing quality evidence")
     quality = None
     if measures.is_file() and not measures.is_symlink():
         quality = json.loads(measures.read_bytes())
@@ -261,13 +274,19 @@ def main() -> None:
     parser.add_argument("package", type=Path)
     parser.add_argument("desktop", type=Path)
     parser.add_argument("--video", type=Path)
+    parser.add_argument("--evidence", type=Path, help="Explicit quality file for this index")
     args = parser.parse_args()
     folder = args.package.resolve(strict=True)
     binary = args.desktop.resolve(strict=True)
     if not (folder / "index.json").is_file():
         parser.error("Missing review index")
     token = secrets.token_hex(32)
-    app = review_app(folder, token, args.video.resolve(strict=True) if args.video else None)
+    app = review_app(
+        folder,
+        token,
+        args.video.resolve(strict=True) if args.video else None,
+        evidence=args.evidence,
+    )
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = str(sock.getsockname()[1])
