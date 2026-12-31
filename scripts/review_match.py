@@ -16,6 +16,120 @@ import time
 from pathlib import Path
 
 
+def exposure_report(index, quality, actions, price=None, *, confirmed=False):
+    """Adapt the review package to the existing exposure stage, without synthesizing model scores."""
+    from bisect import bisect_right
+
+    from pitchside_ads.football.exposure import Candidate, Observation, Rate, Rules
+    from pitchside_ads.football.registry import STAGES
+
+    frames = index["frames"]
+    duration = quality["duration_ms"]
+    period = quality["nominal_ms"]
+    cuts = quality["cuts_ms"]
+    if period <= 0 or duration <= 0 or cuts != sorted(cuts):
+        raise ValueError("Invalid observation boundaries")
+    names = [b["name"] for b in index["brands"]]
+    if len(set(names)) != len(names):
+        raise ValueError("Brand identity must be unique")
+    rows = []
+    for t, ((start, hits), values) in enumerate(zip(frames, quality["samples"], strict=True)):
+        stop = frames[t + 1][0] if t + 1 < len(frames) else duration
+        cut = bisect_right(cuts, start)
+        if stop - start > period + quality["frame_ms"]:
+            stop = start + period
+        if cut < len(cuts):
+            stop = min(stop, cuts[cut])
+        if not 0 <= start < stop <= duration:
+            raise ValueError("Invalid sample interval")
+        active = []
+        for i, ((brand, _, _), factors) in enumerate(zip(hits, values, strict=True)):
+            key = f"{t}-{i}"
+            state = actions.get(key, 0)
+            if state == 2 or (confirmed and state != 1):
+                continue
+            area, position, clarity = factors
+            active.append(Candidate(key, names[brand], 0.0, area, position, clarity, f"sample:{t}"))
+        rows.append(Observation(start, stop, str(cut), bool(hits), tuple(active)))
+    # The package stores post-filtered hypotheses, with no calibrated recognition scores.
+    rules = Rules(
+        version="example-v1-reviewed" if confirmed else "example-v1-provisional", min_score=0
+    )
+    rates = (
+        [Rate(0, duration, price, source="用户输入的单一时段情景", scenario=True)] if price else []
+    )
+    return STAGES.get("exposure")()(index["video_sha256"], rows, rules, rates=rates)
+
+
+def per_sample(report, index):
+    """Keep an auditable link to the one winning observation for each active brand."""
+    groups = {}
+    valid = [interval for b in report["brands"] for interval in b["intervals"]]
+    for interval in [*valid, *report["short"]]:
+        for segment in interval["segments"]:
+            groups.setdefault(segment["start_ms"], set()).add(interval["brand_id"])
+    names = [b["name"] for b in index["brands"]]
+    result = {}
+    for interval in valid:
+        name = interval["brand_id"]
+        for segment in interval["segments"]:
+            frame, hit = map(int, segment["candidate_id"].split("-"))
+            start = segment["start_ms"]
+            span = segment["end_ms"] - start
+            result[f"{frame}-{names.index(name)}"] = dict(
+                winner=hit,
+                eligible=len(segment["candidate_ids"]),
+                ms=span,
+                equivalent_ms=span * segment["quality"],
+                peers=sorted(groups[start] - {name}),
+                weights=segment["weights"],
+            )
+    return result
+
+
+def value_summary(index, quality, actions, price=None):
+    report = exposure_report(index, quality, actions, price)
+    approved = exposure_report(index, quality, actions, price, confirmed=True)
+    verified = {b["brand_id"]: b for b in approved["brands"]}
+    results = {b["brand_id"]: b for b in report["brands"]}
+    rows = []
+    for brand in index["brands"]:
+        name = brand["name"]
+        b = results.get(name, {})
+        segments = [s for interval in b.get("intervals", []) for s in interval["segments"]]
+        duration = b.get("duration_ms", 0)
+        # Descriptive time averages only. EMV always uses each winning segment's joint weight.
+        weights = {
+            key: sum((s["end_ms"] - s["start_ms"]) * s["weights"][key] for s in segments) / duration
+            if duration
+            else 0
+            for key in ("area", "position", "clarity", "clutter")
+        }
+        checked = verified.get(name, {})
+        rows.append(
+            dict(
+                name=name,
+                duration_ms=duration,
+                equivalent_ms=b.get("equivalent_ms", 0),
+                amount=b.get("valuation", {}).get("amount"),
+                intervals=b.get("count", 0),
+                confirmed_ms=checked.get("duration_ms", 0),
+                confirmed_eq=checked.get("equivalent_ms", 0),
+                confirmed_amount=checked.get("valuation", {}).get("amount"),
+                **weights,
+            )
+        )
+    return dict(
+        by_sample=per_sample(report, index),
+        rows=rows,
+        known_ms=report["known_ms"],
+        duration_ms=quality["duration_ms"],
+        confirmed_known_ms=approved["known_ms"],
+        price=price,
+        confirmed_hits=sum(v == 1 for v in actions.values()),
+    )
+
+
 def review_app(folder: Path, token: str, video: Path | None):
     from fastapi import FastAPI, Header, HTTPException
     from fastapi.responses import FileResponse, StreamingResponse
@@ -40,6 +154,24 @@ def review_app(folder: Path, token: str, video: Path | None):
         for line in history.read_text(encoding="utf8").splitlines():
             record = json.loads(line)
             actions[record["key"]] = record["after"]
+
+    measures = folder / "quality.json"
+    quality = None
+    if measures.is_file() and not measures.is_symlink():
+        quality = json.loads(measures.read_bytes())
+        if quality["index_sha256"] != run or quality.get("quality") != "visibility-quality-v1":
+            raise ValueError("Quality evidence mismatch")
+
+    @app.get("/api/v1/review/value")
+    def value(price: str | None = None, authorization: str = Header(default="")):
+        authorize(authorization)
+        if quality is None:
+            raise HTTPException(404)
+        if price is not None and not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,2})?", price):
+            raise HTTPException(400)
+        with lock:
+            snapshot = actions.copy()
+        return value_summary(index, quality, snapshot, price)
 
     def authorize(authorization):
         if not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
@@ -106,7 +238,12 @@ def review_app(folder: Path, token: str, video: Path | None):
         authorize(authorization)
         if file == "index.json":
             with lock:
-                return dict(index, actions=actions.copy(), video=video is not None)
+                return dict(
+                    index,
+                    actions=actions.copy(),
+                    video=video is not None,
+                    valuation=quality is not None,
+                )
         if not re.fullmatch(r"index\.json|b[0-9]+\.png|[0-9]+\.jpg", file):
             raise HTTPException(404)
         path = (folder / file).resolve()

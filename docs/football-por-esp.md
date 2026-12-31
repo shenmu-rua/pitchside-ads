@@ -74,3 +74,19 @@ $env:PITCHSIDE_API_PORT = '18746'
 | 05:44 | 4 | 28 | 9 | 9 | 5af5b4c58efc49b5ba0a822b9c8f44df |
 
 在线代码提交 9b7b3b0。最终 4 fps 两段共 62 个定位框，逐框核对未看到广告语或 FIFA 字样被框选。自动品牌归属为零，几何复检的模板标签不代替商业品牌确认。原始全量测试在修正横向单像素偏移前启动，3,935 通过、7 跳过、1 个新用例失败。修复后以 39 和 40 两个横向位置覆盖同一断言，定位、分析、回放与复核专项 115 项通过。Rust 74 项通过，构建、探针、十张注册表、两份数据报告、模拟标记、阈值来源、MLflow 回读与四帧离线输出检查通过。没有重新运行修复后的完整 Python 套件。
+## 上半场品牌等效曝光复核
+
+计算沿用[立项选题说明](../赛事Logo露出统计/01_选题说明.md#L41)的项目自定义模型和[曝光规则与验收算例](football-exposure.md)。对每个品牌按播出时间取并集，同一时刻只取面积、位置、清晰度、同屏干扰四项权重乘积最高的一处。每段秒数乘该乘积后累加得到等效秒数。按时段计价时各段再乘同期参考广告单价除以参考秒数，最后求和。汇总中的平均权重用于解释，不能相乘反推总额。
+
+[Nielsen 的公开说明](https://www.nielsen.com/report/sponsorship-media-value-benchmarking-report/)将专有质量评分与受众和费率结合。[环舟山赛事评估报告第 42 页](https://zjjcmspublic.oss-cn-hangzhou-zwynet-d01-a.internet.cloud.zj.gov.cn/jcms_files/jcms1/web2237/site/attach/0/c327eb850dc8488ba1b76cbaefc917f1.pdf#page=42)提到时长、位置和对应媒体的 30 秒广告价格。两者都不能证明本项目四项权重已获商业校准。
+
+在已有本场复核包和两组栏面掩膜的环境下，先生成质量记录，再启动桌面复核。
+
+```powershell
+uv run --no-sync python scripts/measure_match.py cache/match-bv1es/live cache/match-bv1es/Portugal-Spain-1080p.mp4 cache/match-bv1es 2700000
+uv run --no-sync python scripts/review_match.py cache/match-bv1es/live apps/desktop/target/debug/pitchside-desktop.exe --video cache/match-bv1es/Portugal-Spain-1080p.mp4
+```
+
+使用 1080p 原帧、可见栏面和候选四角点测量，清晰度以边缘对比度近似。2 Hz 采样按 PTS 计时，切镜处截断，缺帧不跨空档补时。复核包只保存筛选后的假设，没有校准的品牌分数，因此两个规则版本均将分数门槛设为 0。example-v1-provisional 包含未驳回的候选，example-v1-reviewed 单独使用人工确认项，均须通过质量及连续时长门槛。默认无报价，桌面输入的人民币每 30 秒价格仅用于整段单费率情景试算。
+
+本机 match-bv1es 复算 5,400 个采样时刻，至少一品牌有效的候选时间并集为 1,496.40 秒。片段 10:23 的 6 个 vivo 合格框只选第 2 个，麦当劳使干扰权重为 0.8，480 ms 折为 29.494 ms。逐段检查同品牌同一时刻唯一、四项乘积和加总一致。快照见本机 cache/match-bv1es 下的 emv-brands.csv、emv-evidence.csv、emv-audit.json。容器声明 67,610 帧，实际解码 67,486 帧，末帧 PTS 2,699,960 ms，读至 EOF。默认检测器未检出切镜，可能跨镜合并，连续段数和时长仍待真值核验。本次快照没有人工确认的有效区间。

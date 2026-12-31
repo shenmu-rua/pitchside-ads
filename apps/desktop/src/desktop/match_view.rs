@@ -14,6 +14,8 @@ struct Index {
     #[serde(default)]
     video: bool,
     #[serde(default)]
+    valuation: bool,
+    #[serde(default)]
     actions: std::collections::HashMap<String, u8>,
     title: String,
     brands: Vec<Brand>,
@@ -103,6 +105,7 @@ pub(super) struct View {
     playback: Option<Playback>,
     selected: usize,
     save: Option<Save>,
+    value: Valuation,
 }
 fn visible(a: &Hit, brand: Option<usize>, extra: bool) -> bool {
     brand.is_none_or(|i| i == a.0) && (!extra || a.2)
@@ -134,7 +137,7 @@ impl View {
             key,
             agent: ureq::AgentBuilder::new()
                 .redirects(0)
-                .timeout(Duration::from_secs(6))
+                .timeout(Duration::from_secs(25))
                 .build(),
         });
         Some(Self {
@@ -150,6 +153,7 @@ impl View {
             playback: None,
             selected: 0,
             save: None,
+            value: Valuation::default(),
         })
     }
     fn load(&mut self, ctx: &Context) {
@@ -157,6 +161,10 @@ impl View {
             match rx.try_recv() {
                 Ok(Ok(Reply::Setup(index, images))) => {
                     self.current = index.start;
+                    if index.valuation {
+                        self.value.open = true;
+                        self.value.refresh(self.source.clone(), ctx);
+                    }
                     self.loaded = Some(Loaded {
                         index,
                         logos: images
@@ -206,11 +214,15 @@ impl View {
         });
     }
     pub(super) fn ui(&mut self, ctx: &Context) {
+        self.value.poll();
         if let Some(rx) = &self.save {
             match rx.try_recv() {
                 Ok(Ok((key, code))) => {
                     if let Some(data) = &mut self.loaded {
                         data.index.actions.insert(key, code);
+                        if data.index.valuation {
+                            self.value.refresh(self.source.clone(), ctx);
+                        }
                     }
                     self.save = None;
                 }
@@ -256,7 +268,7 @@ impl View {
             .frame(frame(PANEL, 12, 12))
             .show(ctx, |ui| {
                 ui.heading("本场品牌图库");
-                ui.label("同屏去重 · 估计秒数");
+                ui.label("点击品牌查看画面证据");
                 if ui
                     .selectable_label(self.brand.is_none(), "全部品牌")
                     .clicked()
@@ -271,7 +283,11 @@ impl View {
                         if ui
                             .selectable_label(
                                 active,
-                                format!("{}   {} 秒   ·   {} 图", b.name, b.seconds, b.count),
+                                if index.valuation {
+                                    format!("{}    ·    {} 图", b.name, b.count)
+                                } else {
+                                    format!("{}   {} 秒   ·   {} 图", b.name, b.seconds, b.count)
+                                },
                             )
                             .clicked()
                         {
@@ -297,16 +313,46 @@ impl View {
             .frame(frame(BASE, 14, 12))
             .show(ctx, |ui| {
                 ui.heading(&index.title);
-                ui.colored_label(
-                    DIM,
-                    format!(
-                        "{} 个采样点   ·   {} 个品牌   ·   原检 {} 框   ·   补检 {} 框",
-                        index.frames.len(),
-                        index.brands.len(),
-                        index.baseline,
-                        index.added
-                    ),
-                );
+                if changed {
+                    self.value.open = false;
+                }
+                if index.valuation {
+                    ui.horizontal(|ui| {
+                        if ui
+                            .selectable_label(self.value.open, "曝光与媒体价值")
+                            .clicked()
+                        {
+                            self.value.open = true;
+                            self.playback = None;
+                        }
+                        if ui.selectable_label(!self.value.open, "画面复核").clicked() {
+                            self.value.open = false;
+                        }
+                    });
+                    if self.value.open {
+                        if let Some(i) = self.value.panel(ui, &self.source) {
+                            self.brand = Some(i);
+                            self.only_new = false;
+                            self.value.open = false;
+                            self.current =
+                                seek(index, index.frames.len() - 1, self.brand, false, true)
+                                    .unwrap_or(self.current);
+                            ctx.request_repaint();
+                        }
+                        return;
+                    }
+                } else {
+                    ui.colored_label(
+                        DIM,
+                        format!(
+                            "{} 个采样点 · {} 个品牌 · 原检 {} 框 · 补检 {} 框",
+                            index.frames.len(),
+                            index.brands.len(),
+                            index.baseline,
+                            index.added
+                        ),
+                    );
+                }
                 ui.horizontal_wrapped(|ui| {
                     let back = ui.button("上一处").clicked();
                     let forward = ui.button("下一处").clicked();
@@ -504,10 +550,15 @@ impl View {
                         ));
                     }
                 }
-                ui.colored_label(
-                    DIM,
-                    "点击框选择目标 · 白色为已确认 · 复核记录保存在本机，左侧为原始采样估计",
-                );
+                let chosen=all.get(self.selected).filter(|_|!playing&&index.valuation&&!all.is_empty());
+                if let Some((brand,_,_))=chosen{
+                    if let Some(table)=&self.value.table{
+                        if let Some(c)=table.by_sample.get(&format!("{t}-{brand}")){
+                            let peers=if c.peers.is_empty(){"无".to_owned()}else{c.peers.join("、")};
+                            ui.colored_label(AQUA,format!("{} · 候选试算 · {} 处取 #{} · 计时 {} ms · 等效 {:.1} ms · 同屏其他品牌 {}",index.brands[*brand].name,c.eligible,c.winner+1,c.ms,c.equivalent_ms,peers));
+                        }else{ui.colored_label(DIM,"此品牌本段未达到有效曝光标准或已排除。");}
+                    }else{ui.colored_label(DIM,"曝光结果待更新");}
+                }else{ui.colored_label(DIM,"点击框选择目标 · 白色为已确认 · 复核记录保存在本机，保存后重算曝光与估值");}
             });
     }
 }
@@ -622,6 +673,219 @@ fn nearest(index: &Index, ms: usize) -> usize {
     }
 }
 
+#[derive(Deserialize)]
+struct Exposure {
+    name: String,
+    duration_ms: u64,
+    equivalent_ms: f64,
+    intervals: usize,
+    amount: Option<String>,
+    confirmed_ms: u64,
+    confirmed_eq: f64,
+    confirmed_amount: Option<String>,
+    area: f64,
+    position: f64,
+    clarity: f64,
+    clutter: f64,
+}
+#[derive(Deserialize)]
+struct Contribution {
+    winner: usize,
+    eligible: usize,
+    ms: u64,
+    equivalent_ms: f64,
+    peers: Vec<String>,
+}
+#[derive(Deserialize)]
+struct ExposureTable {
+    by_sample: std::collections::HashMap<String, Contribution>,
+    rows: Vec<Exposure>,
+    known_ms: u64,
+    duration_ms: u64,
+    confirmed_known_ms: u64,
+    confirmed_hits: usize,
+    price: Option<String>,
+}
+#[derive(Default)]
+struct Valuation {
+    open: bool,
+    confirmed: bool,
+    price: String,
+    table: Option<ExposureTable>,
+    error: Option<String>,
+    receiver: Option<Receiver<Result<ExposureTable>>>,
+}
+impl Valuation {
+    fn refresh(&mut self, service: Arc<Service>, ctx: &Context) {
+        self.table = None;
+        self.error = None;
+        self.receiver = None;
+        let price = self.price.trim().to_owned();
+        if !price.is_empty()
+            && (!price.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                || price.parse::<f64>().is_err()
+                || price.starts_with('.')
+                || price.ends_with('.')
+                || price.split('.').next().unwrap_or_default().len() > 10
+                || price.split_once('.').is_some_and(|(_, s)| s.len() > 2))
+        {
+            self.error = Some("请填写非负单价，最多 10 位整数、2 位小数，或留空".into());
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let ctx = ctx.clone();
+        self.receiver = Some(rx);
+        std::thread::spawn(move || {
+            let url = if price.is_empty() {
+                "value".to_owned()
+            } else {
+                format!("value?price={price}")
+            };
+            let result = service.get(&url).and_then(|raw| {
+                serde_json::from_slice(&raw).map_err(|_| "无法读取估值结果".to_owned())
+            });
+            let _ = tx.send(result);
+            ctx.request_repaint();
+        });
+    }
+    fn poll(&mut self) {
+        if let Some(rx) = &self.receiver {
+            match rx.try_recv() {
+                Ok(Ok(table)) => self.table = Some(table),
+                Ok(Err(e)) => self.error = Some(e),
+                Err(mpsc::TryRecvError::Disconnected) => self.error = Some("估值计算中断".into()),
+                Err(mpsc::TryRecvError::Empty) => return,
+            }
+            self.receiver = None;
+        }
+    }
+    fn panel(&mut self, ui: &mut Ui, source: &Arc<Service>) -> Option<usize> {
+        let mut selected = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("情景单价（元 / 30 秒）");
+            ui.add(
+                egui::TextEdit::singleline(&mut self.price)
+                    .desired_width(110.)
+                    .hint_text("无报价留空"),
+            );
+            if ui
+                .add_enabled(self.receiver.is_none(), egui::Button::new("重新估算"))
+                .clicked()
+            {
+                self.refresh(source.clone(), ui.ctx());
+            }
+            if ui.button("清除单价").clicked() {
+                self.price.clear();
+                self.refresh(source.clone(), ui.ctx());
+            }
+        });
+        if let Some(e) = &self.error {
+            ui.colored_label(GOLD, e);
+            return None;
+        }
+        let Some(data) = &self.table else {
+            ui.spinner();
+            ui.label("正在汇总同品牌时间并集与质量权重…");
+            return None;
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.selectable_value(&mut self.confirmed, false, "候选试算");
+            ui.selectable_value(&mut self.confirmed, true, "仅人工确认");
+            let known = if self.confirmed {
+                data.confirmed_known_ms
+            } else {
+                data.known_ms
+            };
+            ui.colored_label(
+                AQUA,
+                format!(
+                    "至少一个有效品牌   {:.2} 秒  /  {:.0} 秒",
+                    known as f64 / 1000.,
+                    data.duration_ms as f64 / 1000.
+                ),
+            );
+        });
+        if let Some(rate) = &data.price {
+            ui.colored_label(
+                GOLD,
+                format!("情景估值 · 已应用每 30 秒 {rate} 元。假设费率，未核验实际刊例。"),
+            );
+        } else {
+            ui.colored_label(DIM, "未提供同平台、同时段的参考费率，仅报告等效秒数。");
+        }
+        ui.label(
+            "同品牌同屏只取质量最高的一处。等效秒数按面积、位置、清晰度和其他品牌干扰逐段加权。",
+        );
+        ui.colored_label(
+            DIM,
+            "试算参数未校准 · 连续至少 1 秒 · 点击品牌查看证据 · 权重列显示有效时长加权平均值",
+        );
+        if self.confirmed && data.confirmed_hits == 0 {
+            ui.colored_label(
+                GOLD,
+                "暂无人工确认。请在画面中确认品牌后查看，未复核不代表没有曝光。",
+            );
+            return None;
+        }
+        let mut order: Vec<_> = data.rows.iter().enumerate().collect();
+        let eq = |b: &Exposure| {
+            if self.confirmed {
+                b.confirmed_eq
+            } else {
+                b.equivalent_ms
+            }
+        };
+        order.sort_by(|a, b| eq(b.1).total_cmp(&eq(a.1)));
+        ui.separator();
+        egui::ScrollArea::both().id_salt("emv-grid").show(ui, |ui| {
+            egui::Grid::new("emv-rows")
+                .striped(true)
+                .spacing([16., 9.])
+                .show(ui, |ui| {
+                    for header in ["品牌", "有效秒", "等效秒", "情景金额 / 元"] {
+                        ui.strong(header);
+                    }
+                    if !self.confirmed {
+                        for header in ["连续段", "面积", "位置", "清晰度", "干扰"] {
+                            ui.strong(header);
+                        }
+                    }
+                    ui.end_row();
+                    for (i, b) in order {
+                        let duration = if self.confirmed {
+                            b.confirmed_ms
+                        } else {
+                            b.duration_ms
+                        };
+                        let amount = if self.confirmed {
+                            &b.confirmed_amount
+                        } else {
+                            &b.amount
+                        };
+                        if ui.link(&b.name).clicked() {
+                            selected = Some(i)
+                        }
+                        ui.label(format!("{:.2}", duration as f64 / 1000.));
+                        ui.colored_label(LIME, format!("{:.3}", eq(b) / 1000.));
+                        ui.label(amount.as_deref().unwrap_or("—"));
+                        if !self.confirmed {
+                            ui.label(b.intervals.to_string());
+                            for factor in [b.area, b.position, b.clarity, b.clutter] {
+                                ui.label(if duration == 0 {
+                                    "—".to_string()
+                                } else {
+                                    format!("{factor:.3}")
+                                });
+                            }
+                        }
+                        ui.end_row();
+                    }
+                });
+        });
+        selected
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -629,6 +893,7 @@ mod tests {
     fn filter_wraps_and_skips_empty_seconds() {
         let mut idx = Index {
             video: false,
+            valuation: false,
             actions: Default::default(),
             title: String::new(),
             brands: vec![Brand {
