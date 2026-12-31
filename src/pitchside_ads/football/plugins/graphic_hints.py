@@ -5,6 +5,25 @@ from pitchside_ads.football.export_verify import graphic_anchors, graphic_choice
 from pitchside_ads.football.registry import STAGES
 
 
+def _probe(image):
+    """Measure edge energy in both directions and remove the estimated border colour."""
+    import cv2
+    import numpy as np
+
+    sample = cv2.resize(image, (64, 32), interpolation=cv2.INTER_AREA).astype(np.int32)
+    # Both movement and camera pans can flatten one direction of an otherwise sharp patch.
+    dx, dy = (int(np.square(np.diff(sample, axis=axis)).sum()) for axis in (1, 0))
+    border = np.concatenate((sample[0], sample[-1], sample[:, 0], sample[:, -1]))
+    distance = np.abs(sample - np.median(border, axis=0)).max(axis=2).astype(np.uint8)
+    _, mask = cv2.threshold(distance, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
+    x, y, w, h = cv2.boundingRect(mask)
+    silhouette = None
+    if w and h:
+        crop = cv2.resize(mask[y : y + h, x : x + w], (32, 16), interpolation=cv2.INTER_AREA)
+        silhouette = np.packbits(crop >= 128).tobytes().hex()
+    return dict(dx=dx, dy=dy, silhouette=silhouette)
+
+
 def _signature(image):
     import cv2
     import numpy as np
@@ -33,6 +52,8 @@ class GraphicHints:
         max_chroma: float,
         max_anchors: int,
         shapes: list | None = None,
+        min_edge_balance: float | None = None,
+        min_silhouette: float | None = None,
     ):
         try:
             self.policy = graphic_policy(
@@ -42,6 +63,12 @@ class GraphicHints:
                     max_chroma=max_chroma,
                     max_anchors=max_anchors,
                     **({"shapes": shapes} if shapes is not None else {}),
+                    **(
+                        {"min_edge_balance": min_edge_balance}
+                        if min_edge_balance is not None
+                        else {}
+                    ),
+                    **({"min_silhouette": min_silhouette} if min_silhouette is not None else {}),
                 )
             )
         except ValueError as exc:
@@ -63,6 +90,8 @@ class GraphicHints:
         if "text_hint" in match:
             match["graphic_anchor"] = _signature(image)
             return
+        if "min_edge_balance" in self.policy or "min_silhouette" in self.policy:
+            match["graphic_probe"] = _probe(image)
         trims = (
             (0, 0, 0, 0),
             (0, 0, 8, 0),
@@ -84,9 +113,22 @@ class GraphicHints:
         try:
             if not anchors and not self.policy.get("shapes"):
                 return
+            unsupported = {
+                id(logo["match"])
+                for frame in frames
+                for logo in frame["logos"]
+                if (logo.get("quality") or {}).get("insufficient_support")
+            }
             for match, codes in self.pending:
                 check()
-                hint = graphic_choice(codes, anchors, self.policy)
+                hint = graphic_choice(codes, anchors, self.policy, match.get("graphic_probe"))
+                if (
+                    hint
+                    and "min_silhouette" in self.policy
+                    and id(match) in unsupported
+                    and hint["source_id"].startswith("shape:")
+                ):
+                    continue
                 if hint:
                     match["graphic_hint"] = hint
         finally:

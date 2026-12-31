@@ -6,7 +6,7 @@ import click
 import cv2
 import numpy as np
 
-from pitchside_ads.football.plugins.graphic_hints import _signature
+from pitchside_ads.football.plugins.graphic_hints import _probe, _signature
 
 
 def shapes():
@@ -43,9 +43,29 @@ def shapes():
             yield "mcdonalds", cv2.GaussianBlur(im, (21, 21), 6)
 
 
+def descriptors():
+    for index, (brand, image) in enumerate(shapes()):
+        row = dict(brand_id=brand, code=_signature(image))
+        if brand == "adidas":
+            row["silhouette"] = _probe(image)["silhouette"]
+        elif index in (2, 3):
+            # Plain arches without the red panel and vertical side bars of the original templates.
+            width = 34 if index == 2 else 46
+            im = np.zeros((80, 160, 3), np.uint8)
+            for sign in [-1, 1]:
+                cv2.ellipse(
+                    im,
+                    (80 + sign * width // 2, 68),
+                    (width // 2, 54),
+                    0,
+                    180,
+                    360,
+                    (255, 255, 255),
+                    10,
+                )
+            row["silhouette"] = _probe(im)["silhouette"]
+        yield row
+
+
 if __name__ == "__main__":
-    click.echo(
-        json.dumps(
-            [dict(brand_id=brand, code=_signature(image)) for brand, image in shapes()], indent=2
-        )
-    )
+    click.echo(json.dumps(list(descriptors()), indent=2))

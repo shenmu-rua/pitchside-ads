@@ -341,7 +341,7 @@ def _vote_summary(value):
 def graphic_policy(params):
     check(
         type(params) is dict
-        and set(params) - {"shapes"}
+        and set(params) - {"shapes", "min_edge_balance", "min_silhouette"}
         == {"min_similarity", "min_margin", "max_chroma", "max_anchors"}
         and _number(params["min_similarity"], hi=1) > 0
         and _number(params["min_margin"], hi=1) > 0
@@ -351,7 +351,20 @@ def graphic_policy(params):
     )
     if "shapes" in params:
         shape_anchors(params["shapes"])
+    if "min_silhouette" in params:
+        check(
+            any("silhouette" in row for row in params.get("shapes", [])),
+            "轮廓匹配至少需要一个轮廓模板",
+        )
+    for key in ("min_edge_balance", "min_silhouette"):
+        if key in params:
+            check(_number(params[key], hi=1) > 0, "图形筛选阈值无效")
     return params
+
+
+def _silhouette(code):
+    check(type(code) is str and re.fullmatch("[0-9a-f]{128}", code), "轮廓指纹无效")
+    return int(code, 16)
 
 
 def shape_anchors(shapes):
@@ -361,12 +374,14 @@ def shape_anchors(shapes):
     for i, row in enumerate(shapes):
         check(
             type(row) is dict
-            and set(row) == {"brand_id", "code"}
+            and set(row) - {"silhouette"} == {"brand_id", "code"}
             and isinstance(row["brand_id"], str)
             and row["brand_id"].strip(),
             "模板品牌无效",
         )
         signature = _signature(row["code"])
+        if "silhouette" in row:
+            check(0 < _silhouette(row["silhouette"]).bit_count() < 512, "模板轮廓无效")
         check(signature not in seen, "模板指纹重复")
         seen.add(signature)
         anchors.append((f"shape:{i}", row["brand_id"], signature))
@@ -393,15 +408,44 @@ def graphic_anchors(frames, limit):
     return [found[i * len(found) // limit] for i in range(limit)]
 
 
-def graphic_choice(codes, anchors, policy):
+def _clear_probe(probe, policy):
+    check(type(probe) is dict and set(probe) == {"dx", "dy", "silhouette"}, "图形形状证据无效")
+    dx, dy = (_count(probe[k]) for k in ("dx", "dy"))
+    check(max(dx, dy) <= 64 * 32 * 3 * 255**2, "边缘能量超出范围")
+    if probe["silhouette"] is not None:
+        _silhouette(probe["silhouette"])
+    # Horizontal camera motion flattens left-to-right transitions more than vertical ones.
+    return max(dx, dy) > 0 and dx >= policy.get("min_edge_balance", 0) * dy
+
+
+def _silhouette_choice(codes, probe, policy):
+    if "min_silhouette" not in policy or not probe or not probe["silhouette"]:
+        return None
+    query = _silhouette(probe["silhouette"])
+    best = {}
+    for index, row in enumerate(policy["shapes"]):
+        if "silhouette" not in row:
+            continue
+        target = _silhouette(row["silhouette"])
+        score = 2 * (query & target).bit_count() / (query.bit_count() + target.bit_count())
+        brand = row["brand_id"]
+        if brand not in best or score > best[brand][0]:
+            best[brand] = (score, f"shape:{index}")
+    return _rank_graphics(best, codes, policy["min_silhouette"], policy["min_margin"])
+
+
+def graphic_choice(codes, anchors, policy, probe=None):
     """Recompute the nearest distinct brands from the recorded binary descriptors."""
+    if probe is not None and not _clear_probe(probe, policy):
+        return None
     dynamic = _graphic_choice(codes, anchors, policy)
     if "shapes" not in policy:
         return dynamic
     static = _graphic_choice(codes, shape_anchors(policy["shapes"]), policy)
-    if dynamic and static and dynamic["brand_id"] != static["brand_id"]:
+    silhouette = _silhouette_choice(codes, probe, policy)
+    if len({h["brand_id"] for h in (dynamic, static, silhouette) if h}) > 1:
         return None
-    return dynamic or static
+    return dynamic or static or silhouette
 
 
 def _graphic_choice(codes, anchors, policy):
@@ -420,13 +464,17 @@ def _graphic_choice(codes, anchors, policy):
         )
         if brand not in best or score > best[brand][0]:
             best[brand] = (score, source)
+    return _rank_graphics(best, codes, policy["min_similarity"], policy["min_margin"])
+
+
+def _rank_graphics(best, codes, minimum, min_margin):
     if not best:
         return None
     ranked = sorted(best, key=lambda k: best[k][0], reverse=True)
     brand = ranked[0]
     score, source = best[brand]
     margin = score - (best[ranked[1]][0] if len(ranked) > 1 else 0)
-    if score < policy["min_similarity"] or margin < policy["min_margin"]:
+    if score < minimum or margin < min_margin:
         return None
     return dict(
         brand_id=brand,
@@ -1158,6 +1206,15 @@ def _check_trace(facts):
                     and not {"text_hint", "graphic_hint", "graphic_anchor"}.intersection(match),
                     "排除词与品牌提示冲突",
                 )
+            probe = match.get("graphic_probe")
+            guarded = graphics and ("min_edge_balance" in graphics or "min_silhouette" in graphics)
+            if "graphic_probe" in match:
+                check(
+                    guarded
+                    and not {"text_hint", "excluded_text", "graphic_anchor"}.intersection(match),
+                    "图形形状来源冲突",
+                )
+                _clear_probe(probe, graphics)
             if "graphic_hint" in match:
                 graphic = match["graphic_hint"]
                 check(
@@ -1165,8 +1222,14 @@ def _check_trace(facts):
                     and "text_hint" not in match
                     and type(graphic) is dict
                     and graphic.get("source_id") != logo["id"]
-                    and graphic_choice(graphic.get("views"), anchors, graphics) == graphic,
-                    "图形提示与文字参考不一致",
+                    and (not guarded or probe is not None)
+                    and graphic_choice(graphic.get("views"), anchors, graphics, probe) == graphic
+                    and not (
+                        "min_silhouette" in graphics
+                        and graphic["source_id"].startswith("shape:")
+                        and (logo.get("quality") or {}).get("insufficient_support")
+                    ),
+                    "图形提示与参考或可见支持不一致",
                 )
             if "text_hint" in match:
                 hint = match["text_hint"]
