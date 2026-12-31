@@ -22,6 +22,7 @@ class CrossGallery:
         min_length: int,
         aliases: dict,
         graphics: dict | None = None,
+        exclude_words: list | None = None,
     ):
         try:
             self.words = text_lexicon(
@@ -31,6 +32,8 @@ class CrossGallery:
                     min_exact=min_exact,
                     min_length=min_length,
                     aliases=aliases,
+                    **({"exclude_words": exclude_words} if exclude_words is not None else {}),
+                    **({"graphics": graphics} if graphics is not None else {}),
                 )
             )
         except ValueError as exc:
@@ -39,6 +42,7 @@ class CrossGallery:
         self.sha256 = sha256
         self.minimum = min_exact
         self.names = set(aliases)
+        self.excluded = set(exclude_words or [])
         self.reader = None
         self.graphics = None
         if graphics is not None:
@@ -69,10 +73,17 @@ class CrossGallery:
             "contrast": cv2.cvtColor(cv2.equalizeHist(gray), cv2.COLOR_GRAY2BGR),
         }
         hits = {}
+        blocked = None
         original = match.get("best_id")
         for name, crop in views.items():
             raw, score = self.reader(crop)
             word = _key(raw)
+            if (
+                word in self.excluded
+                and self.minimum <= score <= 1
+                and (blocked is None or score > blocked["score"])
+            ):
+                blocked = dict(word=word, score=score)
             brand = self.words.get(word)
             if (
                 brand
@@ -82,6 +93,9 @@ class CrossGallery:
                 hits[brand] = dict(word=word, brand_id=brand, view=name, score=score)
         match.update(best_id=None, second_id=None, reference_sha256=None)
         match.setdefault("withheld", "unverified_visual")
+        if blocked:
+            match["excluded_text"] = blocked
+            return
         if len(hits) == 1:
             brand, hint = next(iter(hits.items()))
             hint["action"] = (

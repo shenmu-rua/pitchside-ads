@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from math import ceil, floor
+from math import ceil, floor, isfinite
 from typing import TYPE_CHECKING
 
 from PIL import Image
@@ -23,6 +23,24 @@ def _center_in(quad: tuple[float, ...], core: Rect) -> bool:
     """扩边只提供上下文。候选中心仍由原半开窗口负责。"""
     x, y = sum(quad[::2]) / 4, sum(quad[1::2]) / 4
     return core[0] <= x < core[2] and core[1] <= y < core[3]
+
+
+def _detail_views(core: Rect, image_size: tuple[int, int]) -> list[Rect]:
+    """纵横两种栏面都沿长轴取三个半宽视图，短轴扩出四分之一作上下文。"""
+    x, y, right, bottom = core
+    w, h = right - x, bottom - y
+    long, short = max(w, h), min(w, h)
+    length, pad = (long + 1) // 2, short // 4
+    a, b, limit = (y, bottom, image_size[1]) if w >= h else (x, right, image_size[0])
+    a, b = max(0, a - pad), min(limit, b + pad)
+    views = []
+    for shift in (0, (long - length) // 2, long - length):
+        start = (x if w >= h else y) + shift
+        if w >= h:
+            views.append((start, a, start + length, b))
+        else:
+            views.append((a, start, b, start + length))
+    return views
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,6 +190,8 @@ class BoardLogos:
         duplicate_iou: float = 0.50,
         edge_recheck: bool = False,
         edge_review: bool = False,
+        detail_recheck: bool = False,
+        detail_min_aspect: float = 3.0,
         context_pixels: int = 0,
         scoreboard: dict | None = None,
     ) -> None:
@@ -185,6 +205,16 @@ class BoardLogos:
             raise ConfigError("边缘复检开关须为布尔值")
         self.edge_recheck = edge_recheck
         self.edge_review = edge_review
+        if type(detail_recheck) is not bool:
+            raise ConfigError("细长栏面补检开关须为布尔值")
+        if (
+            type(detail_min_aspect) not in (float, int)
+            or not isfinite(detail_min_aspect)
+            or detail_min_aspect < 2
+        ):
+            raise ConfigError("细长栏面补检的长短边比须为有限数且至少为 2")
+        self.detail_recheck = detail_recheck
+        self.detail_min_aspect = detail_min_aspect
         if any(type(n) is not int or n <= 0 for n in (min_area, min_side, tile_size, max_tiles)):
             raise ConfigError("栏面面积、最短边、窗口大小和数量上限须为正整数")
         if type(context_pixels) is not int or not 0 <= context_pixels <= tile_size:
@@ -281,6 +311,7 @@ class BoardLogos:
         predictor: CalibratedPredictor,
         *,
         excluded_rect: Rect | None = None,
+        supplemental: bool = False,
     ) -> LogoFrame:
         try:
             import cv2  # noqa: F401
@@ -310,6 +341,8 @@ class BoardLogos:
                 mask = mask.copy()
                 mask[y:bottom, x:right] = False
         windows, ignored, skipped = self._windows(mask)
+        detail = self.detail_recheck and supplemental
+        cores = windows.copy() if detail else []
         candidates = []
         retry = []
         for i, (core, board) in enumerate(windows):
@@ -367,9 +400,35 @@ class BoardLogos:
                 else item
                 for item in candidates
             ]
+        resolved = _resolve(image, candidates, self.duplicate_iou, edge_review=self.edge_review)
+        if detail:
+            # 仅补检阶段可达。先完成普通窗口和边缘复检，不能挤占原有预算。
+            extra = []
+            for core, board in cores:
+                w, h = core[2] - core[0], core[3] - core[1]
+                if max(w, h) < self.detail_min_aspect * min(w, h):
+                    continue
+                if any(c.patch is not None and _center_in(c.quad, core) for c in resolved):
+                    continue
+                for tile in _detail_views(core, image.size):
+                    if len(windows) >= self.max_tiles:
+                        skipped += 1
+                        continue
+                    i = len(windows)
+                    windows.append((tile, board))
+                    crop = image.crop(tile)
+                    for row in predictor.predict(crop, crop.size):
+                        item = self._candidate(row, i, tile, board, mask)
+                        if item.reasons or not _center_in(item.quad, core):
+                            continue
+                        if rect and _center_in(item.quad, rect):
+                            continue
+                        extra.append(item)
+            if extra:
+                resolved += _resolve(image, extra, self.duplicate_iou)
         return LogoFrame(
             tuple(tile for tile, _ in windows),
-            _resolve(image, candidates, self.duplicate_iou, edge_review=self.edge_review),
+            resolved,
             ignored,
             skipped,
         )

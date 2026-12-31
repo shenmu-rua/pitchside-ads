@@ -422,7 +422,7 @@ class _Pipeline:
                 x, y, right, bottom = rect
                 expanded_mask = expanded_mask.copy()
                 expanded_mask[y:bottom, x:right] = False
-            expanded = self.locate(image, expanded_mask, self.logo, **layout)
+            expanded = self.locate(image, expanded_mask, self.logo, supplemental=True, **layout)
             _check_stop(self.stop)
             result, extra = _supplement(result, expanded, row)
             # 单独检索，保证补检框不改变原有批次、得分或品牌归属。
@@ -623,10 +623,16 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
     if model.cross_gallery:
         count = sum("text_hint" in (logo.get("match") or {}) for f in frames for logo in f["logos"])
         if model.cross_gallery.graphics:
-            extra = sum(
-                "graphic_hint" in (logo.get("match") or {}) for f in frames for logo in f["logos"]
+            hints = [
+                match["graphic_hint"]
+                for f in frames
+                for logo in f["logos"]
+                if "graphic_hint" in (match := logo.get("match") or {})
+            ]
+            shapes = sum(h["source_id"].startswith("shape:") for h in hints)
+            limits.append(
+                f"文字参考补充 {len(hints) - shapes} 条图形提示，几何模板补充 {shapes} 条，均未确认、不计时。"
             )
-            limits.append(f"本录像文字参考补充 {extra} 条图形提示，未确认、不计时。")
         limits.append(
             f"跨场文字模式保留 {count} 条独立文字提示。图形和模糊标志可能漏识，复核前不计时。"
         )
@@ -707,6 +713,11 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
             else {}
         ),
         **({"vote_review": model.vote_info} if model.vote_review is not None else {}),
+        **(
+            {"detail_recheck": True}
+            if model.vote_review is not None and config.board_logos.get("detail_recheck")
+            else {}
+        ),
     }
 
 

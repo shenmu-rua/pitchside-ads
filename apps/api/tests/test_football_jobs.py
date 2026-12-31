@@ -182,9 +182,11 @@ def test_vote_choice_requires_explicit_visibility_for_brand_jobs(tmp_path, monke
         svc.close()
 
 
-def test_vote_worker_rechecks_before_publish(tmp_path, monkeypatch):
+@pytest.mark.parametrize("detail", [False, True])
+def test_vote_worker_rechecks_before_publish(tmp_path, monkeypatch, detail, request):
     monkeypatch.setenv("PITCHSIDE_FOOTBALL_VOTE_CHOICE", "private-table.json")
     monkeypatch.setenv("PITCHSIDE_FOOTBALL_BOARD_MIN_RATIO", "0.001")
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_VOTE_DETAIL", "1" if detail else "0")
     models = Models()
     pin = {"choice_sha256": "c" * 64}
     events = []
@@ -221,11 +223,16 @@ def test_vote_worker_rechecks_before_publish(tmp_path, monkeypatch):
     try:
         monkeypatch.delenv("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
         job = svc.submit_file(
-            _image(), filename="input.png", board="a", logo="b", brand="gallery:c"
+            BytesIO(request.getfixturevalue("video")) if detail else _image(),
+            filename="input.avi" if detail else "input.png",
+            board="a",
+            logo="b",
+            brand="gallery:c",
         )
         row = _done(svc, job["id"], status="failed")
         assert events == ["pin", "load", "analysis", "verify"]
         assert row["config"]["vote_review"] == pin
+        assert bool(row["config"].get("board_logos", {}).get("detail_recheck")) is detail
         assert not row["exports"] and row["revision"] == 0
         assert "private-table" not in json.dumps(row)
     finally:

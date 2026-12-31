@@ -100,6 +100,10 @@ def test_discovery_and_optional_dependencies(monkeypatch):
         {"min_coverage": 1.01},
         {"unknown": 5},
         {"edge_recheck": 1},
+        {"detail_recheck": 1},
+        {"detail_min_aspect": True},
+        {"detail_min_aspect": 1.99},
+        {"detail_min_aspect": float("inf")},
         {"context_pixels": True},
         {"context_pixels": -1},
         {"context_pixels": 21, "tile_size": 20},
@@ -108,6 +112,51 @@ def test_discovery_and_optional_dependencies(monkeypatch):
 def test_bad_parameters(options):
     with pytest.raises(ConfigError):
         stage(**options)
+
+
+def test_detail_is_opt_in_supplemental_and_only_on_empty_long_boards(np):
+    image = Image.new("RGB", (100, 60))
+    mask = np.zeros((60, 100), bool)
+    mask[10:30, 10:90] = True
+    detail = stage(detail_recheck=True)
+    expected = ((10, 10, 90, 30),)
+    assert stage()(image, mask, Predictor([]), supplemental=True).tiles == expected
+    assert detail(image, mask, Predictor([])).tiles == expected
+    found = detail(image, mask, Predictor([box(10, 3, 30, 16)]), supplemental=True)
+    assert found.tiles == expected and found.candidates[0].patch is not None
+    small = mask.copy()
+    small[:, 50:] = False
+    assert len(detail(image, small, Predictor([]), supplemental=True).tiles) == 1
+
+
+def test_detail_view_mapping_duplicates_and_scoreboard(np):
+    image = Image.new("RGB", (100, 60))
+    mask = np.zeros((60, 100), bool)
+    mask[10:30, 10:90] = True
+    p = Predictor(
+        [],
+        [box(24, 8, 36, 23), box(0, 0, 8, 4)],
+        [box(4, 8, 16, 23, score=0.8), box(1, 8, 40, 20)],
+        [box(10, 6, 30, 21)],
+    )
+    result = stage(detail_recheck=True, edge_review=True)(
+        image, mask, p, supplemental=True, excluded_rect=(55, 0, 90, 60)
+    )
+    assert result.tiles == ((10, 10, 90, 30), (10, 5, 50, 35), (30, 5, 70, 35), (50, 5, 90, 35))
+    candidate, duplicate = result.candidates
+    assert candidate.patch.size == (12, 15) and candidate.tile_index == 1
+    assert candidate.quad == tuple(box(34, 13, 46, 28)["quad"])
+    assert duplicate.patch is None and duplicate.reasons == ("duplicate",)
+
+
+def test_detail_budget_respects_vertical_clipping_and_skipped_tiles(np):
+    mask = np.ones((80, 20), bool)
+    p = Predictor([], [], [])
+    result = stage(detail_recheck=True, max_tiles=3)(
+        Image.new("RGB", (20, 80)), mask, p, supplemental=True
+    )
+    assert result.tiles == ((0, 0, 20, 80), (0, 0, 20, 40), (0, 20, 20, 60))
+    assert result.skipped_tiles == 1
 
 
 def test_context_is_clipped_and_centers_remain_in_original_window(np):

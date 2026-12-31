@@ -1,4 +1,4 @@
-"""Use only exact text anchors from the current recording, never a previous prediction."""
+"""Match against exact text anchors in this recording and optional fixed geometric templates."""
 
 from pitchside_ads.common.errors import ConfigError
 from pitchside_ads.football.export_verify import graphic_anchors, graphic_choice, graphic_policy
@@ -20,13 +20,19 @@ def _signature(image):
 
 @STAGES.register(
     "graphic-hints",
-    description="从本录像文字证据匹配图形候选",
+    description="从本录像文字证据或独立几何模板匹配图形候选",
     requires=("numpy", "cv2"),
     extra="infer",
 )
 class GraphicHints:
     def __init__(
-        self, *, min_similarity: float, min_margin: float, max_chroma: float, max_anchors: int
+        self,
+        *,
+        min_similarity: float,
+        min_margin: float,
+        max_chroma: float,
+        max_anchors: int,
+        shapes: list | None = None,
     ):
         try:
             self.policy = graphic_policy(
@@ -35,6 +41,7 @@ class GraphicHints:
                     min_margin=min_margin,
                     max_chroma=max_chroma,
                     max_anchors=max_anchors,
+                    **({"shapes": shapes} if shapes is not None else {}),
                 )
             )
         except ValueError as exc:
@@ -75,7 +82,7 @@ class GraphicHints:
     def __call__(self, frames, *, check):
         anchors = graphic_anchors(frames, self.policy["max_anchors"])
         try:
-            if not anchors:
+            if not anchors and not self.policy.get("shapes"):
                 return
             for match, codes in self.pending:
                 check()

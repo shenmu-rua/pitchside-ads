@@ -29,6 +29,7 @@
     "mengniu": [],
     "qatar-energy": []
   },
+  "exclude_words": ["fifa", "fifacom", "fifaworldcup", "uefa", "uefacom"],
   "graphics": {
     "min_similarity": 0.73,
     "min_margin": 0.04,

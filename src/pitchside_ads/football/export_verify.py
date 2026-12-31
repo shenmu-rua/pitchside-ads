@@ -341,14 +341,36 @@ def _vote_summary(value):
 def graphic_policy(params):
     check(
         type(params) is dict
-        and set(params) == {"min_similarity", "min_margin", "max_chroma", "max_anchors"}
+        and set(params) - {"shapes"}
+        == {"min_similarity", "min_margin", "max_chroma", "max_anchors"}
         and _number(params["min_similarity"], hi=1) > 0
         and _number(params["min_margin"], hi=1) > 0
         and _number(params["max_chroma"], hi=1) >= 0
         and 1 <= _count(params["max_anchors"]) <= 256,
         "图形匹配参数无效",
     )
+    if "shapes" in params:
+        shape_anchors(params["shapes"])
     return params
+
+
+def shape_anchors(shapes):
+    check(type(shapes) is list and 1 <= len(shapes) <= 64, "图形模板数量无效")
+    anchors = []
+    seen = set()
+    for i, row in enumerate(shapes):
+        check(
+            type(row) is dict
+            and set(row) == {"brand_id", "code"}
+            and isinstance(row["brand_id"], str)
+            and row["brand_id"].strip(),
+            "模板品牌无效",
+        )
+        signature = _signature(row["code"])
+        check(signature not in seen, "模板指纹重复")
+        seen.add(signature)
+        anchors.append((f"shape:{i}", row["brand_id"], signature))
+    return anchors
 
 
 def _signature(code):
@@ -373,6 +395,16 @@ def graphic_anchors(frames, limit):
 
 def graphic_choice(codes, anchors, policy):
     """Recompute the nearest distinct brands from the recorded binary descriptors."""
+    dynamic = _graphic_choice(codes, anchors, policy)
+    if "shapes" not in policy:
+        return dynamic
+    static = _graphic_choice(codes, shape_anchors(policy["shapes"]), policy)
+    if dynamic and static and dynamic["brand_id"] != static["brand_id"]:
+        return None
+    return dynamic or static
+
+
+def _graphic_choice(codes, anchors, policy):
     check(type(codes) is list and len(codes) == 8, "图形视图缺失")
     views = [_signature(code) for code in codes]
     rgb = views[0][2]
@@ -409,7 +441,7 @@ def text_lexicon(params):
     """Reject ambiguous normalized aliases before reading any frame."""
     check(
         type(params) is dict
-        and set(params) - {"graphics"}
+        and set(params) - {"graphics", "exclude_words"}
         == {"aliases", "gallery_sha256", "sha256", "min_exact", "min_length"}
         and all(
             isinstance(params[k], str) and DIGEST.fullmatch(params[k])
@@ -423,6 +455,10 @@ def text_lexicon(params):
     )
     if "graphics" in params:
         graphic_policy(params["graphics"])
+        check(
+            all(s["brand_id"] in params["aliases"] for s in params["graphics"].get("shapes", [])),
+            "模板品牌不在图库中",
+        )
     result = {}
     for brand, aliases in params["aliases"].items():
         check(type(aliases) is list and len(aliases) <= 32, "品牌别名列表无效")
@@ -435,10 +471,31 @@ def text_lexicon(params):
             if len(key) >= params["min_length"]:
                 check(result.setdefault(key, brand) == brand, "归一化品牌别名冲突")
     check(result, "没有可用的文字品牌")
+    if "exclude_words" in params:
+        excluded = params["exclude_words"]
+        check(
+            type(excluded) is list
+            and 1 <= len(excluded) <= 64
+            and all(
+                isinstance(w, str)
+                and w.isalnum()
+                and w == w.lower()
+                and 3 <= len(w) <= 64
+                and w not in result
+                for w in excluded
+            )
+            and len(set(excluded)) == len(excluded),
+            "排除词无效或与品牌重叠",
+        )
     return result
 
 
 def check_vote_config(config, summary):
+    check(
+        config.get("board_logos", {}).get("detail_recheck", False)
+        is summary.get("detail_recheck", False),
+        "细节补检配置不符",
+    )
     check(config.get("cross_gallery") == summary.get("cross_gallery"), "跨场文字配置不符")
     check(config.get("ocr") == summary.get("ocr"), "OCR 配置不符")
     check(config.get("temporal") == summary.get("temporal"), "跨帧配置不符")
@@ -496,6 +553,9 @@ def summary_record(data):
     }
     if "vote_review" in data:
         result["vote_review"] = _vote_summary(data["vote_review"])
+    if "detail_recheck" in data:
+        check("vote_review" in data and data["detail_recheck"] is True, "细节补检缺少投票来源")
+        result["detail_recheck"] = True
     if "cross_gallery" in data:
         text_lexicon(data["cross_gallery"])
         check("ocr" not in data and "temporal" not in data, "跨场拒识不允许叠加其他提示")
@@ -1087,6 +1147,17 @@ def _check_trace(facts):
                 )
             if "graphic_anchor" in match:
                 check(graphics and "text_hint" in match, "缺少图形参考配置")
+            if "excluded_text" in match:
+                blocked = match["excluded_text"]
+                check(
+                    cross
+                    and type(blocked) is dict
+                    and set(blocked) == {"word", "score"}
+                    and blocked["word"] in cross.get("exclude_words", [])
+                    and _number(blocked["score"], hi=1) >= cross["min_exact"]
+                    and not {"text_hint", "graphic_hint", "graphic_anchor"}.intersection(match),
+                    "排除词与品牌提示冲突",
+                )
             if "graphic_hint" in match:
                 graphic = match["graphic_hint"]
                 check(

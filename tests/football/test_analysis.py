@@ -234,6 +234,34 @@ def test_vote_without_primary_candidate_never_creates_exposure(tmp_path):
     assert result.report["unknown_ms"] == 500
 
 
+def test_vote_detail_only_matches_never_create_billable_exposure(tmp_path):
+    class DetailLogo(Logo):
+        def predict(self, image, size):
+            self.calls += 1
+            if size == (44, 36) and self.calls == 5:
+                return [{"quad": [5, 8, 25, 8, 25, 24, 5, 24], "score": 0.93}]
+            return []
+
+    result = _run(
+        tmp_path,
+        board=NarrowBoard(),
+        logo=DetailLogo(),
+        gallery=Gallery(MATCH),
+        config=VOTE_CONFIG | {"board_logos": {"detail_recheck": True}},
+        vote_review=Vote(),
+    )
+    _roundtrip(result)
+    row = result.frames[0]
+    assert row["vote_review"]["primary_logos"] == 0 and row["vote_review"]["added"] == 1
+    (extra,) = row["logos"]
+    assert extra["tile_index"] == 4 and extra["review_reason"] == "board_vote"
+    assert extra["match"]["reason"] == "vote_review"
+    assert extra["vote_coverage"] == 1 and extra["coverage"] == 0
+    assert extra["brand_id"] is extra["match"]["brand_id"] is None
+    assert not row["tracks"] and not result.report["brands"]
+    assert result.report["unknown_ms"] == 500
+
+
 def test_vote_skip_invisible_and_reject_invalid_payload(tmp_path):
     vote = Vote()
     args = dict(logo=Logo(), gallery=Gallery(MATCH), config=VOTE_CONFIG, vote_review=vote)

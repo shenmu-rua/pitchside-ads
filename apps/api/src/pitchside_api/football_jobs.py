@@ -153,6 +153,7 @@ class FootballJobs(FootballReports):
         self._evidence = max_evidence_bytes
         self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
         self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
+        self._vote_detail = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_DETAIL") == "1"
         self._vote_choice = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_CHOICE")
         ocr = os.environ.get("PITCHSIDE_FOOTBALL_OCR")
         self._ocr = load_ocr(ocr) if ocr is not None else None
@@ -324,6 +325,8 @@ class FootballJobs(FootballReports):
             if not self._visibility:
                 raise ApiError(400, "追加复核需要服务明确设置栏面最低占比")
             config["vote_review"] = self.models.vote_snapshot(config["models"], self._vote_choice)
+            if self._vote_detail and kind == "file":
+                config.setdefault("board_logos", {})["detail_recheck"] = True
         folder = job_dir(self.root, job_id)
         with self._changed:
             self._available()

@@ -1,0 +1,79 @@
+{
+  "gallery_sha256": "740f54437d8c28910a9d1eb65fa12f23a008756858d901426347bc53134afb56",
+  "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
+  "min_exact": 0.8,
+  "min_length": 4,
+  "aliases": {
+    "crypto.com": [
+      "Crypto.com"
+    ],
+    "byjus": [],
+    "vivo": [],
+    "qatar-airways": [
+      "Qatar Airways"
+    ],
+    "budweiser": [],
+    "hisense": [],
+    "hyundai": [],
+    "coca-cola": [],
+    "adidas": [],
+    "visa": [],
+    "kia": [
+      "Kia Motors"
+    ],
+    "mcdonalds": [],
+    "wanda": [
+      "万达Wanda",
+      "Wanda万达"
+    ],
+    "mengniu": [],
+    "qatar-energy": []
+  },
+  "graphics": {
+    "min_similarity": 0.73,
+    "min_margin": 0.04,
+    "max_chroma": 0.18,
+    "max_anchors": 128,
+    "shapes": [
+      {
+        "brand_id": "adidas",
+        "code": "0000800007c00017c000fbe0067df01f7cf80e1c707fffff7fffff7fffff000f00003f0001ee0007c7007dc30078e180f06180c00000c00000c000007e7e82"
+      },
+      {
+        "brand_id": "adidas",
+        "code": "0001800007c00037e000fbf00efdf01f7ef80f3ef8000000000000000000000f00003f0001ee0007c7007dc30078e1807061800000000000000000004f4f55"
+      },
+      {
+        "brand_id": "mcdonalds",
+        "code": "e00003e11003e3f803e7fc03e7fc03e7fc03effc03eefc03eeec03e4400306400f0e600f0e600f1f800f1d900f19900f19900f19980f19980f19900fc2663c"
+      },
+      {
+        "brand_id": "mcdonalds",
+        "code": "e00003e31803e7fc03effe03fdfe03fce603fce703fce703f8e303f840030c600f1c700f1c700f1b880f13880f338c0f338c0f338c0f338c0f038c0fc36a3e"
+      },
+      {
+        "brand_id": "mcdonalds",
+        "code": "e00003e06403e0fe03e1ff03e1ff03e1ff03e1ff03e1fb83e1bb03e0900301880f03980f07980f07e00f07640f07660f0f660f0f660f0f660f0f660fc2693d"
+      },
+      {
+        "brand_id": "mcdonalds",
+        "code": "e00003e0c203e1ff03e3ff83e3bd83e33dc3e738c3e738c3e718c3e20003039c0f079c0f0f9c0f0e620f0e630f0c630f1c630f1c630f1c630f0c630fc36d3f"
+      },
+      {
+        "brand_id": "mcdonalds",
+        "code": "e00003e00903e03fc3e03fc3e03fc3e07fe3e07fe3e077e3e07663e0200300720f00f20f00f20f01fc0f01ec8f01cc8f01cc8f01cc8f01cc8f01cc8fc26d3e"
+      },
+      {
+        "brand_id": "mcdonalds",
+        "code": "e00003e01083e07fe3e07fe3e0ef73e0ef33e0c733e0c633e0c633e0000300e30f01e30f03e30f03d88f039cc7079cc7079ce7071ce7071ce7071ce7c4713f"
+      }
+    ]
+  },
+  "exclude_words": [
+    "fifa",
+    "fifacom",
+    "fifaworldcup",
+    "uefa",
+    "uefacom"
+  ]
+}
