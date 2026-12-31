@@ -23,6 +23,40 @@ pub struct Logo {
 }
 
 impl Logo {
+    pub fn excluded_word(&self) -> Option<&str> {
+        let m = self.recognition.as_ref()?;
+        let word = m["excluded_text"]["word"].as_str()?;
+        let score = m["excluded_text"]["score"].as_f64()?;
+        if self.withheld_message().is_none()
+            || !(0.0..=1.0).contains(&score)
+            || !(3..=64).contains(&word.chars().count())
+            || !word.chars().all(char::is_alphanumeric)
+            || [
+                "text_hint",
+                "ocr",
+                "temporal",
+                "graphic_hint",
+                "graphic_anchor",
+            ]
+            .iter()
+            .any(|k| !m[*k].is_null())
+        {
+            return None;
+        }
+        Some(word)
+    }
+
+    pub fn suggested_brand(&self) -> Option<&str> {
+        if self.brand_id.is_some() || self.excluded_word().is_some() {
+            return None;
+        }
+        if let Some((name, _, _)) = self.graphic() {
+            return Some(name);
+        }
+        self.text_message()?;
+        self.recognition.as_ref()?["text_hint"]["brand_id"].as_str()
+    }
+
     pub fn graphic(&self) -> Option<(&str, &str, f64)> {
         let m = self.recognition.as_ref()?;
         let hint = &m["graphic_hint"];
@@ -47,6 +81,11 @@ impl Logo {
 
     pub fn graphic_message(&self) -> Option<String> {
         let (name, source, score) = self.graphic()?;
+        if let Some(index) = source.strip_prefix("shape:") {
+            return Some(format!(
+                "几何模板 {index} · {name} · 相似度 {score:.2} · 待复核，不计时"
+            ));
+        }
         Some(format!(
             "图形相似 · {name} · {score:.2} · 文字来源 {source} · 待复核，不计时"
         ))
@@ -136,6 +175,10 @@ impl Logo {
 
     fn valid_origin(&self) -> bool {
         let matched = self.recognition.as_ref();
+        if matched.is_some_and(|m| !m["excluded_text"].is_null()) && self.excluded_word().is_none()
+        {
+            return false;
+        }
         if matched.is_some_and(|m| !m["graphic_hint"].is_null()) && self.graphic().is_none() {
             return false;
         }
@@ -247,8 +290,11 @@ pub fn parse_timecode(code: &str) -> Option<u64> {
 #[derive(Debug)]
 pub struct Timeline {
     frames: Vec<Sample>,
-    supplemental_frames: Vec<usize>,
-    graphic_frames: Vec<usize>,
+    supplemental_frames: Box<[usize]>,
+    graphic_frames: Box<[usize]>,
+    review_frames: Box<[usize]>,
+    gap_starts: Box<[u64]>,
+    has_event_words: bool,
     anchors: BTreeMap<String, u64>,
     full: Range<u64>,
     viewport: Range<u64>,
@@ -323,7 +369,11 @@ impl Timeline {
         let mut graphic_frames = Vec::new();
         for (i, f) in frames.iter().enumerate() {
             for (name, id, _) in f.logos.iter().filter_map(Logo::graphic) {
-                if sources.get(id).and_then(|v| v.1) != Some(name) {
+                let template = id
+                    .strip_prefix("shape:")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .is_some_and(|i| i < 64 && id == format!("shape:{i}"));
+                if !template && sources.get(id).and_then(|v| v.1) != Some(name) {
                     return Err("图形提示与原始文字来源不符".into());
                 }
                 if graphic_frames.last() != Some(&i) {
@@ -332,7 +382,19 @@ impl Timeline {
             }
         }
         Ok(Self {
-            graphic_frames,
+            graphic_frames: graphic_frames.into_boxed_slice(),
+            review_frames: frames
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| f.needs_review().then_some(i))
+                .collect(),
+            gap_starts: frames
+                .windows(2)
+                .filter_map(|ab| (ab[0].end_ms < ab[1].start_ms).then_some(ab[0].end_ms))
+                .collect(),
+            has_event_words: frames
+                .iter()
+                .any(|row| row.logos.iter().any(|l| l.excluded_word().is_some())),
             anchors: sources.into_iter().map(|(id, (ms, _))| (id, ms)).collect(),
             supplemental_frames: frames
                 .iter()
@@ -366,11 +428,27 @@ impl Timeline {
     pub fn graphic_count(&self) -> usize {
         self.graphic_frames.len()
     }
+    pub fn has_event_words(&self) -> bool {
+        self.has_event_words
+    }
     pub fn graphic_source(&self, id: &str) -> Option<u64> {
         self.anchors.get(id).copied()
     }
     pub fn adjacent_graphic(&self, forward: bool) -> Option<u64> {
         self.adjacent(&self.graphic_frames, forward)
+    }
+    pub fn adjacent_review(&self, forward: bool) -> Option<u64> {
+        self.adjacent(&self.review_frames, forward)
+    }
+    pub fn adjacent_gap(&self, forward: bool) -> Option<u64> {
+        let index = if forward {
+            self.gap_starts.partition_point(|&at| at <= self.cursor)
+        } else {
+            self.gap_starts
+                .partition_point(|&at| at < self.cursor)
+                .checked_sub(1)?
+        };
+        self.gap_starts.get(index).copied()
     }
     fn adjacent(&self, ids: &[usize], forward: bool) -> Option<u64> {
         let index = if forward {
@@ -650,6 +728,40 @@ mod tests {
     }
 
     #[test]
+    fn event_exclusions_and_templates_have_distinct_review_actions() {
+        let mut row = sample(1, 100, 210);
+        let mut logo:Logo=serde_json::from_value(serde_json::json!({"id":"a","score":0.8,"coverage":0.9,"reasons":[],
+        "quad":[0,0,20,0,20,10,0,10],"match":{"withheld":"low_score","excluded_text":{"word":"fifa","score":0.99}}})).unwrap();
+        assert_eq!(logo.excluded_word(), Some("fifa"));
+        assert_eq!(logo.suggested_brand(), None);
+        row.logos.push(logo.clone());
+        let m = logo.recognition.as_mut().unwrap();
+        m["graphic_hint"] = serde_json::json!({"brand_id":"adidas","source_id":"shape:1","similarity":0.83,"margin":0.2});
+        assert!(!logo.valid_origin());
+        logo.recognition.as_mut().unwrap()["excluded_text"] = Value::Null;
+        logo.id = "b".into();
+        assert_eq!(logo.suggested_brand(), Some("adidas"));
+        assert!(logo.graphic_message().unwrap().contains("几何模板"));
+        row.logos.push(logo);
+        let t = Timeline::new(vec![row], false).unwrap();
+        assert!(t.has_event_words());
+        assert_eq!(t.graphic_count(), 1);
+        assert_eq!(t.graphic_source("shape:1"), None);
+    }
+    #[test]
+    fn jump_targets_use_source_boundaries_in_variable_duration_video() {
+        let mut t = video();
+        assert_eq!(t.adjacent_gap(false), None);
+        assert_eq!(t.adjacent_gap(true), Some(880));
+        t.seek(880);
+        assert!(t.current().is_none());
+        assert_eq!(t.adjacent_gap(true), None);
+        t.seek(2000);
+        assert_eq!(t.adjacent_gap(false), Some(880));
+        assert_eq!(t.adjacent_review(false), None);
+        assert_eq!(t.adjacent_review(true), None);
+    }
+    #[test]
     fn graphic_navigation_requires_a_matching_text_source() {
         let mut a = sample(1, 10, 100);
         let mut b = sample(4, 200, 300);
@@ -663,7 +775,9 @@ mod tests {
         assert!(Timeline::new(vec![b.clone()], false).is_err());
         let mut t = Timeline::new(vec![a.clone(), b.clone()], false).unwrap();
         assert_eq!(t.adjacent_graphic(true), Some(200));
+        assert_eq!(t.adjacent_review(true), Some(200));
         t.seek(200);
+        assert_eq!(t.adjacent_review(false), Some(10));
         assert_eq!(t.adjacent_graphic(false), None);
         assert_eq!(t.graphic_source("a"), Some(10));
         b.logos[0].recognition.as_mut().unwrap()["graphic_hint"]["brand_id"] = Value::from("other");

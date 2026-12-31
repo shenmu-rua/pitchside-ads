@@ -1,5 +1,28 @@
 use super::*;
 
+/// Keep only open disputes explicitly tied to a candidate on this recording.
+pub(super) fn dispute_spans(t: &Timeline, rows: &[serde_json::Value]) -> Vec<(u64, u64, u64)> {
+    let mut by_id = std::collections::BTreeMap::<&str, Vec<u64>>::new();
+    for row in rows {
+        if row.get("resolution").is_some_and(|v| v.is_null())
+            && let (Some(id), Some(n)) = (row["candidate_id"].as_str(), row["dispute_id"].as_u64())
+        {
+            by_id.entry(id).or_default().push(n);
+        }
+    }
+    let mut spans = Vec::new();
+    if !by_id.is_empty() {
+        for f in t.frames() {
+            for logo in &f.logos {
+                if let Some(ids) = by_id.get(logo.id.as_str()) {
+                    spans.extend(ids.iter().map(|id| (f.start_ms, f.end_ms, *id)));
+                }
+            }
+        }
+    }
+    spans
+}
+
 #[derive(Clone, Copy, Default)]
 struct Column {
     area: f32,
@@ -93,7 +116,13 @@ fn play(ui: &mut Ui, t: &mut Timeline) -> bool {
     }
     clicked
 }
-fn transport_controls(ui: &mut Ui, t: &mut Timeline, input: &mut String, error: &mut bool) {
+fn transport_controls(
+    ui: &mut Ui,
+    t: &mut Timeline,
+    input: &mut String,
+    error: &mut bool,
+    disputes: &[(u64, u64, u64)],
+) {
     let width = ui.available_width();
     ui.horizontal(|ui| {
         ui.spacing_mut().button_padding = vec2(6., 3.);
@@ -146,6 +175,36 @@ fn transport_controls(ui: &mut Ui, t: &mut Timeline, input: &mut String, error: 
                 AQUA,
             ));
             ui.label(text("仅改变查看范围，不修改统计与交付。", 11., DIM));
+            for (label, target) in [
+                ("上一原始待核帧    J", t.adjacent_review(false)),
+                ("下一原始待核帧    K", t.adjacent_review(true)),
+                ("前一断档起点", t.adjacent_gap(false)),
+                ("后一断档起点", t.adjacent_gap(true)),
+            ] {
+                if ui
+                    .add_enabled(target.is_some(), egui::Button::new(label))
+                    .clicked()
+                    && let Some(ms) = target
+                {
+                    t.seek(ms);
+                    ui.close_menu();
+                }
+            }
+            ui.separator();
+            if !disputes.is_empty() {
+                ui.menu_button("未结争议", |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height(210.)
+                        .show(ui, |ui| {
+                            for &(start, _, id) in disputes {
+                                if ui.button(format!("#{id}   {}", timecode(start))).clicked() {
+                                    t.seek(start);
+                                    ui.close_menu();
+                                }
+                            }
+                        });
+                });
+            }
             if ui.button("适配所选区间").clicked() {
                 t.fit_range();
                 ui.close_menu();
@@ -454,7 +513,13 @@ impl Review {
     pub(super) fn transport(&mut self, ui: &mut Ui, client: &Client) {
         let t = self.monitor.timeline.as_mut().unwrap();
         let start = t.cursor();
-        transport_controls(ui, t, &mut self.time_input, &mut self.time_error);
+        transport_controls(
+            ui,
+            t,
+            &mut self.time_input,
+            &mut self.time_error,
+            &self.disputes,
+        );
         if t.playing && self.mode == Mode::Source {
             self.mode = Mode::Overlay;
         }
@@ -500,7 +565,16 @@ impl Review {
                     }
                     None => "采样缺口".into(),
                 };
-                seek.on_hover_text(format!("{}\n{status}\n拖动定位，滚轮缩放", timecode(ms)));
+                let mut extra = String::new();
+                for &(a, b, id) in &self.disputes {
+                    if (a..b).contains(&ms) {
+                        extra.push_str(&format!("   未结争议 #{id}"));
+                    }
+                }
+                seek.on_hover_text(format!(
+                    "{}\n{status}{extra}\n拖动定位，滚轮缩放",
+                    timecode(ms)
+                ));
             }
         }
         if t.cursor() != start {
@@ -508,12 +582,17 @@ impl Review {
         }
         let nav = Rect::from_min_max(pos2(tracks.left(), tracks.bottom() + 5.), r.max);
         mini(ui, t, nav, &mut self.drag_window);
-        let film = if tracks.height() >= 103. {
-            ((tracks.height() - 68.) * 0.85).clamp(30., 69.)
+        let lane = if !self.disputes.is_empty() && tracks.height() >= 78. {
+            15.
         } else {
             0.
         };
-        let chart = Rect::from_min_max(tracks.min, tracks.max - vec2(0., film));
+        let film = if tracks.height() - lane >= 103. {
+            ((tracks.height() - lane - 68.) * 0.85).clamp(30., 69.)
+        } else {
+            0.
+        };
+        let chart = Rect::from_min_max(tracks.min, tracks.max - vec2(0., film + lane));
         let p = ui.painter_at(r);
         for (y, label, c) in [
             (chart.top() + 6., "时间码", DIM),
@@ -531,9 +610,37 @@ impl Review {
         }
         let q = ui.painter_at(tracks);
         draw_track(&q, chart, t);
+        if lane > 0. {
+            let tint = Color32::from_rgb(255, 134, 126);
+            let y = chart.bottom() + lane / 2.;
+            p.text(
+                pos2(r.left() + 2., y),
+                Align2::LEFT_CENTER,
+                "V4   争议",
+                FontId::proportional(11.),
+                tint,
+            );
+            q.rect_filled(
+                Rect::from_min_max(pos2(chart.left(), y - 4.), pos2(chart.right(), y + 4.)),
+                0.,
+                BASE,
+            );
+            let view = t.view();
+            for &(a, b, _) in &self.disputes {
+                if b <= view.start || a >= view.end {
+                    continue;
+                }
+                let x = |ms| chart.left() + t.fraction(ms).clamp(0., 1.) * chart.width();
+                q.rect_filled(
+                    Rect::from_min_max(pos2(x(a), y - 4.), pos2((x(a) + 2.).max(x(b)), y + 4.)),
+                    0.,
+                    tint,
+                );
+            }
+        }
         if film > 0. {
             p.text(
-                pos2(r.left() + 2., chart.bottom() + film / 2.),
+                pos2(r.left() + 2., chart.bottom() + lane + film / 2.),
                 Align2::LEFT_CENTER,
                 "抽样预览",
                 FontId::proportional(11.),
@@ -559,7 +666,7 @@ impl Review {
             if film > 0. {
                 thumbs(
                     &q,
-                    Rect::from_min_max(chart.left_bottom() + vec2(0., 4.), tracks.max),
+                    Rect::from_min_max(chart.left_bottom() + vec2(0., 4. + lane), tracks.max),
                     &mut self.monitor,
                     client,
                     ui.ctx(),
@@ -579,6 +686,21 @@ mod tests {
             "cut_id":1,"width":10,"height":10,"board_visible":true,"area_ratio":ratio,"board_pixels":1,
             "brand_status":"no_logo_model","logo_status":"no_model","logos":[]
         })).unwrap()
+    }
+    #[test]
+    fn disputes_use_exact_candidate_intervals_and_ignore_closed_or_unbound_records() {
+        let mut row = sample(150, 220, 0.4);
+        row.logos.push(serde_json::from_value(serde_json::json!({"id":"c","score":0.8,"coverage":0.9,"reasons":[],"quad":[0,0,5,0,5,3,0,3]})).unwrap());
+        let t = Timeline::new(vec![sample(0, 100, 0.3), row], false).unwrap();
+        let rows = serde_json::json!([
+            {"dispute_id":1,"candidate_id":"unknown","resolution":null},
+            {"dispute_id":2,"candidate_id":"c","resolution":"corrected"},
+            {"dispute_id":3,"candidate_id":"c","resolution":null},
+            {"dispute_id":4,"resolution":null}]);
+        assert_eq!(
+            dispute_spans(&t, rows.as_array().unwrap()),
+            vec![(150, 220, 3)]
+        );
     }
     #[test]
     fn chart_distinguishes_absent_frames_missing_evidence_and_peaks() {

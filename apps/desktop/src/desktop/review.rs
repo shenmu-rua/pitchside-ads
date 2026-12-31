@@ -56,6 +56,8 @@ pub(super) struct Review {
     show_info: bool,
     drag_window: Option<u64>,
     graphic_return: Option<u64>,
+    dispute_key: Option<(u64, u64)>,
+    disputes: Vec<(u64, u64, u64)>,
 }
 impl Default for Review {
     fn default() -> Self {
@@ -74,6 +76,8 @@ impl Default for Review {
             show_info: true,
             drag_window: None,
             graphic_return: None,
+            dispute_key: None,
+            disputes: Vec::new(),
         }
     }
 }
@@ -158,6 +162,14 @@ impl Review {
             }
             if key(Hotkey::ArrowRight) {
                 t.step(true)
+            }
+            for (shortcut, forward) in [(Hotkey::J, false), (Hotkey::K, true)] {
+                if key(shortcut)
+                    && let Some(target) = t.adjacent_review(forward)
+                {
+                    t.seek(target);
+                    self.mode = Mode::Overlay;
+                }
             }
             if key(Hotkey::Home) {
                 t.seek(t.full().start)
@@ -401,7 +413,13 @@ fn logo_info(ui: &mut Ui, row: &Sample, open: &mut Option<String>, allow: bool) 
             {
                 ui.label(text(hint, 12., GOLD).strong());
             }
-            if let Some(message) = logo.withheld_message() {
+            if let Some(word) = logo.excluded_word() {
+                ui.label(text(
+                    format!("赛事文字 · {word} · 已阻止品牌提示"),
+                    12.,
+                    AQUA,
+                ));
+            } else if let Some(message) = logo.withheld_message() {
                 ui.label(text(message, 12., GOLD));
             } else if let Some(hint) = logo
                 .recognition
@@ -472,6 +490,18 @@ impl Desktop {
         };
         if t.is_still() {
             return;
+        }
+        let acceptance = self
+            .work
+            .acceptance
+            .as_ref()
+            .filter(|a| a.job_id == d.job.id && a.revision == d.job.revision);
+        let key = acceptance.map(|a| (a.revision, a.seq));
+        if r.dispute_key != key {
+            r.disputes = acceptance
+                .map(|a| transport::dispute_spans(t, &a.disputes))
+                .unwrap_or_default();
+            r.dispute_key = key;
         }
         let h = ctx.available_rect().height();
         let height = (h * 0.29).clamp(136., 248.);

@@ -19,6 +19,7 @@ pub(super) struct Selection {
     only_unknown: bool,
     only_supplemental: bool,
     only_graphic: bool,
+    only_event: bool,
     editor: Option<Zone>,
     times: Vec<(String, Duration)>,
     zoomed: bool,
@@ -33,6 +34,7 @@ impl Selection {
             self.only_unknown = false;
             self.only_supplemental = false;
             self.only_graphic = false;
+            self.only_event = false;
             self.pos = n;
         }
     }
@@ -47,7 +49,7 @@ impl Selection {
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     TextEdit::singleline(&mut self.filter)
-                        .hint_text("编号、原品牌或图形提示")
+                        .hint_text("编号、品牌提示或赛事词")
                         .desired_width(174.)
                         .char_limit(200),
                 );
@@ -56,15 +58,30 @@ impl Selection {
                     ui.checkbox(&mut self.only_supplemental, "仅补检")
                         .on_hover_text("按原始来源筛选，已复核的补检候选也会保留");
                 }
-                if self.only_graphic || timeline.is_some_and(|t| t.graphic_count() > 0) {
-                    ui.checkbox(&mut self.only_graphic, "仅图形提示")
-                        .on_hover_text("只筛选原始提示，复核后仍可定位");
+                if (self.only_graphic || timeline.is_some_and(|t| t.graphic_count() > 0))
+                    && ui
+                        .checkbox(&mut self.only_graphic, "仅图形提示")
+                        .on_hover_text("只筛选原始提示，复核后仍可定位")
+                        .changed()
+                    && self.only_graphic
+                {
+                    self.only_event = false;
+                }
+                if (self.only_event || timeline.is_some_and(|t| t.has_event_words()))
+                    && ui
+                        .checkbox(&mut self.only_event, "仅赛事文字")
+                        .on_hover_text("查看被排除的文字，核对是否存在误拒识")
+                        .changed()
+                    && self.only_event
+                {
+                    self.only_graphic = false;
                 }
                 if ui.small_button("清除筛选").clicked() {
                     self.filter.clear();
                     self.only_unknown = false;
                     self.only_supplemental = false;
                     self.only_graphic = false;
+                    self.only_event = false;
                 }
                 let hit = cursor.and_then(|at| at_cursor(cues, at));
                 if ui
@@ -80,15 +97,19 @@ impl Selection {
             });
         });
         let filter = self.filter.trim();
+        let normalized = filter.to_lowercase();
         let keep = |c: &Cue| {
             let logo = || timeline.and_then(|t| c.source(t)).map(|(_, _, logo)| logo);
             let graphic = || logo().and_then(|l| l.graphic());
             (!self.only_unknown || c.brand.is_none())
                 && (!self.only_supplemental || logo().is_some_and(|l| l.supplemental()))
                 && (!self.only_graphic || graphic().is_some())
+                && (!self.only_event || logo().and_then(|l| l.excluded_word()).is_some())
                 && (filter.is_empty()
                     || c.id.contains(filter)
-                    || graphic().is_some_and(|(name, _, _)| name.contains(filter))
+                    || logo()
+                        .and_then(|l| l.excluded_word().or_else(|| l.suggested_brand()))
+                        .is_some_and(|name| name.contains(&normalized))
                     || c.brand.as_deref().is_some_and(|s| s.contains(filter)))
         };
         let list: Vec<usize> = cues
@@ -272,7 +293,13 @@ fn source(ui: &mut Ui, c: &Cue, mon: &mut Monitor, client: &Client, zoomed: &mut
     {
         ui.label(text(hint, 12., GOLD).strong());
     }
-    if let Some(message) = logo.withheld_message() {
+    if let Some(word) = logo.excluded_word() {
+        ui.label(text(
+            format!("赛事文字 · {word} · 已阻止品牌提示"),
+            12.,
+            AQUA,
+        ));
+    } else if let Some(message) = logo.withheld_message() {
         ui.label(text(message, 12., GOLD));
     }
     if logo.supplemental() {
@@ -384,13 +411,11 @@ impl Session {
             ui.label(text("当前报告缺少此候选，已禁止编辑。", 13., GOLD));
             return;
         };
-        let found = review
-            .monitor
-            .timeline
-            .as_ref()
-            .and_then(|t| cue.source(t))
-            .is_some();
-        let enabled = write && found;
+        let original = review.monitor.timeline.as_ref().and_then(|t| cue.source(t));
+        let enabled = write && original.is_some();
+        let suggestion = original
+            .and_then(|(_, _, l)| l.suggested_brand())
+            .map(str::to_owned);
         let mut left = |ui: &mut Ui, p: &mut Selection, reply: &mut Option<Next>| {
             frame(PANEL, 10, 8).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -431,14 +456,22 @@ impl Session {
         if ui.available_width() >= 777. {
             ui.columns(2, |cols| {
                 left(&mut cols[0], &mut self.picks, reply);
-                self.zone(&mut cols[1], r, &cue, next, enabled);
+                self.zone(&mut cols[1], r, &cue, next, enabled, suggestion.as_deref());
             });
         } else {
             left(ui, &mut self.picks, reply);
-            self.zone(ui, r, &cue, next, enabled);
+            self.zone(ui, r, &cue, next, enabled, suggestion.as_deref());
         }
     }
-    fn zone(&mut self, ui: &mut Ui, r: &Value, c: &Cue, next: Option<usize>, enabled: bool) {
+    fn zone(
+        &mut self,
+        ui: &mut Ui,
+        r: &Value,
+        c: &Cue,
+        next: Option<usize>,
+        enabled: bool,
+        suggestion: Option<&str>,
+    ) {
         let mut change = None;
         let mut del = None;
         let editing = self.picks.editing();
@@ -498,6 +531,18 @@ impl Session {
         let mut apply = false;
         let mut skip = false;
         if let Some(z) = &mut self.picks.editor {
+            if let Some(brand) = suggestion
+                && z.index.is_none()
+                && z.brand.is_empty()
+                && ui
+                    .add_enabled(enabled, egui::Button::new(format!("填入提示品牌 {brand}")))
+                    .on_hover_text("只填入当前编辑框，请核对画面、起止时间和理由后再应用")
+                    .clicked()
+            {
+                z.mode = Action::Identify;
+                z.brand = brand.to_owned();
+                z.asset.clear();
+            }
             ui.add_enabled_ui(enabled, |ui| z.draw(ui, c));
             ui.horizontal_wrapped(|ui| {
                 cancel = ui.button("取消编辑").clicked();
