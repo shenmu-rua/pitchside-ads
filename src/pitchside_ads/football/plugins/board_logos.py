@@ -223,7 +223,20 @@ class BoardLogos:
         detail_min_aspect: float = 3.0,
         context_pixels: int = 0,
         scoreboard: dict | None = None,
+        marks_sha256: str | None = None,
     ) -> None:
+        self.marks = None
+        self.support: set[str] = set()
+        if marks_sha256 is not None:
+            import os
+            from pathlib import Path
+
+            from pitchside_ads.football.mark_search import MarkSearch
+
+            path = os.environ.get("PITCHSIDE_FOOTBALL_MARKS")
+            if not path or not isinstance(marks_sha256, str):
+                raise ConfigError("须配置本机商业标志图库")
+            self.marks = MarkSearch(Path(path), marks_sha256)
         self.scoreboard = None
         if scoreboard is not None:
             if not isinstance(scoreboard, dict):
@@ -332,6 +345,80 @@ class BoardLogos:
         if min(sides) < self.min_side or area < self.min_side * float(max(sides)):
             reasons.append("too_small")
         return LogoCandidate(index, mapped, float(score), coverage, tuple(reasons))
+
+    def _verified_marks(self, image, mask, predictor, windows, resolved, rect, supplemental):
+        import numpy as np
+
+        from pitchside_ads.eval.logo_obb import _quad, quad_iou
+
+        pixels = np.asarray(image)
+        accepted = []
+        names = set()
+        targets = []
+        for index, (tile, board) in enumerate(windows):
+            x, y, r, b = tile
+            if r - x < 2 * (b - y):
+                continue
+            for strength, name, q, strong in self.marks.search(
+                pixels[y:b, x:r], mask[y:b, x:r], self.support
+            ):
+                mapped = tuple(v + tile[k % 2] for k, v in enumerate(q))
+                if rect and _center_in(mapped, rect):
+                    continue
+                targets.append((strength, name, mapped, strong, index, board))
+        # Retain real calibrated OBB scores. A template alone cannot authorize a box.
+        for strength, name, quad, strong, _index, board in sorted(targets, reverse=True):
+            ref = _quad(quad)
+            if any(quad_iou(ref, _quad(c.quad)) > 0.28 for c in accepted):
+                continue
+
+            def agrees(c, ref=ref, compound=strong and strength >= 0.82):
+                if c.reasons:
+                    return False
+                detected = _quad(c.quad)
+                overlap = quad_iou(ref, detected)
+                # An OBB sometimes encloses only the word beside the emblem.
+                return overlap >= 0.65 or (
+                    compound and overlap >= 0.42 and quad_iou(detected, ref, crowd=True) >= 0.88
+                )
+
+            found = next((c for c in resolved if c.patch is not None and agrees(c)), None)
+            if found is None and len(windows) < self.max_tiles:
+                left, t = ref.min(axis=0).astype(int)
+                r, b = ref.max(axis=0).astype(int)
+                pad = max(8, int(b - t))
+                roi = (
+                    max(0, int(left) - pad),
+                    max(0, int(t) - pad),
+                    min(image.width, int(r) + pad),
+                    min(image.height, int(b) + pad),
+                )
+                idx = len(windows)
+                windows.append((roi, board))
+                crop = image.crop(roi)
+                for raw in predictor.predict(crop, crop.size):
+                    c = self._candidate(raw, idx, roi, board, mask)
+                    if agrees(c):
+                        found = c
+                        break
+            if found is not None:
+                # Clip evidence to the independently localized wordmark, never the slogan.
+                tile = windows[found.tile_index][0]
+                local = tuple(v - tile[k % 2] for k, v in enumerate(quad))
+                item = self._candidate(
+                    {"quad": local, "score": found.score}, found.tile_index, tile, board, mask
+                )
+                if not item.reasons:
+                    accepted.append(
+                        replace(
+                            item, patch=_rectify(pixels, ref), review_reason=found.review_reason
+                        )
+                    )
+                    if strong:
+                        names.add(name)
+        if not supplemental:
+            self.support = names
+        return tuple(accepted)
 
     def __call__(
         self,
@@ -467,6 +554,10 @@ class BoardLogos:
                         extra.append(item)
             if extra:
                 resolved += _resolve(image, extra, self.duplicate_iou)
+        if self.marks is not None:
+            resolved = self._verified_marks(
+                image, mask, predictor, windows, resolved, rect, supplemental
+            )
         return LogoFrame(
             tuple(tile for tile, _ in windows),
             resolved,

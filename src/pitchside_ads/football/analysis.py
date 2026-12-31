@@ -355,6 +355,7 @@ class _Pipeline:
             if config.board_visibility is not None
             else None
         )
+        self.previous_mark = None
         self.locate = _stage("board-logos", config.board_logos)
         self.vote_review = vote_review
         if vote_review is not None:
@@ -539,6 +540,14 @@ class _Pipeline:
         if rect:
             row["masked_scoreboard"] = list(rect)
         descriptors = [] if self.temporal or self.ocr else None
+        if self.locate.marks is not None:
+            if (
+                not pixels
+                or self.previous_mark != (sample.cut_id, sample.start_ms)
+                or sample.gap_before_ms
+            ):
+                self.locate.support.clear()
+            self.previous_mark = (sample.cut_id, sample.end_ms)
         candidates, tracks = self._logos(image, mask, row, descriptors)
         if self.ocr:
             matched = (item for item in row["logos"] if item.get("match"))

@@ -151,6 +151,8 @@ class FootballJobs(FootballReports):
         self._max_pending = max_pending
         self._upload = max_upload_bytes
         self._evidence = max_evidence_bytes
+        marks = os.environ.get("PITCHSIDE_FOOTBALL_MARKS")
+        self._marks = hashlib.sha256(Path(marks).read_bytes()).hexdigest() if marks else None
         self._edge_recheck = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_RECHECK") == "1"
         self._edge_review = os.environ.get("PITCHSIDE_FOOTBALL_EDGE_REVIEW") == "1"
         self._vote_detail = os.environ.get("PITCHSIDE_FOOTBALL_VOTE_DETAIL") == "1"
@@ -290,6 +292,8 @@ class FootballJobs(FootballReports):
         }
         if logo and self._edge_recheck:
             config["board_logos"] = {"edge_recheck": True}
+        if logo and self._marks:
+            config.setdefault("board_logos", {})["marks_sha256"] = self._marks
         if logo and brand and self._edge_review:
             config.setdefault("board_logos", {})["edge_review"] = True
         if (

@@ -444,3 +444,51 @@ def test_predictor_failure_is_not_a_blank_frame(np):
 
     with pytest.raises(RuntimeError, match="预测失败"):
         stage()(Image.new("RGB", (16, 16)), np.ones((16, 16), bool), Broken())
+
+
+@pytest.mark.parametrize("offset", [39, 40])
+def test_template_gate_requires_a_real_obb_and_keeps_name_only(tmp_path, np, monkeypatch, offset):
+    import json
+
+    from pitchside_ads.football.mark_search import gallery_digest
+
+    path = tmp_path / "gallery.json"
+    png = tmp_path / "mark.png"
+    rng = np.random.default_rng(19)
+    mark = rng.integers(0, 255, (22, 62, 3), dtype=np.uint8)
+    Image.fromarray(mark).save(png)
+    item = {"filename": png.name, "sha256": gallery_digest(png), "brand": "Example"}
+    path.write_text(json.dumps({"items": [item]}))
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_MARKS", str(path))
+    gate = stage(marks_sha256=gallery_digest(path))
+    image = Image.new("RGB", (240, 24))
+    image.paste(Image.fromarray(mark), (offset, 1))
+    mask = np.ones((24, 240), dtype=bool)
+
+    # An unrelated OBB on the slogan must not survive. A targeted retry may recover the mark.
+    class Retry:
+        task = "obb"
+
+        def predict(self, crop, size):
+            if size == image.size:
+                return [box(130, 1, 210, 22)]
+            return [box(21, 1, 82, 22)]
+
+    assert not gate(image, mask, Predictor([], [])).candidates
+    result = gate(image, mask, Retry())
+    assert len(result.candidates) == 1
+    assert max(result.candidates[0].quad[::2]) < 110
+    # The OBB encloses only the word in a compound graphic. It must be contained.
+    word_only = gate(image, mask, Predictor([box(63, 2, 99, 21)]))
+    assert len(word_only.candidates) == 1
+    assert min(word_only.candidates[0].quad[::2]) < 45
+    assert not gate(image, mask, Predictor([box(64, 1, 126, 22)], [])).candidates
+    assert not gate(image, np.zeros_like(mask), Predictor()).candidates
+    assert not gate.support
+    assert not gate(image, mask, Retry(), excluded_rect=(0, 0, 110, 24)).candidates
+    with pytest.raises(ConfigError):
+        stage(marks_sha256="0" * 64)
+    item["brand"] = "FIFA.com"
+    path.write_text(json.dumps({"items": [item]}))
+    with pytest.raises(ConfigError):
+        stage(marks_sha256=gallery_digest(path))
