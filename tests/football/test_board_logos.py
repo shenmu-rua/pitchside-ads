@@ -159,6 +159,46 @@ def test_detail_budget_respects_vertical_clipping_and_skipped_tiles(np):
     assert result.skipped_tiles == 1
 
 
+@pytest.mark.parametrize("vertical", [False, True])
+def test_wide_detail_budget_spans_both_ends_and_tightens_local_mask(np, vertical):
+    # 三个原始窗口。原始首片已有命中，仍须覆盖远端。六个计划细片只容两片。
+    mask = np.zeros((60, 220), bool)
+    mask[10:22, 10:115] = True
+    mask[18:30, 105:210] = True
+    if vertical:
+        mask = mask.T
+    image = Image.new("RGB", mask.shape[::-1])
+    detail = stage(tile_size=100, max_tiles=5, detail_recheck=True)
+    main = detail(image, mask, Predictor([box(2, 2, 10, 10)], [], []))
+    p = Predictor([box(2, 2, 10, 10)], [], [], [], [box(4, 4, 12, 12)])
+    result = detail(image, mask, p, supplemental=True)
+    assert result.tiles[:3] == main.tiles
+    assert result.candidates[0] == main.candidates[0]
+    assert len(p.calls) == 5 and result.skipped_tiles == 4
+    if vertical:
+        assert result.tiles[3:] == ((7, 10, 25, 60), (15, 160, 33, 210))
+        assert result.candidates[1].quad == tuple(box(19, 164, 27, 172)["quad"])
+    else:
+        assert result.tiles[3:] == ((10, 7, 60, 25), (160, 15, 210, 33))
+        assert result.candidates[1].quad == tuple(box(164, 19, 172, 27)["quad"])
+    assert result.candidates[1].patch.size == (8, 8)
+
+
+@pytest.mark.parametrize("budget", [3, 4])
+def test_wide_detail_when_budget_exhausted_or_one_slot_remains(np, budget):
+    image = Image.new("RGB", (200, 20))
+    mask = np.ones((20, 200), bool)
+    p = Predictor([], [], [], [box(6, 4, 22, 15)])
+    result = stage(tile_size=100, max_tiles=budget, detail_recheck=True)(
+        image, mask, p, supplemental=True, excluded_rect=(75, 0, 125, 20)
+    )
+    assert not result.candidates
+    assert len(p.calls) == budget
+    assert result.skipped_tiles == 9 - budget
+    if budget == 4:
+        assert result.tiles[-1] == (75, 0, 125, 20)
+
+
 def test_context_is_clipped_and_centers_remain_in_original_window(np):
     pixels = Image.new("RGB", (60, 40))
     mask = np.zeros((40, 60), bool)

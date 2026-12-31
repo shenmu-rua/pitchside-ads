@@ -43,6 +43,35 @@ def _detail_views(core: Rect, image_size: tuple[int, int]) -> list[Rect]:
     return views
 
 
+def _wide_detail_views(
+    board: Rect, mask: np.ndarray, tile_size: int, overlap: float, budget: int
+) -> tuple[list[Rect], int]:
+    """在整条跨片长栏上均匀分配剩余窗口，依局部掩膜收紧短边。"""
+    import numpy as np
+
+    x, y, right, bottom = board
+    horizontal = right - x >= bottom - y
+    along, end, cross, limit = (x, right, y, bottom) if horizontal else (y, bottom, x, right)
+    pixels = mask if horizontal else mask.T
+    length = (tile_size + 1) // 2
+    span = end - along - length
+    step = max(1, floor(length * (1 - overlap)))
+    planned = 1 + (span + step - 1) // step
+    count = min(planned, budget)
+    views = []
+    for k in range(count):
+        start = along + (k * span // (count - 1) if count > 1 else span // 2)
+        stop = start + length
+        rows = np.flatnonzero(pixels[cross:limit, start:stop].any(axis=1))
+        if not rows.size:
+            continue
+        a, b = cross + int(rows[0]), cross + int(rows[-1]) + 1
+        pad = (b - a) // 4
+        a, b = max(0, a - pad), min(pixels.shape[0], b + pad)
+        views.append((start, a, stop, b) if horizontal else (a, start, b, stop))
+    return views, planned - count
+
+
 @dataclass(frozen=True, slots=True)
 class LogoCandidate:
     """quad 是原帧像素系的八个数。patch 只在可送去识别时存在，不参与导出。"""
@@ -404,13 +433,25 @@ class BoardLogos:
         if detail:
             # 仅补检阶段可达。先完成普通窗口和边缘复检，不能挤占原有预算。
             extra = []
+            wide = set()
             for core, board in cores:
                 w, h = core[2] - core[0], core[3] - core[1]
                 if max(w, h) < self.detail_min_aspect * min(w, h):
                     continue
-                if any(c.patch is not None and _center_in(c.quad, core) for c in resolved):
-                    continue
-                for tile in _detail_views(core, image.size):
+                if max(board[2] - board[0], board[3] - board[1]) >= 2 * self.tile_size:
+                    if board in wide:
+                        continue
+                    wide.add(board)
+                    core = board
+                    views, omitted = _wide_detail_views(
+                        board, mask, self.tile_size, self.overlap, self.max_tiles - len(windows)
+                    )
+                    skipped += omitted
+                else:
+                    if any(c.patch is not None and _center_in(c.quad, core) for c in resolved):
+                        continue
+                    views = _detail_views(core, image.size)
+                for tile in views:
                     if len(windows) >= self.max_tiles:
                         skipped += 1
                         continue
