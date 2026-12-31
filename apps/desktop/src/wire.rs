@@ -209,7 +209,7 @@ impl Default for Selection {
             match_id: String::new(),
             match_name: String::new(),
             device: "cpu".into(),
-            sample_fps: 2.,
+            sample_fps: 4.,
             max_duration_ms: None,
         }
     }
