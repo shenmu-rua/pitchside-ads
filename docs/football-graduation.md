@@ -102,7 +102,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | V07 | 区域筛选与去重 | 已完成 | P0 | 保留遮挡孔、跨片去重索引、低覆盖和边缘截断原因 | football/plugins/board_logos.py | tests/football/test_board_logos.py |
 | V08 | 品牌图库核验 | 已完成 | P0 | 核验来源、图像指纹、重复和排除列表，空库不加载网络 | football/brand_gallery.py | 38a458b |
 | V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数、分差与可选颜色冲突检查，保留未知复核 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
-| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | [赛事文字与图形模板](football-shapes.md)消除既有两次 FIFA 误提示，五场新片缺少模板正例，尚未校准 |
+| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | [赛事文字与图形模板](football-shapes.md)消除既有两次 FIFA 误提示，追加世界杯实测仍误提示 Visa 与 Adidas，尚未校准 |
 | V11 | 短轨迹及事件匹配 | 已完成 | P1 | 同镜头邻帧关联，按品牌一对一匹配并统计频次误差 | football/tracks.py | b9886df |
 | V12 | 证据图片索引 | 已完成 | P0 | 绑定源时间、原图、叠图、掩膜和摘要，限制磁盘用量 | football/analysis.py | da03583 · 合成图片与预算 |
 
