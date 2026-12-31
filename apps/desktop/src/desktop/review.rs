@@ -219,6 +219,32 @@ impl Review {
         let Some(t) = self.monitor.timeline.as_ref() else {
             return;
         };
+        if !t.is_still() {
+            studio::inspector(ui, detail, t.cursor());
+            if let Some(sample) = t.current() {
+                for logo in sample
+                    .logos
+                    .iter()
+                    .filter(|v| v.brand_id.is_none() && v.reasons.is_empty())
+                {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(
+                            text(logo.suggested_brand().unwrap_or("待确认标志"), 13., GOLD)
+                                .strong(),
+                        );
+                        if let Some(q) = logo.quality.as_ref().and_then(|q| q["quality"].as_f64()) {
+                            ui.label(text(format!("原始质量 {q:.3}"), 12., DIM));
+                        }
+                        if ui
+                            .add_enabled(allow, egui::Button::new("复核").small())
+                            .clicked()
+                        {
+                            *open = Some(logo.id.clone());
+                        }
+                    });
+                }
+            }
+        }
         if t.graphic_count() > 0 && !t.is_still() {
             let mut target = None;
             frame(ALT, 8, 7).show(ui, |ui| {
@@ -519,6 +545,37 @@ impl Desktop {
             });
             return;
         };
+        egui::TopBottomPanel::top("edit-mode")
+            .exact_height(46.)
+            .frame(frame(PANEL, 14, 0))
+            .show(ctx, |ui| {
+                ui.horizontal_centered(|ui| {
+                    ui.label(text("时间轴复核", 15., TYPE).strong());
+                    ui.separator();
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let valid = !self.work.stale
+                            && !self.working
+                            && !self.work.loading
+                            && !self.revisions.pending();
+                        if ui
+                            .add_enabled(valid, action("确认复核  →  品牌总结"))
+                            .on_hover_text(
+                                "进入当前版本的汇总，未确认候选不会自动计入，不替代合同签认",
+                            )
+                            .clicked()
+                        {
+                            self.review.pause();
+                            self.dashboard.inspect_brands();
+                            self.space = Space::Results;
+                        }
+                        if self.revisions.pending() {
+                            ui.label(text("请先保存修订", 12., GOLD));
+                        } else {
+                            ui.add(egui::Label::new(text(&d.job.title, 13., DIM)).truncate());
+                        }
+                    });
+                });
+            });
         let r = &mut self.review;
         let w = ctx.available_rect().width();
         let inline = w >= 665.;
@@ -531,7 +588,7 @@ impl Desktop {
         if r.inspect && inline && r.monitor.timeline.is_some() {
             egui::SidePanel::right("inspect")
                 .resizable(true)
-                .default_width(255.)
+                .default_width(320.)
                 .width_range(218.0..=(w * 0.42).min(420.))
                 .frame(frame(PANEL, 13, 11))
                 .show(ctx, |ui| {

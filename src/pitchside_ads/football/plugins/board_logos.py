@@ -84,6 +84,7 @@ class LogoCandidate:
     duplicate_of: int | None = None
     patch: Image.Image | None = field(default=None, repr=False, compare=False)
     review_reason: str | None = None
+    template_hint: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,6 +225,7 @@ class BoardLogos:
         context_pixels: int = 0,
         scoreboard: dict | None = None,
         marks_sha256: str | None = None,
+        marks_file: str | None = None,
     ) -> None:
         self.marks = None
         self.support: set[str] = set()
@@ -233,7 +235,7 @@ class BoardLogos:
 
             from pitchside_ads.football.mark_search import MarkSearch
 
-            path = os.environ.get("PITCHSIDE_FOOTBALL_MARKS")
+            path = marks_file or os.environ.get("PITCHSIDE_FOOTBALL_MARKS")
             if not path or not isinstance(marks_sha256, str):
                 raise ConfigError("须配置本机商业标志图库")
             self.marks = MarkSearch(Path(path), marks_sha256)
@@ -411,7 +413,10 @@ class BoardLogos:
                 if not item.reasons:
                     accepted.append(
                         replace(
-                            item, patch=_rectify(pixels, ref), review_reason=found.review_reason
+                            item,
+                            patch=_rectify(pixels, ref),
+                            review_reason=found.review_reason,
+                            template_hint=name if strong else None,
                         )
                     )
                     if strong:

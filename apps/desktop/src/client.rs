@@ -121,6 +121,40 @@ pub struct Client {
     key: Arc<str>,
 }
 
+fn gallery_tail(boundary: &str, gallery: Option<&Path>) -> Result<Vec<u8>> {
+    let mut tail = Vec::new();
+    if let Some(path) = gallery {
+        let f = File::open(path).map_err(|_| "无法打开品牌图库")?;
+        let mut data = Vec::new();
+        f.take(16 * 1024 * 1024 + 1)
+            .read_to_end(&mut data)
+            .map_err(|_| "读取图库失败")?;
+        if data.is_empty() || data.len() > 16 * 1024 * 1024 || !data.starts_with(b"PK\x03\x04") {
+            return Err("请选择 16 MiB 以内的品牌图库 ZIP".into());
+        }
+        tail.extend_from_slice(format!("\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"gallery\"; filename=\"gallery.zip\"\r\nContent-Type: application/zip\r\n\r\n").as_bytes());
+        tail.extend(data);
+    }
+    tail.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+    Ok(tail)
+}
+
+pub fn validate_live(address: &str) -> Result<()> {
+    let Some((scheme, rest)) = address.split_once("://") else {
+        return Err("请输入直播 URL，例如 https://直播主机/live.m3u8".into());
+    };
+    if !matches!(scheme, "http" | "https" | "rtsp")
+        || rest.split('/').next().is_none_or(str::is_empty)
+        || address.chars().count() > 2048
+        || address
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || "\\@?#%;".contains(c))
+    {
+        return Err("仅支持不含账号、查询参数和片段的 HTTP、HTTPS、RTSP 直链。".into());
+    }
+    Ok(())
+}
+
 impl Client {
     pub fn new(port: u16, key: &str) -> Result<Self> {
         secret(key)?;
@@ -235,6 +269,45 @@ impl Client {
     pub fn stop(&self, job: &str) -> Result<Job> {
         self.post(&format!("{}/stop", path(job)?), &json!({}), "")
     }
+    pub fn direct_stream(
+        &self,
+        address: &str,
+        selection: &Selection,
+        gallery: Option<&Path>,
+    ) -> Result<Job> {
+        selection.validate()?;
+        validate_live(address)?;
+        let mut random = [0u8; 16];
+        getrandom::fill(&mut random).map_err(|_| "无法创建请求")?;
+        let boundary = format!("live-{:032x}", u128::from_be_bytes(random));
+        let options = serde_json::to_string(selection).map_err(|_| "无法编码分析选项")?;
+        let mut body=format!("--{boundary}\r\nContent-Disposition: form-data; name=\"options\"\r\n\r\n{options}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"address\"\r\n\r\n{address}").into_bytes();
+        body.extend(gallery_tail(&boundary, gallery)?);
+        let req = self
+            .request("POST", "/streams/direct")
+            .set("X-Pitchside-Native", "live")
+            .set(
+                "Content-Type",
+                &format!("multipart/form-data; boundary={boundary}"),
+            );
+        json_response(receive(req.send_bytes(&body))?)
+    }
+    pub fn live_preview(&self, id: &str) -> Result<Vec<u8>> {
+        let r = receive(
+            self.request("GET", &format!("{}/live-preview", path(id)?))
+                .timeout(Duration::from_secs(5))
+                .call(),
+        )?;
+        if r.status() == 204 {
+            return Err("等待直播采样…".into());
+        }
+        const SIZE: usize = 768 * 432 * 3;
+        let data = bounded(r, SIZE as u64)?;
+        if data.len() != SIZE {
+            return Err("直播画面不完整".into());
+        }
+        Ok(data)
+    }
     pub fn stream(&self, alias: &str, selection: &Selection) -> Result<Job> {
         selection.validate()?;
         if alias.is_empty()
@@ -250,6 +323,15 @@ impl Client {
         self.post("/streams", &v, "")
     }
     pub fn upload(&self, source: &Path, selection: &Selection, max_bytes: u64) -> Result<Job> {
+        self.upload_with_gallery(source, selection, max_bytes, None)
+    }
+    pub fn upload_with_gallery(
+        &self,
+        source: &Path,
+        selection: &Selection,
+        max_bytes: u64,
+        gallery: Option<&Path>,
+    ) -> Result<Job> {
         selection.validate()?;
         let ext = extension(source)?;
         let file = File::open(source).map_err(|_| "无法打开本机素材，请核对文件位置和读取权限")?;
@@ -265,7 +347,7 @@ impl Client {
         let front = format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"options\"\r\n\r\n{options}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"record.{ext}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
         );
-        let tail = format!("\r\n--{boundary}--\r\n");
+        let tail = gallery_tail(&boundary, gallery)?;
         let length = size + (front.len() + tail.len()) as u64;
         let body = Cursor::new(front)
             .chain(file.take(size))

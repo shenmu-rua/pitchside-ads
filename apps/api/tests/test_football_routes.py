@@ -57,6 +57,26 @@ def test_no_models_no_disclosure(client):
     assert client.post(ROOT + "/verify", json={}).status_code == 400
 
 
+def test_live_direct_is_native_and_never_echoes_address(client):
+    uri = ROOT + "/streams/direct"
+    form = {"address": "https://example.invalid/live?private=1", "options": '{"board":"a"}'}
+    headers = {"X-Pitchside-Native": "live"}
+    assert client.post(uri, data=form).status_code == 403
+    assert (
+        client.post(uri, data=form, headers={**headers, "Origin": "http://localhost"}).status_code
+        == 403
+    )
+    for value in (
+        "https://example.invalid/live?private=1",
+        "file:///private",
+        "rtsp://private@localhost/x",
+        "http://localhost:0/private",
+    ):
+        reply = client.post(uri, data={**form, "address": value}, headers=headers)
+        assert reply.status_code == 422 and "private" not in reply.text
+    assert client.get(ROOT + "/jobs/" + "0" * 32 + "/live-preview").status_code == 204
+
+
 def test_roles_before_upload_and_independent_identities(client, monkeypatch):
     key = secrets.token_urlsafe(28)
     monkeypatch.setenv("PITCHSIDE_FOOTBALL_AUTH_ENABLED", "1")

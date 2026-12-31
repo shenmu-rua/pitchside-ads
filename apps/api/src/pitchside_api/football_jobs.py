@@ -31,9 +31,10 @@ from pitchside_ads.football.analysis import (
     run_analysis,
 )
 from pitchside_ads.football.exposure import Rate, Rules
-from pitchside_ads.football.media import MediaReader, open_media
+from pitchside_ads.football.media import MediaReader, open_media, stream_source
 from pitchside_api.config import MAX_IMAGE_BYTES, MAX_PIXELS, MB
 from pitchside_api.errors import ApiError
+from pitchside_api.football_gallery import import_gallery, materialize
 from pitchside_api.football_inputs import (
     IMAGE_EXT,
     VIDEO_EXT,
@@ -70,6 +71,9 @@ class _Task:
     cancel: Event = field(default_factory=Event)
     stop_reading: Event = field(default_factory=Event)
     stage: str = "准备分析"
+    marks: dict[str, bytes] | None = None
+    live_source: object | None = field(default=None, repr=False)
+    preview: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(slots=True)
@@ -114,6 +118,10 @@ def _samples(reader, task):
     for sample in reader:
         if sample.image.width * sample.image.height > MAX_PIXELS:
             raise ApiError(413, "采样帧分辨率过大")
+        if task.stream:
+            task.preview = ImageOps.pad(
+                sample.image.convert("RGB"), (768, 432), color="black"
+            ).tobytes()
         yield sample
     if (
         task.stream
@@ -251,6 +259,25 @@ class FootballJobs(FootballReports):
         with self._reserve():
             return self._submit(None, stream_id, **options)
 
+    def submit_direct(self, address: str, **options) -> dict:
+        try:
+            if not isinstance(address, str) or len(address) > 2048:
+                raise ValueError
+            source = stream_source("direct", {"direct": address})
+        except (ValueError, ConfigError):
+            raise ApiError(
+                422, "请输入 HTTP、HTTPS 或 RTSP 媒体直链，不能包含账号、查询参数或片段"
+            ) from None
+        with self._reserve():
+            return self._submit(None, "direct-" + uuid4().hex, live_source=source, **options)
+
+    def live_preview(self, job_id: str) -> bytes | None:
+        with self._changed:
+            task = self._active
+            if task and task.stream and task.job_id == job_id:
+                return task.preview
+        return None
+
     def _submit(
         self,
         asset: Upload | None,
@@ -267,6 +294,8 @@ class FootballJobs(FootballReports):
         max_duration_ms: int | None = None,
         rules: dict | None = None,
         rates: list[dict] | None = None,
+        mark_archive: BinaryIO | None = None,
+        live_source: object | None = None,
     ) -> dict:
         kind = asset.kind if asset else "stream"
         duration = _MAX_MS if max_duration_ms is None else max_duration_ms
@@ -292,8 +321,13 @@ class FootballJobs(FootballReports):
         }
         if logo and self._edge_recheck:
             config["board_logos"] = {"edge_recheck": True}
-        if logo and self._marks:
-            config.setdefault("board_logos", {})["marks_sha256"] = self._marks
+        digest, marks = self._marks, None
+        if mark_archive is not None:
+            if not logo:
+                raise ApiError(400, "本场图库需要标志检测")
+            digest, marks = import_gallery(mark_archive)
+        if logo and digest:
+            config.setdefault("board_logos", {})["marks_sha256"] = digest
         if logo and brand and self._edge_review:
             config.setdefault("board_logos", {})["edge_review"] = True
         if (
@@ -350,7 +384,9 @@ class FootballJobs(FootballReports):
             except OSError:
                 self.store.fail(job_id, "无法保存原文件")
                 raise ApiError(409, "无法写入任务目录，请检查权限和可用空间") from None
-            self._queue.append(_Task(job_id, kind == "stream"))
+            self._queue.append(
+                _Task(job_id, kind == "stream", marks=marks, live_source=live_source)
+            )
             self._changed.notify()
             return brief(row)
 
@@ -425,7 +461,7 @@ class FootballJobs(FootballReports):
         config = row["config"]
         receipt = config["source"]
         if task.stream:
-            source = self._streams[receipt["stream_id"]]
+            source = task.live_source or self._streams[receipt["stream_id"]]
         else:
             source = source_file(folder, receipt)
         if row["source_kind"] == "image":
@@ -456,7 +492,10 @@ class FootballJobs(FootballReports):
         task.stage = "解码或逐帧分析"
         with TemporaryDirectory(dir=local(self.root), prefix=".analysis-") as tmp:
             stage = Path(tmp)
-            with self._media(task, row, folder) as media:
+            with self._media(task, row, folder) as media, TemporaryDirectory() as templates:
+                locator = dict(config.get("board_logos", {}))
+                if task.marks:
+                    locator["marks_file"] = str(materialize(task.marks, Path(templates)))
                 result = run_analysis(
                     media_root=stage,
                     video_id=row["video_id"],
@@ -471,7 +510,7 @@ class FootballJobs(FootballReports):
                         temporal=config.get("temporal"),
                         ocr=config.get("ocr"),
                         cross_gallery=config.get("cross_gallery"),
-                        board_logos=config.get("board_logos", {}),
+                        board_logos=locator,
                         board_visibility=config.get("board_visibility"),
                     ),
                     stop=task.cancel,

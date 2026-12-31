@@ -140,6 +140,8 @@ pub struct Archive {
 }
 #[derive(Debug, Deserialize)]
 pub struct Detail {
+    #[serde(default)]
+    pub segment_values: Value,
     #[serde(flatten)]
     pub job: Job,
     pub config: Value,
@@ -183,6 +185,8 @@ pub struct Acceptance {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Selection {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rates: Option<Value>,
     pub board: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logo: Option<String>,
@@ -202,6 +206,7 @@ pub struct Selection {
 impl Default for Selection {
     fn default() -> Self {
         Self {
+            rates: None,
             board: String::new(),
             logo: None,
             brand: None,

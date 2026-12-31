@@ -13,6 +13,7 @@ pub struct Logo {
     pub score: f64,
     pub coverage: f64,
     pub review_reason: Option<String>,
+    pub template_hint: Option<String>,
     pub vote_coverage: Option<f64>,
     pub brand_id: Option<String>,
     #[serde(rename = "match")]
@@ -53,8 +54,24 @@ impl Logo {
         if let Some((name, _, _)) = self.graphic() {
             return Some(name);
         }
-        self.text_message()?;
-        self.recognition.as_ref()?["text_hint"]["brand_id"].as_str()
+        if self.text_message().is_some() {
+            return self.recognition.as_ref()?["text_hint"]["brand_id"].as_str();
+        }
+        self.template_name()
+    }
+    pub fn template_name(&self) -> Option<&str> {
+        if !self.reasons.is_empty()
+            || self.brand_id.is_some()
+            || self
+                .recognition
+                .as_ref()
+                .is_some_and(|v| !v["excluded_text"].is_null())
+        {
+            return None;
+        }
+        self.template_hint
+            .as_deref()
+            .filter(|name| !name.trim().is_empty() && name.chars().count() <= 100)
     }
 
     pub fn graphic(&self) -> Option<(&str, &str, f64)> {

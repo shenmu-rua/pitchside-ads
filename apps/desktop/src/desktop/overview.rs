@@ -279,7 +279,6 @@ impl Dashboard {
     pub(super) fn inspect(&mut self, delivery: bool) {
         self.page = if delivery { Page::Output } else { Page::Checks };
     }
-    #[cfg(debug_assertions)]
     pub(super) fn inspect_brands(&mut self) {
         self.page = Page::Brands;
     }
@@ -318,10 +317,10 @@ impl Dashboard {
             };
             for (item, label) in [
                 (Page::Summary, "播出总览"),
-                (Page::Brands, "品牌明细"),
+                (Page::Brands, "品牌价值"),
                 (Page::Checks, "检查点"),
                 (Page::Source, "来源与审计"),
-                (Page::Analysis, "分析报告"),
+                (Page::Analysis, "AI 总结与改写"),
                 (Page::Output, "报告交付"),
             ] {
                 if nav(ui, label, self.page == item) {
@@ -411,6 +410,27 @@ impl Desktop {
                                     limitations(ui, d);
                                 }
                                 Page::Brands => {
+                                    let available=d.report.as_ref().and_then(|r|r["brands"].as_array()).is_some_and(|b|!b.is_empty());
+                                    if !available {
+                                        frame(PANEL,18,16).corner_radius(9).show(ui,|ui|{
+                                            ui.set_min_width(ui.available_width());
+                                            ui.label(text("还没有可导出的品牌价值",19.,TYPE).strong());
+                                            ui.label(text("先在时间轴核对品牌归属并保存修订。低于时长或质量门槛的片段不会计入。",13.,DIM));
+                                            if ui.add(action("返回画面复核")).clicked(){answer.goto=Some(Space::Review);}
+                                        });
+                                    }
+                                    ui.horizontal_wrapped(|ui| {
+                                        if ui.add_enabled(available && allowed && !self.download.busy,action("导出品牌估值表")).clicked() {
+                                            answer.analysis =
+                                                Some(draft::Action::Table(studio::table(d)));
+                                        }
+                                        if ui.button("撰写 AI 总结").clicked() {
+                                            self.dashboard.page = Page::Analysis;
+                                        }
+                                        if ui.button("导出完整核验包").clicked() {
+                                            self.dashboard.page = Page::Output;
+                                        }
+                                    });
                                     sections::brands(ui, d, &mut self.dashboard.filter, &mut answer)
                                 }
                                 Page::Checks => sections::checks(
@@ -450,12 +470,15 @@ impl Desktop {
                             );
                         });
                 } else {
+                    if job.status.active() {
+                        self.preview.show(ui, job,self.connection.client.as_ref());
+                    }
                     ui.label(text(&job.match_name, 23., TYPE).strong());
                     ui.label(text(&job.title, 14., DIM));
-                    ui.label(text(&id, 11., DIM).monospace());
+
                     answer.refresh = ui.button("刷新状态").clicked();
 
-                    ui.add_space(15.);
+                    ui.add_space(2.);
                     ui.label(text(
                         job.status.label(),
                         20.,
@@ -493,7 +516,7 @@ impl Desktop {
                                         && ui
                                             .add_enabled(
                                                 job.processed_frames > 0,
-                                                action("结束并出包"),
+                                                action("结束并保留"),
                                             )
                                             .clicked()
                                     {

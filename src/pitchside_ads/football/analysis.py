@@ -452,6 +452,8 @@ class _Pipeline:
             details = _candidate_details(item, i, ref)
             if item.review_reason:
                 details["review_reason"] = item.review_reason
+            if getattr(item, "template_hint", None):
+                details["template_hint"] = item.template_hint
             row["logos"].append(details)
             if item.patch is None:
                 continue

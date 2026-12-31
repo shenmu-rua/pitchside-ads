@@ -321,6 +321,27 @@ def _valuation(intervals, duration, rates, ends):
     return {"kind": kind, "amount": amount, "currency": currency, "priced_ms": priced}
 
 
+def segment_values(report: dict) -> dict:
+    """Per-observation display only. Brand totals retain the original exact rounding."""
+    rates = [Rate(**r) for r in report.get("rates", [])]
+    ends = [r.end_ms for r in rates]
+    values = {}
+    for brand in report.get("brands", []):
+        for interval in brand.get("intervals", []):
+            for segment in interval.get("segments", []):
+                if "quality_fraction" not in segment:
+                    continue
+                ms = segment["end_ms"] - segment["start_ms"]
+                key = segment["candidate_id"]
+                values[key] = {
+                    "equivalent_ms": float(Fraction(segment["quality_fraction"]) * ms),
+                    "valuation": _valuation(
+                        [{"segments": [dict(segment, charges=[])]}], ms, rates, ends
+                    ),
+                }
+    return values
+
+
 def _summarize(timeline, rules, rates, result):
     coverage = []
     ends = [r.end_ms for r in rates]

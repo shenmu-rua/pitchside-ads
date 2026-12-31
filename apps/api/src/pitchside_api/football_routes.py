@@ -87,13 +87,20 @@ class PrivateRoute(APIRoute):
                 "release",
                 "source_file",
                 "analysis_report",
+                "submit_direct",
             }:
                 required = "admin"
-            if self.name == "playback":
+            if self.name in {"playback", "live_preview"}:
                 required = "operate"
             if self.name == "verify_contract" or self.name in _BODY_LOOKUPS:
                 required = "read"
             authorize(request, required)
+            if self.name == "submit_direct" and (
+                request.query_params
+                or request.headers.get("x-pitchside-native") != "live"
+                or any(h in request.headers for h in ("origin", "referer", "sec-fetch-site"))
+            ):
+                raise ApiError(403, "临时直播地址仅允许本机管理员从桌面端提交")
             if self.name in _LLM_SETTINGS:
                 if request.query_params:
                     raise ApiError(400, "模型配置不接受查询参数")
@@ -196,9 +203,11 @@ async def submit_file(
     options: Annotated[
         str, Form(max_length=131072, description="Selection 对象的 JSON 文本，与直播接口共用选项")
     ],
+    gallery: Annotated[UploadFile | None, File(description="可选的本场品牌模板 ZIP")] = None,
 ) -> spec.Task:
     form = await request.form()
-    if sorted(k for k, _ in form.multi_items()) != ["file", "options"]:
+    expected = ["file", "gallery", "options"] if gallery else ["file", "options"]
+    if sorted(k for k, _ in form.multi_items()) != expected:
         raise ApiError(400, "每次仅接收一份素材和一份分析配置")
     try:
         selection = spec.Selection.model_validate_json(options)
@@ -208,6 +217,7 @@ async def submit_file(
         jobs.submit_file,
         file.file,
         filename=file.filename or "",
+        **({"mark_archive": gallery.file} if gallery else {}),
         **selection.model_dump(exclude_none=True),
     )
 
@@ -217,6 +227,50 @@ def submit_stream(jobs: Jobs, body: spec.Stream) -> spec.Task:
     return jobs.submit_stream(**body.model_dump(exclude_none=True))
 
 
+@router.post("/streams/direct", status_code=202, summary="本机管理员临时接入获准的直播直链")
+async def submit_direct(
+    request: Request,
+    jobs: Jobs,
+    address: Annotated[str, Form(max_length=2048)],
+    options: Annotated[str, Form(max_length=131072)],
+    gallery: Annotated[UploadFile | None, File()] = None,
+) -> spec.Task:
+    form = await request.form()
+    expected = ["address", "gallery", "options"] if gallery else ["address", "options"]
+    if sorted(k for k, _ in form.multi_items()) != expected:
+        raise ApiError(400, "每次只接收一路直播及一份配置")
+    try:
+        selection = spec.Selection.model_validate_json(options)
+    except ValidationError:
+        raise ApiError(422, "直播分析配置无效") from None
+    return await run_in_threadpool(
+        jobs.submit_direct,
+        address,
+        mark_archive=gallery.file if gallery else None,
+        **selection.model_dump(exclude_none=True),
+    )
+
+
+@router.get(
+    "/jobs/{job_id}/live-preview",
+    summary="正在处理的直播采样画面，768×432 RGB",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            }
+        },
+        204: {"description": "暂无直播画面"},
+    },
+)
+def live_preview(jobs: Jobs, job_id: JobId) -> Response:
+    pixels = jobs.live_preview(job_id)
+    if pixels is None:
+        return Response(status_code=204)
+    return Response(pixels, media_type="application/octet-stream")
+
+
 @router.get("/jobs/{job_id}", summary="查询进度")
 def progress(jobs: Jobs, job_id: JobId) -> spec.Task:
     return jobs.get(job_id)
@@ -224,8 +278,13 @@ def progress(jobs: Jobs, job_id: JobId) -> spec.Task:
 
 @router.get("/jobs/{job_id}/detail", summary="获取当前报告、模型配置、审计和已发布的归档")
 def job_detail(jobs: Jobs, job_id: JobId) -> spec.Item:
+    from pitchside_ads.football.exposure import segment_values
+
     # Do not send a second copy of the original observations or the full first report.
-    return spec.Item.model_validate(jobs.get(job_id, detail=True))
+    detail = jobs.get(job_id, detail=True)
+    return spec.Item.model_validate(
+        dict(detail, segment_values=segment_values(detail.get("report") or {}))
+    )
 
 
 @router.post("/jobs/{job_id}/stop", summary="正常结束直播并保留已分析片段")

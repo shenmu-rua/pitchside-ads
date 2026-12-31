@@ -37,10 +37,18 @@ def test_discovery_rules_and_empty_input():
 
 
 def test_hand_calculation_and_sensitivity():
+    from pitchside_ads.football.exposure import segment_values
+
     a, b = _candidate("a", clarity=0.4), _candidate("b", clarity=0.8)
     first, second = _obs(0, 20000, a), _obs(20000, 30000, b)
     rate = Rate(0, 30000, "3000")
     result = _run(second, first, rates=[rate])
+    snapshot = json.dumps(result)
+    values = segment_values(result)
+    assert values["a"]["equivalent_ms"] == values["b"]["equivalent_ms"] == 8000
+    assert values["a"]["valuation"]["amount"] == "800.00"
+    assert json.dumps(result) == snapshot
+    assert segment_values(_run(first))["a"]["valuation"]["amount"] is None
     assert result == json.loads(json.dumps(result, allow_nan=False))
     assert result["rates_fp"] == fingerprint_of(result["rates"])
     (brand,) = result["brands"]

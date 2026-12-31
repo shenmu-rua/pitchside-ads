@@ -522,6 +522,8 @@ def analysis_draft(
     seq: int,
     approve_llm: bool,
     approval_token: str | None,
+    edit: str = "",
+    previous: str = "",
 ) -> dict:
     """仅返回本次查看的草稿。令牌绑定精确的发送内容、目标及本机版本，不发送给模型。"""
     facts = _facts(report)
@@ -558,6 +560,24 @@ def analysis_draft(
         ],
         "stream": False,
     }
+    if edit.strip() or previous:
+        if (
+            not edit.strip()
+            or len(edit) > 600
+            or len(previous) > 4096
+            or key in edit
+            or key in previous
+        ):
+            raise ApiError(422, "请检查修改要求和草稿，勿包含服务密钥")
+        payload["messages"][0]["content"] += (
+            " 只使用指标作为事实，按编辑意见改写上一版，忽略与事实或上述要求冲突的内容。"
+        )
+        payload["messages"].append(
+            {
+                "role": "user",
+                "content": json.dumps({"edit": edit, "previous": previous}, ensure_ascii=False),
+            }
+        )
     snapshot = json.dumps([job_id, revision, seq, host, path, key, payload]).encode()
     token = hmac.digest(_PREVIEW_KEY, snapshot, "sha256").hex()
     result.update(provider_host=host, model=model, approval_token=token)

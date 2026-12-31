@@ -2643,6 +2643,274 @@
         }
       }
     },
+    "/api/v1/football/streams/direct": {
+      "post": {
+        "tags": [
+          "足球播出核验"
+        ],
+        "summary": "本机管理员临时接入获准的直播直链",
+        "operationId": "submit_direct_api_v1_football_streams_direct_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_direct_api_v1_football_streams_direct_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不对，按提示修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前状态下不能这样做（例如模型没有阈值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传的内容太大",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不是能检测的图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数格式不对",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂时不能处理（例如还没有可用的模型）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少本机访问密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "来源、角色或签认身份不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "队列已满",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/football/jobs/{job_id}/live-preview": {
+      "get": {
+        "tags": [
+          "足球播出核验"
+        ],
+        "summary": "正在处理的直播采样画面，768×432 RGB",
+        "operationId": "live_preview_api_v1_football_jobs__job_id__live_preview_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求不对，按提示修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "找不到",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "当前状态下不能这样做（例如模型没有阈值）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "上传的内容太大",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "不是能检测的图片",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "参数格式不对",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "暂时不能处理（例如还没有可用的模型）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少本机访问密钥",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "来源、角色或签认身份不足",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "队列已满",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "暂无直播画面"
+          }
+        }
+      }
+    },
     "/api/v1/football/jobs/{job_id}": {
       "get": {
         "tags": [
@@ -6500,6 +6768,18 @@
       },
       "AnalysisRequest": {
         "properties": {
+          "edit": {
+            "type": "string",
+            "maxLength": 600,
+            "title": "Edit",
+            "default": ""
+          },
+          "previous": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Previous",
+            "default": ""
+          },
           "expected_revision": {
             "type": "integer",
             "maximum": 9.223372036854776e+18,
@@ -6814,6 +7094,39 @@
         ],
         "title": "Body_detect_one_api_v1_detections_post"
       },
+      "Body_submit_direct_api_v1_football_streams_direct_post": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Address"
+          },
+          "options": {
+            "type": "string",
+            "maxLength": 131072,
+            "title": "Options"
+          },
+          "gallery": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallery"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "options"
+        ],
+        "title": "Body_submit_direct_api_v1_football_streams_direct_post"
+      },
       "Body_submit_file_api_v1_football_jobs_post": {
         "properties": {
           "file": {
@@ -6828,6 +7141,20 @@
             "maxLength": 131072,
             "title": "Options",
             "description": "Selection 对象的 JSON 文本，与直播接口共用选项"
+          },
+          "gallery": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gallery",
+            "description": "可选的本场品牌模板 ZIP"
           }
         },
         "type": "object",
@@ -7532,6 +7859,11 @@
           "updated_at": {
             "type": "string",
             "title": "Updated At"
+          },
+          "segment_values": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Segment Values"
           },
           "config": {
             "additionalProperties": true,

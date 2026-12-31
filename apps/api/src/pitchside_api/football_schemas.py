@@ -164,6 +164,8 @@ class LlmTestResult(BaseModel):
 
 
 class AnalysisRequest(Input):
+    edit: str = Field(default="", max_length=600)
+    previous: str = Field(default="", max_length=4096)
     expected_revision: int = Field(ge=1, le=2**63 - 1)
     expected_seq: int = Field(ge=0, le=2**63 - 1)
     approve_llm: bool = False
@@ -215,6 +217,7 @@ class Tasks(BaseModel):
 
 
 class Item(Task):
+    segment_values: Object = Field(default_factory=dict)
     config: Object
     exports: list[Object]
     export_status: Literal["preparing", "ready", "failed", "none"]

@@ -1,5 +1,5 @@
 use super::*;
-use egui::{ComboBox, RichText, ScrollArea, TextEdit};
+use egui::{ComboBox, ScrollArea, TextEdit};
 use std::path::Path;
 
 impl Input {
@@ -12,18 +12,45 @@ impl Input {
     }
     pub(super) fn options(&self, catalog: &Catalog) -> Result<Selection> {
         if self.stream {
-            if !catalog.streams.contains(&self.alias) {
+            if !self.preset {
+                if catalog.role != Role::Admin {
+                    return Err("直链接入需要本机管理员权限。".into());
+                }
+                pitchside_desktop::client::validate_live(self.address.trim())?;
+            } else if !catalog.streams.contains(&self.alias) {
                 return Err("请从本机登记的直播源中选择一路。".into());
             }
         } else if !source::accepted(&self.file.input) {
             return Err("请选择支持的视频文件，或一张用于诊断的图片。".into());
         }
         let mut options = self.settings.clone();
+        options.board = "bundle:board-main".into();
+        options.logo = Some("bundle:logo-main".into());
+        options.brand = catalog
+            .brand
+            .iter()
+            .find(|b| b.id == "gallery:sponsors")
+            .map(|b| b.id.clone());
+        options.device = std::env::var("PITCHSIDE_GPU_INDEX").unwrap_or_else(|_| "0".into());
         options.title = self.file.title.trim().to_owned();
         options.match_id = options.match_id.trim().to_owned();
         options.match_name = options.match_name.trim().to_owned();
         if self.limit && !self.is_image() {
             options.max_duration_ms = Some((self.minutes * 60_000.).round() as u64);
+        }
+        if !self.is_image() && !self.price.trim().is_empty() {
+            let price = self.price.trim();
+            if !price.parse::<f64>().is_ok_and(|v| v.is_finite() && v > 0.)
+                || !price.chars().all(|c| c.is_ascii_digit() || c == '.')
+                || price
+                    .split_once('.')
+                    .is_some_and(|(_, d)| d.len() > 2 || d.is_empty())
+            {
+                return Err("请填写正数，最多保留两位小数。".into());
+            }
+            options.rates = Some(
+                serde_json::json!([{"start_ms":0,"end_ms":options.max_duration_ms.unwrap_or(catalog.limits.max_duration_ms),"price":price,"reference_ms":30000,"currency":"CNY","source":"桌面端用户输入，全片单费率试算","scenario":true}]),
+            );
         }
         options.validate()?;
         for (selected, choices) in [
@@ -34,7 +61,7 @@ impl Input {
             if let Some(m) = selected
                 && !choices.iter().any(|v| &v.id == m)
             {
-                return Err("选定的模型已不在本机目录，需重新选择。".into());
+                return Err("缺少出厂检测组件，请检查服务工作区。".into());
             }
         }
         if options.sample_fps > catalog.limits.max_sample_fps
@@ -47,87 +74,20 @@ impl Input {
         Ok(options)
     }
 }
-fn choice(
-    ui: &mut Ui,
-    label: &str,
-    items: &[Choice],
-    current: &mut String,
-    search: &str,
-    required: bool,
-) {
-    ui.label(text(format!("{label}    /    {}", items.len()), 12., DIM));
-    let selected = items.iter().find(|o| &o.id == current);
-    let placeholder = if items.is_empty() {
-        "没有可用来源"
-    } else if required {
-        "选择验证记录"
-    } else {
-        "不启用"
-    };
-    ComboBox::from_id_salt(label)
-        .selected_text(selected.map_or(placeholder, Choice::title))
-        .width(ui.available_width())
-        .truncate()
-        .show_ui(ui, |ui| {
-            ui.set_max_width(420.);
-            if !required {
-                ui.selectable_value(current, String::new(), "不启用");
-            }
-            let mut found = false;
-            for o in items {
-                if !search.is_empty()
-                    && !format!(
-                        "{} {} {}",
-                        o.id,
-                        o.title(),
-                        o.model.as_deref().unwrap_or_default()
-                    )
-                    .to_lowercase()
-                    .contains(search)
-                {
-                    continue;
-                }
-                found = true;
-                let title = o.title();
-                ui.selectable_value(current, o.id.clone(), title)
-                    .on_hover_text(format!(
-                        "{}\n{}",
-                        o.id,
-                        o.model.as_deref().unwrap_or_default()
-                    ));
-            }
-            if !found {
-                ui.label(text("没有匹配记录", 12., DIM));
-            }
-        });
-    if let Some(m) = items.iter().find(|o| &o.id == current) {
-        ui.add(egui::Label::new(text(&m.id, 11., AQUA).monospace()).truncate())
-            .on_hover_text(&m.id);
-        if let (Some(n), Some(t)) = (m.imgsz, m.threshold) {
-            ui.label(text(format!("输入 {n}    /    验证阈值 {t:.3}"), 12., DIM));
-        }
-    }
-}
-fn optional(ui: &mut Ui, label: &str, items: &[Choice], active: &mut Option<String>) {
-    let mut id = active.clone().unwrap_or_default();
-    choice(ui, label, items, &mut id, "", false);
-    *active = (!id.is_empty()).then_some(id);
-}
-
 impl Desktop {
     pub(super) fn intake_ui(&mut self, ctx: &Context) {
         let max = (ctx.screen_rect().width() * 0.30).clamp(230., 490.);
         egui::SidePanel::right("source-setup")
-            .default_width(322.)
+            .default_width(350.)
             .width_range(228.0..=max)
-            .frame(frame(PANEL, 15, 14))
+            .frame(frame(PANEL, 20, 24))
             .show(ctx, |ui| {
                 ScrollArea::vertical()
                     .id_salt("setup")
                     .show(ui, |ui| self.configure_input(ui));
             });
         egui::CentralPanel::default()
-            .frame(frame(egui::Color32::from_rgb(16, 18, 20), 20, 14))
+            .frame(frame(BASE, 24, 18))
             .show(ctx, |ui| {
                 ScrollArea::vertical()
                     .id_salt("source-panel")
@@ -135,110 +95,136 @@ impl Desktop {
             });
     }
     fn configure_input(&mut self, ui: &mut Ui) {
-        caption(ui, "分析设置", "SOURCE");
-        let Some(catalog) = self.connection.catalog.as_ref() else {
-            ui.label(text("连接本机服务后，选择经过验证的模型。", 13., DIM));
-            if ui.button("查看连接").clicked() {
-                self.show_service = true
-            }
-            return;
-        };
-        if catalog.board.is_empty() {
-            ui.label(text("没有可用的栏面模型。请核对本机服务的工作区，确认已有通过掩膜验证的模型后重新连接。", 13., GOLD));
-            if ui.button("检查服务连接").clicked() {
-                self.show_service = true;
-            }
-            return;
-        }
-        let settings = &mut self.input.settings;
+        caption(ui, "本场设置", "PROJECT");
+        ui.add_space(6.);
+        ui.label(text("项目名称", 12., DIM));
         ui.add(
-            TextEdit::singleline(&mut self.input.search)
-                .hint_text("搜索栏面结构、训练或验证编号")
-                .desired_width(f32::INFINITY),
+            TextEdit::singleline(&mut self.input.file.title)
+                .desired_width(f32::INFINITY)
+                .hint_text(if self.input.stream {
+                    "留空自动生成直播片段名称"
+                } else {
+                    "例如 葡萄牙 vs 西班牙 · 上半场"
+                })
+                .char_limit(200),
         );
-        let search = self.input.search.trim().to_lowercase();
-        choice(
-            ui,
-            "栏面分割",
-            &catalog.board,
-            &mut settings.board,
-            &search,
-            true,
-        );
-        optional(ui, "标志定位", &catalog.logo, &mut settings.logo);
-        if settings.logo.is_none() {
-            settings.brand = None;
-        }
-        ui.add_enabled_ui(settings.logo.is_some(), |ui| {
-            optional(ui, "品牌图库", &catalog.brand, &mut settings.brand)
-        });
-        if settings.logo.is_none() {
-            ui.label(text("当前仅分析栏面，品牌计时与估值未启用。", 12., GOLD));
-        } else if settings.brand.is_none() {
-            ui.label(text("保留候选以供复核，未启用自动品牌归属。", 12., GOLD));
-        } else if catalog.services.get("vote_review") == Some(&true) {
-            ui.label(text("三模型补检已配置", 13., AQUA).strong());
+        ui.add_space(10.);
+        ui.label(text("品牌图库", 12., DIM));
+        if self.input.stream && self.input.preset {
+            ui.label("预设源使用服务默认图库");
+        } else {
+            let name = self
+                .input
+                .gallery
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|v| v.to_string_lossy().into_owned());
+            frame(ALT, 10, 9).corner_radius(7).show(ui, |ui| {
+                ui.set_min_width(ui.available_width());
+                ui.add(
+                    egui::Label::new(
+                        text(name.as_deref().unwrap_or("服务默认图库"), 14., TYPE).strong(),
+                    )
+                    .truncate(),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(
+                            !self.working && !self.input.picking,
+                            egui::Button::new(if name.is_some() {
+                                "更换图库"
+                            } else {
+                                "＋  导入 ZIP"
+                            }),
+                        )
+                        .clicked()
+                    {
+                        self.input.picking = true;
+                        self.worker(ui.ctx(), || Event::Gallery(source::browse_kind(true)));
+                    }
+                    if name.is_some() && ui.small_button("移除").clicked() {
+                        self.input.gallery = None;
+                    }
+                });
+            });
             ui.label(text(
-                "保留原检出，新增框需复核后才能计时。补检会增加推理时间和显存占用。",
+                "拖入含 gallery.json 和 PNG 的 ZIP，仅用于本场标志定位。",
                 12.,
                 DIM,
             ));
         }
-        ui.add_space(7.);
-        caption(ui, "运行参数", "ENGINE");
+        ui.add_space(8.);
+        if !self.input.is_image() {
+            ui.label(text("情景单价    /    元每 30 秒", 12., DIM));
+            ui.add(
+                TextEdit::singleline(&mut self.input.price)
+                    .hint_text("可选，留空只计等效秒数")
+                    .char_limit(13)
+                    .desired_width(f32::INFINITY),
+            );
+            ui.add_space(6.);
+        }
+        caption(ui, "分析引擎", "CUDA");
         ui.horizontal(|ui| {
-            ui.label(text("设备", 12., DIM));
-            ui.selectable_value(&mut settings.device, "cpu".into(), "CPU");
-            if ui
-                .selectable_label(settings.device != "cpu", "GPU")
-                .clicked()
-                && settings.device == "cpu"
-            {
-                settings.device = "0".into();
+            ui.label(text("●   GPU 加速", 14., LIME).strong());
+            ui.label(text("双模型  /  出厂预设", 12., DIM));
+        });
+        let Some(catalog) = self.connection.catalog.as_ref() else {
+            ui.label(text("尚未连接本机分析服务", 13., GOLD));
+            if ui.button("检查连接").clicked() {
+                self.show_service = true;
             }
-            if settings.device != "cpu" {
+            return;
+        };
+        if !catalog.brand.iter().any(|b| b.id == "gallery:sponsors") {
+            ui.label(text("未配置品牌检索库，检出需人工归属后计时。", 12., GOLD));
+        }
+        ui.collapsing("采样与比赛信息", |ui| {
+            ui.add(
+                TextEdit::singleline(&mut self.input.settings.match_name)
+                    .hint_text("比赛名称")
+                    .char_limit(200),
+            );
+            ui.add(
+                TextEdit::singleline(&mut self.input.settings.match_id)
+                    .hint_text("比赛编号")
+                    .char_limit(100),
+            );
+            if !self.input.is_image() {
+                let limits = &catalog.limits;
+                ui.label(text("目标采样率    /    帧每秒", 12., DIM));
                 ui.add(
-                    TextEdit::singleline(&mut settings.device)
-                        .desired_width(34.)
-                        .char_limit(4),
-                )
-                .on_hover_text("本机显卡编号");
+                    egui::Slider::new(
+                        &mut self.input.settings.sample_fps,
+                        0.1..=limits.max_sample_fps.max(0.1),
+                    )
+                    .logarithmic(true)
+                    .max_decimals(2),
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.checkbox(&mut self.input.limit, "限制分析时长");
+                    if self.input.limit {
+                        ui.add(
+                            egui::DragValue::new(&mut self.input.minutes)
+                                .speed(0.2)
+                                .range(0.1..=(limits.max_duration_ms as f64 / 60000.).max(0.1))
+                                .suffix(" 分钟"),
+                        );
+                    }
+                });
+                ui.label(text(
+                    format!(
+                        "切镜与断档会追加采样。最多保留 {} 个样本，证据上限 {} MiB。",
+                        limits.max_frames,
+                        limits.max_evidence_bytes / 1048576
+                    ),
+                    11.,
+                    DIM,
+                ));
+            } else {
+                ui.label(text("单张图片仅作诊断，没有时长与计价结果。", 12., GOLD));
             }
         });
-        if !self.input.is_image() {
-            let limits = &catalog.limits;
-            ui.label(text("目标采样率    /    帧每秒", 12., DIM));
-            ui.add(
-                egui::Slider::new(
-                    &mut self.input.settings.sample_fps,
-                    0.1..=limits.max_sample_fps.max(0.1),
-                )
-                .logarithmic(true)
-                .max_decimals(2),
-            );
-            ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut self.input.limit, "限制分析时长");
-                if self.input.limit {
-                    ui.add(
-                        egui::DragValue::new(&mut self.input.minutes)
-                            .speed(0.2)
-                            .range(0.1..=(limits.max_duration_ms as f64 / 60000.).max(0.1))
-                            .suffix(" 分钟"),
-                    );
-                }
-            });
-            ui.label(text(
-                format!(
-                    "切镜与断档会追加采样。最多保留 {} 个样本，证据上限 {} MiB。",
-                    limits.max_frames,
-                    limits.max_evidence_bytes / 1048576
-                ),
-                11.,
-                DIM,
-            ));
-        } else {
-            ui.label(text("单张图片仅作诊断，没有时长与计价结果。", 12., GOLD));
-        }
         ui.add_space(10.);
         let r = self.input.options(catalog);
         let ready = catalog.role.can_write() && r.is_ok() && !self.working && !self.work.loading;
@@ -249,12 +235,12 @@ impl Desktop {
         } else if self.input.is_image() {
             "提交单帧诊断"
         } else {
-            "开始分析并生成报告"
+            "开始分析     →"
         };
         if ui
             .add_enabled(
                 ready,
-                action(label).min_size(vec2(ui.available_width(), 38.)),
+                action(label).min_size(vec2(ui.available_width(), 44.)),
             )
             .clicked()
         {
@@ -275,6 +261,7 @@ impl Desktop {
     }
 
     fn source_panel(&mut self, ui: &mut Ui) {
+        let mut focus_url = false;
         ui.horizontal_wrapped(|ui| {
             if ui
                 .selectable_label(!self.input.stream, "本机录像")
@@ -282,37 +269,63 @@ impl Desktop {
             {
                 self.input.stream = false;
             }
-            if ui.selectable_label(self.input.stream, "授权直播").clicked() {
+            if ui.selectable_label(self.input.stream, "直播 URL").clicked() {
                 self.input.stream = true;
+                self.input.preset = false;
+                focus_url = true;
             }
         });
-        let w = ui.available_width().min(650.);
-        let y = ((ui.available_height() - 530.) * 0.38).max(18.);
-        ui.add_space(y);
+        let w = ui.available_width().min(790.);
+        ui.add_space(((ui.available_height() - 430.) * 0.36).max(12.));
         ui.vertical_centered(|ui| {
-            dotted_pitch(ui, w.clamp(96., 232.));
-            ui.add_space(10.);
-            let size = if w > 350. { 27. } else { 21. };
+            ui.label(text("P I T C H S I D E     /     0 1", 11., AQUA).monospace());
+            ui.add_space(6.);
+            let size = if w > 400. { 30. } else { 22. };
+            if !self.input.stream {
+                ui.label(
+                    text(
+                        if self.input.file.input.is_empty() {
+                            "导入比赛录像"
+                        } else {
+                            "准备分析"
+                        },
+                        size,
+                        TYPE,
+                    )
+                    .strong(),
+                );
+                ui.label(text("分析品牌曝光，逐帧复核，导出媒体价值报告", 14., DIM));
+                ui.add_space(16.);
+                if studio::pitch(ui, w, self.input.file.input.is_empty()) && !self.input.picking {
+                    self.pick(ui.ctx());
+                }
+                ui.add_space(12.);
+            }
             if self.input.stream {
-                ui.label(text("接入直播信号", size, TYPE).strong());
+                ui.label(text("接入比赛直播", size, TYPE).strong());
                 ui.label(text(
-                    "仅显示服务端登记的来源，地址不会进入本机历史。",
+                    "仅接入你有权分析的媒体流，比赛网页链接无法直接播放。",
                     13.,
                     DIM,
                 ));
+                ui.add_space(24.);
                 let aliases = self
                     .connection
                     .catalog
                     .as_ref()
-                    .map(|v| v.streams.as_slice())
+                    .map(|c| c.streams.as_slice())
                     .unwrap_or_default();
-                if aliases.is_empty() {
-                    ui.label(text(
-                        "尚无可用直播源。可切换到本机录像继续工作。",
-                        13.,
-                        GOLD,
-                    ));
+                if !aliases.is_empty() {
+                    ui.horizontal(|ui| {
+                        focus_url |= ui
+                            .selectable_value(&mut self.input.preset, false, "输入 URL")
+                            .clicked();
+                        ui.selectable_value(&mut self.input.preset, true, "已登记的信号");
+                    });
                 } else {
+                    self.input.preset = false;
+                }
+                if self.input.preset {
                     ComboBox::from_id_salt("source-alias")
                         .selected_text(if self.input.alias.is_empty() {
                             "选择来源"
@@ -325,16 +338,48 @@ impl Desktop {
                                 ui.selectable_value(&mut self.input.alias, id.clone(), id);
                             }
                         });
-                    ui.label(text("结束直播时，可保留已分析片段并出具核验包。", 12., DIM));
+                } else {
+                    let width = (w - 12.).clamp(160., 660.);
+                    frame(PANEL, 16, 18).corner_radius(12).show(ui, |ui| {
+                        ui.set_width(width - 32.);
+                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                            ui.label(text("直播 URL", 14., AQUA).strong());
+                            let address = ui.add(
+                                TextEdit::singleline(&mut self.input.address)
+                                    .desired_width(f32::INFINITY)
+                                    .margin(egui::Margin::symmetric(12, 12))
+                                    .char_limit(2048)
+                                    .hint_text("https://example.com/live/index.m3u8"),
+                            );
+                            if focus_url {
+                                address.request_focus();
+                            }
+                            ui.label(text("HTTP   /   HTTPS   /   RTSP", 12., TYPE).monospace());
+                            ui.label(text(
+                                "请使用可信直链，不含账号、密码或查询参数。地址仅本次使用。",
+                                12.,
+                                DIM,
+                            ));
+                        });
+                    });
                 }
+                ui.add_space(15.);
+                ui.label(text(
+                    "开始后可预览最新采样。结束并保留后进入时间轴复核。",
+                    13.,
+                    DIM,
+                ));
             } else {
-                ui.label(text("导入播出素材", size, TYPE).strong());
-                ui.label(text("把比赛录像拖到工作区，或从本机选择文件", 13., DIM));
                 ui.add_space(12.);
                 if ui
                     .add_enabled(
                         !self.input.picking && !self.working,
-                        action("选择录像     Ctrl + O").min_size(vec2(174., 36.)),
+                        action(if self.input.file.input.is_empty() {
+                            "选择录像     Ctrl + O"
+                        } else {
+                            "更换录像     Ctrl + O"
+                        })
+                        .min_size(vec2(202., 42.)),
                     )
                     .clicked()
                 {
@@ -355,33 +400,6 @@ impl Desktop {
                 }
             }
             ui.add_space(12.);
-            ui.allocate_ui_with_layout(vec2(w, 0.), Layout::top_down(Align::Min), |ui| {
-                ui.set_max_width(w);
-                ui.label(RichText::new("播出登记").size(13.).strong());
-                ui.add(
-                    TextEdit::singleline(&mut self.input.file.title)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("播出名称，留空按来源命名")
-                        .char_limit(200),
-                );
-                ui.add(
-                    TextEdit::singleline(&mut self.input.settings.match_name)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("比赛名称，可选")
-                        .char_limit(200),
-                );
-                ui.add(
-                    TextEdit::singleline(&mut self.input.settings.match_id)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("比赛编号，可选")
-                        .char_limit(200),
-                );
-                ui.label(text(
-                    "同一比赛的不同播出版本可共用比赛编号。每份素材保留独立任务、证据和修订。",
-                    12.,
-                    DIM,
-                ));
-            });
         });
     }
 }

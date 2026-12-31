@@ -285,6 +285,23 @@ def _draft(token=None, report=REPORT):
     )
 
 
+def test_llm_edits_require_preview_of_exact_text(monkeypatch, fake_https, workspace):
+    _enable_llm(monkeypatch)
+    args = dict(job_id="internal-job", revision=1, seq=0, edit="精简语气", previous="待改写文字")
+    preview = services.analysis_draft(REPORT, **args, approve_llm=False, approval_token=None)
+    auth = dict(approve_llm=True, approval_token=preview["approval_token"])
+    for key in ("edit", "previous"):
+        with pytest.raises(ApiError):
+            services.analysis_draft(REPORT, **{**args, key: "已变化"}, **auth)
+    assert not fake_https.connections
+    services.analysis_draft(REPORT, **args, **auth)
+    submitted = fake_https.sent[0][2]["messages"]
+    assert json.loads(submitted[-1]["content"]) == {
+        "edit": args["edit"],
+        "previous": args["previous"],
+    }
+
+
 def test_llm_configuration_and_local_fallback(monkeypatch, fake_https, workspace):
     assert _draft()["reason"] == "disabled"
     _enable_llm(monkeypatch)

@@ -28,6 +28,7 @@ mod model_settings;
 mod overview;
 mod review;
 mod revisions;
+mod studio;
 mod tools;
 
 pub(super) const PAGE: usize = 50;
@@ -102,7 +103,10 @@ struct Input {
     settings: Selection,
     stream: bool,
     alias: String,
-    search: String,
+    address: String,
+    preset: bool,
+    gallery: Option<PathBuf>,
+    price: String,
     limit: bool,
     minutes: f64,
     picking: bool,
@@ -140,6 +144,7 @@ enum Event {
     Connected(Result<Health>, Result<Box<(Client, Catalog)>>),
     Index(usize, Result<Jobs>),
     Open(u64, Result<Box<Snapshot>>),
+    Gallery(Result<Option<PathBuf>>),
     Picked(Result<Option<PathBuf>>),
     Submitted(Result<Box<Job>>),
     Updated(Result<Box<Job>>),
@@ -172,6 +177,7 @@ pub struct Desktop {
     epoch: u64,
     connection: Connection,
     input: Input,
+    preview: studio::Preview,
     library: Library,
     work: Workspace,
     review: review::Review,
@@ -198,6 +204,7 @@ impl Desktop {
             rx,
             epoch: 0,
             connection: Connection::new(port),
+            preview: studio::Preview::default(),
             input: Input {
                 minutes: 10.,
                 ..Default::default()
@@ -217,10 +224,23 @@ impl Desktop {
             message: None,
             show_service: false,
             llm: model_settings::Panel::default(),
-            show_library: true,
+            show_library: false,
             confirm_abort: None,
         };
         this.connect(ctx);
+        let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+        if args.first().is_some_and(|s| s == "--live") {
+            this.input.stream = true;
+        }
+        if args.first().is_some_and(|s| s == "--import") {
+            let paths = args[1..]
+                .iter()
+                .map(|v| Some(PathBuf::from(v)))
+                .collect::<Vec<_>>();
+            if !this.import_files(&paths) {
+                this.error("导入参数无效");
+            }
+        }
         if this.match_view.is_some() {
             this.space = Space::Match;
             this.show_library = false;
@@ -262,6 +282,7 @@ impl Desktop {
         self.connection.error = None;
         self.library = Library::default();
         self.work = Workspace::default();
+        self.preview = studio::Preview::default();
         self.dashboard = overview::Dashboard::default();
         self.download.path.clear();
         self.contracts = contracts::ContractDesk::default();
@@ -365,17 +386,25 @@ impl Desktop {
         self.message = None;
         let live = input.stream;
         let alias = input.alias.clone();
+        let direct = (live && !input.preset).then(|| input.address.trim().to_owned());
         let path = PathBuf::from(input.file.input.trim());
         let limit = if input.is_image() {
             catalog.limits.max_image_bytes
         } else {
             catalog.limits.max_upload_bytes
         };
+        self.preview = studio::Preview::default();
+        if !live && !input.is_image() {
+            self.preview.source = Some(path.clone());
+        }
+        let gallery = input.gallery.clone();
         self.worker(ctx, move || {
-            let result = if live {
+            let result = if let Some(url) = direct {
+                c.direct_stream(&url, &options, gallery.as_deref())
+            } else if live {
                 c.stream(&alias, &options)
             } else {
-                c.upload(&path, &options, limit)
+                c.upload_with_gallery(&path, &options, limit, gallery.as_deref())
             };
             Event::Submitted(result.map(Box::new))
         })
@@ -500,10 +529,29 @@ impl Desktop {
                             revisions,
                         } = *row;
                         self.revisions.replace(revisions);
+                        if detail.job.done()
+                            && self.preview.follow.as_deref() == Some(&detail.job.id)
+                        {
+                            self.preview = studio::Preview::default();
+                            if self.space == Space::Results {
+                                self.space = Space::Review;
+                                self.show_library = false;
+                            }
+                        }
                         self.work.detail = Some(detail);
                         self.work.acceptance = acceptance;
                     }
                     Err(e) => self.error(e),
+                }
+            }
+            Event::Gallery(result) => {
+                self.input.picking = false;
+                match result {
+                    Ok(Some(path)) => {
+                        self.input.gallery = Some(path);
+                    }
+                    Err(e) => self.error(e),
+                    _ => {}
                 }
             }
             Event::Picked(result) => {
@@ -519,9 +567,14 @@ impl Desktop {
                 self.refresh(ctx, 0);
                 match r {
                     Ok(job) => {
+                        if job.source_kind == "stream" {
+                            self.input.address.clear();
+                        }
                         self.library.filter.clear();
+                        self.preview.follow = Some(job.id.clone());
+                        self.show_library = false;
                         self.select(ctx, job.id);
-                        self.notice("已进入本机分析队列，完成后自动生成报告。");
+                        self.notice("分析完成后将进入时间轴复核。");
                     }
                     Err(e) => self.error(e),
                 }
@@ -655,6 +708,34 @@ impl Desktop {
             }
         }
     }
+    fn import_files(&mut self, paths: &[Option<PathBuf>]) -> bool {
+        let mut source = None;
+        let mut gallery = None;
+        for path in paths {
+            let Some(file) = path else { return false };
+            if file
+                .extension()
+                .is_some_and(|v| v.eq_ignore_ascii_case("zip"))
+            {
+                if gallery.replace(file.clone()).is_some() {
+                    return false;
+                }
+            } else if !file.to_str().is_some_and(source::accepted)
+                || source.replace(file.clone()).is_some()
+            {
+                return false;
+            }
+        }
+        self.space = Space::Import;
+        if let Some(path) = source {
+            self.input.stream = false;
+            self.input.file.choose(path);
+        }
+        if let Some(path) = gallery {
+            self.input.gallery = Some(path);
+        }
+        true
+    }
     fn pump(&mut self, ctx: &Context) {
         while let Ok(Envelope { epoch, event }) = self.rx.try_recv() {
             if epoch == self.epoch {
@@ -668,14 +749,8 @@ impl Desktop {
                 .map(|f| f.path.clone())
                 .collect::<Vec<_>>()
         });
-        if !paths.is_empty() && !self.working && !self.llm.is_open() {
-            if let [Some(file)] = &paths[..] {
-                self.space = Space::Import;
-                self.input.stream = false;
-                self.input.file.choose(file.clone());
-            } else {
-                self.error("一次拖入一份本机录像。")
-            }
+        if !paths.is_empty() && !self.working && !self.llm.is_open() && !self.import_files(&paths) {
+            self.error("请拖入一份录像或一份图库 ZIP，也可以把两者一起拖入。");
         }
         let pending = self
             .work
@@ -720,17 +795,26 @@ impl Desktop {
                 self.space = Space::Match;
                 self.show_library = false;
             }
-            if nav(ui, "素材导入", self.space == Space::Import) {
+            if nav(ui, "01   导入", self.space == Space::Import) {
                 self.space = Space::Import
             }
-            if !self.work.selected.is_empty() && nav(ui, "分析结果", self.space == Space::Results)
-            {
-                self.space = Space::Results
-            }
             if self.work.detail.as_ref().is_some_and(|d| d.job.done())
-                && nav(ui, "证据复核", self.space == Space::Review)
+                && nav(ui, "02   复核", self.space == Space::Review)
             {
                 self.space = Space::Review
+            }
+            if !self.work.selected.is_empty()
+                && nav(
+                    ui,
+                    if self.work.detail.as_ref().is_some_and(|d| d.job.done()) {
+                        "03   总结"
+                    } else {
+                        "分析中"
+                    },
+                    self.space == Space::Results,
+                )
+            {
+                self.space = Space::Results
             }
             if self.work.acceptance.is_some()
                 && self
@@ -759,9 +843,11 @@ impl Desktop {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if ui
-                    .add_enabled(!self.working, action("  +   导入录像  "))
+                    .add_enabled(!self.working, action("  ＋  新建项目  "))
                     .clicked()
                 {
+                    self.space = Space::Import;
+                    self.show_library = false;
                     self.pick(ui.ctx())
                 }
                 ui.add_space(7.);
@@ -1018,7 +1104,7 @@ impl eframe::App for Desktop {
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, vec2(0., 0.))
                 .show(ctx, |ui| {
-                    ui.label("取消后不会生成报告。直播如需保留片段请用“结束并出包”。");
+                    ui.label("取消后不会生成报告。直播如需保留片段请用“结束并保留”。");
                     ui.horizontal(|ui| {
                         if ui.button("继续分析").clicked() {
                             self.confirm_abort = None

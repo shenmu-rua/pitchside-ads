@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-const FILES: [&str; 13] = [
+const FILES: [&str; 14] = [
     "import",
     "results",
     "overlay",
@@ -22,6 +22,7 @@ const FILES: [&str; 13] = [
     "delivery",
     "candidates",
     "brands",
+    "live",
 ];
 
 struct Capture {
@@ -60,6 +61,11 @@ impl Capture {
         }
         if self.current == 0 {
             return !d.library.jobs.is_empty();
+        }
+        if FILES[self.current] == "live" {
+            d.input.stream = true;
+            d.space = Space::Import;
+            return true;
         }
         if d.work.selected.is_empty() {
             d.select(ctx, self.job.clone());

@@ -69,9 +69,27 @@ impl Client {
         seq: u64,
         approval: Option<&str>,
     ) -> Result<Report> {
+        self.analysis_edit(job, revision, seq, approval, "", "")
+    }
+    pub fn analysis_edit(
+        &self,
+        job: &str,
+        revision: u64,
+        seq: u64,
+        approval: Option<&str>,
+        edit: &str,
+        previous: &str,
+    ) -> Result<Report> {
         let mut body = json!({"expected_revision":revision,"expected_seq":seq,"approve_llm":approval.is_some()});
+        if !edit.trim().is_empty() {
+            body["edit"] = json!(edit);
+            body["previous"] = json!(previous);
+        }
         if let Some(token) = approval {
             body["approval_token"] = json!(token);
+        }
+        if body.to_string().len() + if approval.is_none() { 96 } else { 0 } > 8192 {
+            return Err("草稿和修改要求合计超过 8 KiB，请缩短后重新预览。".into());
         }
         let req = self
             .request("POST", &format!("{}/analysis-report", path(job)?))

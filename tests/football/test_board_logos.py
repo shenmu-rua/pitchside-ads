@@ -477,6 +477,11 @@ def test_template_gate_requires_a_real_obb_and_keeps_name_only(tmp_path, np, mon
     assert not gate(image, mask, Predictor([], [])).candidates
     result = gate(image, mask, Retry())
     assert len(result.candidates) == 1
+    assert result.candidates[0].template_hint == "Example"
+    monkeypatch.delenv("PITCHSIDE_FOOTBALL_MARKS")
+    local = stage(marks_sha256=gallery_digest(path), marks_file=str(path))
+    assert local(image, mask, Retry()).candidates[0].template_hint == "Example"
+    monkeypatch.setenv("PITCHSIDE_FOOTBALL_MARKS", str(path))
     assert max(result.candidates[0].quad[::2]) < 110
     # The OBB encloses only the word in a compound graphic. It must be contained.
     word_only = gate(image, mask, Predictor([box(63, 2, 99, 21)]))

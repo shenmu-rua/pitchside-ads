@@ -35,13 +35,21 @@ pub fn accepted(name: &str) -> bool {
 
 #[cfg(windows)]
 pub fn browse() -> Result<Option<PathBuf>, String> {
+    browse_kind(false)
+}
+#[cfg(not(windows))]
+pub fn browse_kind(_: bool) -> Result<Option<PathBuf>, String> {
+    Err("请拖放本机文件".into())
+}
+#[cfg(windows)]
+pub fn browse_kind(gallery: bool) -> Result<Option<PathBuf>, String> {
     use std::{ffi::OsString, os::windows::ffi::OsStringExt};
     use windows_sys::Win32::UI::Controls::Dialogs::{
         CommDlgExtendedError, GetOpenFileNameW, OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR,
         OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
     let mut buf = vec![0u16; 32768];
-    let filter:Vec<u16>="比赛录像与图片\0*.mp4;*.m4v;*.mov;*.avi;*.webm;*.mkv;*.png;*.jpg;*.jpeg\0比赛录像\0*.mp4;*.m4v;*.mov;*.avi;*.webm;*.mkv\0单帧诊断\0*.png;*.jpg;*.jpeg\0\0".encode_utf16().collect();
+    let filter:Vec<u16>=if gallery { "品牌图库 ZIP\0*.zip\0\0" } else { "比赛录像与图片\0*.mp4;*.m4v;*.mov;*.avi;*.webm;*.mkv;*.png;*.jpg;*.jpeg\0比赛录像\0*.mp4;*.m4v;*.mov;*.avi;*.webm;*.mkv\0单帧诊断\0*.png;*.jpg;*.jpeg\0\0" }.encode_utf16().collect();
     let mut options = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         lpstrFile: buf.as_mut_ptr(),
@@ -156,6 +164,35 @@ pub fn save_as(_: &str) -> Result<Option<PathBuf>, String> {
     Err("请填写新 ZIP 文件的绝对路径。".into())
 }
 
+#[cfg(windows)]
+pub fn save_table(document: &str) -> Result<Option<PathBuf>, String> {
+    use std::io::Write;
+    let Some(path) = save_file(
+        "品牌媒体价值.csv",
+        "CSV 表格\0*.csv\0\0",
+        "csv\0",
+        "导出品牌价值\0",
+    )?
+    else {
+        return Ok(None);
+    };
+    if !path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"))
+        || path.to_string_lossy().starts_with(r"\\")
+    {
+        return Err("请选择本机 CSV 文件".into());
+    }
+    let mut f = std::fs::File::create_new(&path).map_err(|_| "请使用未占用的文件名")?;
+    f.write_all(document.as_bytes())
+        .and_then(|_| f.sync_all())
+        .map_err(|_| "表格写入未完成")?;
+    Ok(Some(path))
+}
+#[cfg(not(windows))]
+pub fn save_table(_: &str) -> Result<Option<PathBuf>, String> {
+    Err("请使用 Windows 桌面端导出 CSV".into())
+}
 #[cfg(test)]
 mod tests {
     use super::*;

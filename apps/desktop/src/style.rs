@@ -1,13 +1,13 @@
-use eframe::egui::{self, Color32 as C, FontFamily, FontId, RichText, Stroke, Ui, pos2, vec2};
+use eframe::egui::{self, Color32 as C, FontFamily, FontId, RichText, Stroke, Ui, vec2};
 
-pub const BASE: C = C::from_rgb(12, 14, 16);
-pub const PANEL: C = C::from_rgb(23, 26, 29);
-pub const ALT: C = C::from_rgb(34, 38, 42);
+pub const BASE: C = C::from_rgb(12, 15, 21);
+pub const PANEL: C = C::from_rgb(21, 26, 34);
+pub const ALT: C = C::from_rgb(31, 39, 49);
 pub const EDGE: C = C::from_rgb(49, 54, 58);
 pub const TYPE: C = C::from_rgb(236, 239, 241);
 pub const DIM: C = C::from_rgb(164, 173, 182);
-pub const LIME: C = C::from_rgb(213, 255, 42);
-pub const AQUA: C = C::from_rgb(98, 201, 209);
+pub const LIME: C = C::from_rgb(184, 248, 91);
+pub const AQUA: C = C::from_rgb(98, 216, 196);
 pub const GOLD: C = C::from_rgb(246, 183, 85);
 
 pub fn configure(ctx: &egui::Context) {
@@ -55,7 +55,7 @@ pub fn configure(ctx: &egui::Context) {
     ctx.set_theme(egui::ThemePreference::Dark);
     v.widgets.inactive.bg_fill = ALT;
     v.widgets.inactive.bg_stroke = Stroke::new(1_f32, EDGE);
-    v.widgets.inactive.corner_radius = egui::CornerRadius::same(3);
+    v.widgets.inactive.corner_radius = egui::CornerRadius::same(6);
     v.widgets.hovered.bg_fill = C::from_rgb(62, 70, 76);
     v.widgets.hovered.bg_stroke = Stroke::new(1_f32, AQUA);
     v.widgets.active.bg_fill = C::from_rgb(55, 64, 38);
@@ -85,7 +85,7 @@ pub fn text(t: impl Into<String>, size: f32, c: C) -> RichText {
 }
 pub fn action(label: &str) -> egui::Button<'_> {
     egui::Button::new(text(label, 13., BASE).strong())
-        .corner_radius(3)
+        .corner_radius(7)
         .stroke(Stroke::NONE)
         .fill(LIME)
 }
@@ -132,45 +132,6 @@ pub fn caption(ui: &mut Ui, title: &str, code: &str) {
     });
     ui.separator();
 }
-pub fn dotted_pitch(ui: &mut Ui, w: f32) {
-    let size = vec2(w, w * 0.57);
-    let (r, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-    let p = ui.painter_at(r);
-    let c = C::from_rgb(70, 79, 60);
-    let s = Stroke::new(1.3_f32, c);
-    for x in 0..23 {
-        for y in 0..13 {
-            p.circle_filled(
-                r.min + vec2(x as f32 * w / 22., y as f32 * size.y / 12.),
-                0.95,
-                c,
-            );
-        }
-    }
-    let a = r.shrink(8.);
-    p.rect_stroke(a, 1., s, egui::StrokeKind::Inside);
-    p.line_segment([a.center_top(), a.center_bottom()], s);
-    p.circle_stroke(a.center(), a.height() * 0.17, s);
-    for side in [a.left(), a.right() - a.width() * 0.16] {
-        p.rect_stroke(
-            egui::Rect::from_min_size(
-                pos2(side, a.center().y - a.height() * 0.28),
-                vec2(a.width() * 0.16, a.height() * 0.56),
-            ),
-            0.,
-            s,
-            egui::StrokeKind::Inside,
-        );
-    }
-    for x in 0..4 {
-        let b = a.left_top() + vec2(4. + x as f32 * (a.width() - 6.) / 4., -4.);
-        p.line_segment(
-            [b, b + vec2(a.width() / 4. - 5., 0.)],
-            Stroke::new(3_f32, LIME),
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

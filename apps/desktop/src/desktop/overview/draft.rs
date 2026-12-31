@@ -7,6 +7,8 @@ pub(super) enum Action {
     Preview,
     Generate(String),
     Save(String),
+    Table(String),
+    Revise,
 }
 
 #[derive(Default)]
@@ -14,6 +16,10 @@ pub(super) struct Panel {
     report: Option<Box<Report>>,
     loading: bool,
     error: Option<String>,
+    editor: String,
+    edit: String,
+    context: Option<(String, String)>,
+    history: Vec<String>,
 }
 
 impl Dashboard {
@@ -25,10 +31,17 @@ impl Dashboard {
         match result {
             Ok(report) => {
                 self.draft.error = None;
+                if self.draft.context.is_none() || report.mode == Mode::Llm {
+                    if !self.draft.editor.is_empty() && self.draft.editor != report.text {
+                        self.draft.history.push(self.draft.editor.clone());
+                    }
+                    self.draft.editor = report.text.clone();
+                    self.draft.context = None;
+                    self.draft.edit.clear();
+                }
                 self.draft.report = Some(report);
             }
             Err(message) => {
-                self.draft.report = None;
                 self.draft.error = Some(message);
             }
         }
@@ -37,7 +50,7 @@ impl Dashboard {
 
 impl Panel {
     pub(super) fn show(
-        &self,
+        &mut self,
         ui: &mut Ui,
         d: &Detail,
         a: &Acceptance,
@@ -107,6 +120,13 @@ impl Panel {
             return next;
         };
         ui.add_space(6.);
+        let mut doc = r.document(&d.job.id);
+        if r.text != self.editor {
+            doc = format!(
+                "用户编辑草稿 · 仅供复核   R{:02}\n\n{}",
+                d.job.revision, self.editor
+            );
+        }
         frame(PANEL, 14, 12).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
@@ -120,22 +140,56 @@ impl Panel {
                     .add_enabled(enabled, egui::Button::new("复制全文"))
                     .clicked()
                 {
-                    ui.ctx().copy_text(r.document(&d.job.id));
+                    ui.ctx().copy_text(doc.clone());
                 }
                 if cfg!(windows)
                     && ui
                         .add_enabled(enabled, egui::Button::new("另存为 TXT"))
                         .clicked()
                 {
-                    next = Some(Action::Save(r.document(&d.job.id)));
+                    next = Some(Action::Save(doc.clone()));
                 }
             });
             ui.separator();
-            ui.add(
-                egui::Label::new(text(&r.text, 14., TYPE))
-                    .wrap()
-                    .selectable(true),
+            ui.add_enabled(
+                enabled,
+                egui::TextEdit::multiline(&mut self.editor)
+                    .desired_width(f32::INFINITY)
+                    .desired_rows(7)
+                    .char_limit(4096),
             );
+            if !self.history.is_empty()
+                && ui
+                    .add_enabled(enabled, egui::Button::new("恢复上一版"))
+                    .clicked()
+            {
+                self.editor = self.history.pop().unwrap_or_default();
+            }
+            ui.label(text("修改要求", 13., TYPE).strong());
+            ui.horizontal(|ui| {
+                ui.add_enabled(
+                    enabled,
+                    egui::TextEdit::singleline(&mut self.edit)
+                        .hint_text("例如，精简成两段，突出待复核内容")
+                        .char_limit(600)
+                        .desired_width((ui.available_width() - 148.).max(80.)),
+                );
+                if ui
+                    .add_enabled(
+                        enabled
+                            && r.ready
+                            && !self.edit.trim().is_empty()
+                            && !self.editor.is_empty(),
+                        egui::Button::new("预览改写请求"),
+                    )
+                    .clicked()
+                {
+                    next = Some(Action::Revise);
+                }
+            });
+            if self.editor != r.text {
+                ui.label(text("正在编辑本地草稿，修改不会改变核算结果。", 12., AQUA));
+            }
             if attribution(&d.job.summary, d.report.as_ref().unwrap_or(&Value::Null))
                 != Attribution::Search
             {
@@ -162,11 +216,30 @@ impl Panel {
             }
             _ => {}
         }
-        if let Some(token) = r.approval() {
+        let matched = self
+            .context
+            .as_ref()
+            .map_or(self.edit.trim().is_empty(), |(edit, previous)| {
+                edit == &self.edit && previous == &self.editor
+            });
+        if let Some(token) = r.approval()
+            && matched
+        {
             ui.add_space(6.);
             frame(ALT, 14, 12).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-                ui.label(text("向模型发送以下五项数据", 14., TYPE).strong());
+                ui.label(
+                    text(
+                        if self.context.is_some() {
+                            "发送五项汇总、上方草稿全文和修改要求"
+                        } else {
+                            "仅发送以下五项汇总数据"
+                        },
+                        14.,
+                        TYPE,
+                    )
+                    .strong(),
+                );
                 pair(
                     ui,
                     "接收服务",
@@ -186,12 +259,19 @@ impl Panel {
                     pair(ui, "品牌数", f.brand_count.to_string());
                 });
                 ui.label(text(
-                    "不发送录像、图片、品牌名称、任务编号或合同。服务商可能按用量收费。",
+                    "不会附加录像或图片。编辑时请先移除隐私和密钥，服务商可能收费。",
                     12.,
                     DIM,
                 ));
                 if ui
-                    .add_enabled(enabled, action("同意本次发送并生成分析"))
+                    .add_enabled(
+                        enabled,
+                        action(if self.context.is_some() {
+                            "确认发送并改写"
+                        } else {
+                            "同意本次发送并生成分析"
+                        }),
+                    )
                     .clicked()
                 {
                     next = Some(Action::Generate(token.to_owned()));
@@ -222,6 +302,14 @@ impl Desktop {
                 self.open_settings(ctx);
                 return;
             }
+            Action::Table(doc) => {
+                self.download.busy = true;
+                self.download.draft = true;
+                self.worker(ctx, move || {
+                    Event::DraftSaved(ticket, source::save_table(&doc))
+                });
+                return;
+            }
             Action::Save(doc) => {
                 self.download.busy = true;
                 self.download.draft = true;
@@ -231,16 +319,27 @@ impl Desktop {
                 return;
             }
             Action::Generate(value) => Some(value),
-            Action::Preview => None,
+            Action::Preview => {
+                self.dashboard.draft.context = None;
+                None
+            }
+            Action::Revise => {
+                self.dashboard.draft.context = Some((
+                    self.dashboard.draft.edit.clone(),
+                    self.dashboard.draft.editor.clone(),
+                ));
+                None
+            }
         };
         let (id, revision, seq) = (a.job_id.clone(), a.revision, a.seq);
+        let (edit, previous) = self.dashboard.draft.context.clone().unwrap_or_default();
         self.dashboard.draft.loading = true;
         self.dashboard.draft.error = None;
         self.worker(ctx, move || {
             Event::Analysis(
                 ticket,
                 client
-                    .analysis_report(&id, revision, seq, token.as_deref())
+                    .analysis_edit(&id, revision, seq, token.as_deref(), &edit, &previous)
                     .map(Box::new),
             )
         });

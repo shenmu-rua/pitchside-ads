@@ -405,6 +405,16 @@ def test_stream_alias_finish_and_rollback_on_cancel(service, monkeypatch):
     assert not result["summary"]["coverage_complete"]
     assert result["summary"]["source_sha256"] is None
     assert result["config"]["source"] == {"stream_id": "pitch"}
+    waiting.clear()
+    direct = service.submit_direct("http://127.0.0.1:9911/private-channel", board="a")["id"]
+    assert waiting.wait(10)
+    assert len(service.live_preview(direct)) == 768 * 432 * 3
+    assert service.live_preview(job) is None
+    service.stop(direct)
+    saved = _done(service, direct)
+    assert saved["config"]["source"]["stream_id"].startswith("direct-")
+    assert "private-channel" not in str(saved)
+    assert service.catalog()["streams"] == ["pitch"]
     with pytest.raises(StoreNotFound):
         service.source(job)
     waiting.clear()

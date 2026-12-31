@@ -259,6 +259,8 @@ class FootballReports:
         expected_seq: int,
         approve_llm: bool,
         approval_token: str | None,
+        edit: str = "",
+        previous: str = "",
     ) -> dict:
         row = _published(self.store.get(job_id))
         if row["source_kind"] == "image":
@@ -274,6 +276,8 @@ class FootballReports:
         # 外部调用期间不持有数据库事务或发布锁。返回前再次确认草稿仍适用。
         draft = analysis_draft(
             report,
+            edit=edit,
+            previous=previous,
             job_id=job_id,
             revision=expected_revision,
             seq=expected_seq,
