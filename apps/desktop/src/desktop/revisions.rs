@@ -26,6 +26,7 @@ pub(super) enum Tab {
 #[derive(Default)]
 pub(super) struct Desk {
     session: Loaded,
+    saved_from: Option<(Stamp, String, Totals, Inputs)>,
     pub(super) tab: Tab,
     pub(super) leave: Option<Leave>,
     accepted_close: bool,
@@ -65,6 +66,7 @@ enum Next {
     Inspect,
     Save,
 }
+
 pub(super) fn load(d: &Detail, a: Option<&Acceptance>) -> Loaded {
     let a = a?;
     if d.job.source_kind == "image" {
@@ -303,17 +305,37 @@ impl Desk {
             s.acknowledge = false;
         }
     }
-    pub(super) fn replace(&mut self, new: Loaded) {
+    pub(super) fn after_save(&mut self) {
+        let saved_from = self.session.take().and_then(Result::ok).map(|s| {
+            let original = s.draft.old().clone();
+            (s.draft.stamp, s.draft.video, s.totals, original)
+        });
+        *self = Self {
+            saved_from,
+            ..Default::default()
+        };
+    }
+    pub(super) fn replace(&mut self, mut new: Loaded) {
         if self.pending() {
             if let Some(s) = self.active() {
                 s.invalidate();
             }
             return;
         }
+        if let Some(Ok(s)) = &mut new
+            && let Some((stamp, video, totals, inputs)) = self.saved_from.take()
+            && stamp.job == s.draft.stamp.job
+            && video == s.draft.video
+            && stamp.revision.checked_add(1) == Some(s.draft.stamp.revision)
+            && totals.basis == s.totals.basis
+        {
+            s.compared = Some((stamp.revision, totals, inputs));
+            self.tab = Tab::History;
+        }
         let empty = new
             .as_ref()
             .is_some_and(|r| r.as_ref().is_ok_and(|s| s.cues.is_empty()));
-        if self.session.is_none() && empty {
+        if self.session.is_none() && empty && self.tab != Tab::History {
             self.tab = Tab::Rules
         }
         self.session = new;
@@ -670,5 +692,47 @@ impl Desktop {
         self.working = true;
         self.worker(ctx, work);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn snapshot(job: &str, revision: u64) -> Loaded {
+        let a: Acceptance = serde_json::from_value(json!({
+            "job_id":job,"revision":revision,"seq":0,"state":"draft","ready":false,
+            "events":[],"limitations":[],"disputes":[],"history":[]
+        }))
+        .unwrap();
+        let d: Detail=serde_json::from_value(json!({
+            "id":job,"video_id":"video","title":"test","source_kind":"file","match_id":"match",
+            "match_name":"match","status":"finished","revision":revision,"processed_frames":1,
+            "processed_ms":800,"summary":{},"created_at":"","updated_at":"","config":{},
+            "exports":[],"export_status":"finished","audit":[],"report":{
+                "schema":"football-exposure-v1","video_id":"video","observed_ms":800,
+                "board_visible_ms":600,"known_ms":0,"unknown_ms":600,"empty_board_ms":0,
+                "filtered":[],"reviews":[],"rates":[],"short":[],"brands":[],
+                "rules":{"version":"v1","min_score":0.8,"min_area_ratio":0.001,"min_clarity":0.4,
+                "min_duration_ms":1000,"full_area_ratio":0.01,"position_floor":0.4,"clutter_penalty":0.25},
+                "rules_fp":"x","rates_fp":"y","evidence":{}
+            }
+        })).unwrap();
+        load(&d, Some(&a))
+    }
+    #[test]
+    fn save_comparison_is_bound_to_immediate_successor() {
+        for (job, revision, expected) in
+            [("test", 2, true), ("other", 2, false), ("test", 3, false)]
+        {
+            let mut desk = Desk::default();
+            desk.replace(snapshot("test", 1));
+            desk.active().unwrap().draft.operator = "reviewer".into();
+            desk.after_save();
+            assert!(!desk.pending());
+            desk.replace(snapshot(job, revision));
+            assert_eq!(desk.tab == Tab::History, expected);
+            assert_eq!(desk.active().unwrap().compared.is_some(), expected);
+        }
     }
 }

@@ -552,7 +552,7 @@ impl Desktop {
                 self.working = false;
                 match result {
                     Ok(msg) => {
-                        self.revisions = revisions::Desk::default();
+                        self.revisions.after_save();
                         self.contracts = contracts::ContractDesk::default();
                         self.dashboard = overview::Dashboard::default();
                         self.notice(msg);

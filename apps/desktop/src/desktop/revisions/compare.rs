@@ -236,7 +236,6 @@ impl Session {
                 DIM,
             ));
         });
-        let Some(rows) = &self.past else { return };
         let current = self.draft.stamp.revision;
         if let Some((n, t, inputs)) = &self.compared {
             caption(
@@ -249,6 +248,7 @@ impl Session {
             rates(ui, inputs, self.draft.old());
             reviews(ui, inputs, self.draft.old(), reply);
         }
+        let Some(rows) = &self.past else { return };
         caption(ui, "保存记录", &format!("{} 项", rows.len()));
         for row in rows.iter().rev() {
             frame(PANEL, 8, 6).show(ui, |ui| {

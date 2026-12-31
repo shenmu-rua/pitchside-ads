@@ -4,7 +4,39 @@ use pitchside_desktop::{
     evidence::Layer,
     monitor::{Key, Monitor},
 };
+use std::collections::BTreeMap;
 use std::time::Duration;
+
+// A manual "unknown" also counts as a decision. Automatic predictions never do.
+fn first_gap(c: &Cue, ranges: &[(u64, u64)]) -> Option<(u64, u64)> {
+    let mut start = c.from;
+    for &(a, b) in ranges {
+        if start >= c.to {
+            return None;
+        }
+        if a > start {
+            return Some((start, a.min(c.to)));
+        }
+        start = start.max(b);
+    }
+    (start < c.to).then_some((start, c.to))
+}
+
+fn pending_spans(cues: &[Cue], edits: &[Edit]) -> Vec<Option<(u64, u64)>> {
+    let mut by_id = BTreeMap::new();
+    for e in edits {
+        by_id
+            .entry(e.candidate_id.as_str())
+            .or_insert_with(Vec::new)
+            .push((e.start_ms, e.end_ms));
+    }
+    for spans in by_id.values_mut() {
+        spans.sort_unstable();
+    }
+    cues.iter()
+        .map(|c| first_gap(c, by_id.get(c.id.as_str()).map_or(&[], Vec::as_slice)))
+        .collect()
+}
 /// The cursor must fall inside the recorded half-open interval.
 fn at_cursor(cues: &[Cue], at: u64) -> Option<usize> {
     cues.iter()
@@ -17,6 +49,7 @@ pub(super) struct Selection {
     pos: usize,
     filter: String,
     only_unknown: bool,
+    only_pending: bool,
     only_supplemental: bool,
     only_graphic: bool,
     only_event: bool,
@@ -32,6 +65,7 @@ impl Selection {
         if !self.editing() {
             self.filter.clear();
             self.only_unknown = false;
+            self.only_pending = false;
             self.only_supplemental = false;
             self.only_graphic = false;
             self.only_event = false;
@@ -42,6 +76,7 @@ impl Selection {
         &mut self,
         ui: &mut Ui,
         cues: &[Cue],
+        gaps: &[Option<(u64, u64)>],
         timeline: Option<&pitchside_desktop::timeline::Timeline>,
     ) -> Vec<usize> {
         let cursor = timeline.map(|t| t.cursor());
@@ -54,6 +89,10 @@ impl Selection {
                         .char_limit(200),
                 );
                 ui.checkbox(&mut self.only_unknown, "仅原始未知");
+                ui.checkbox(&mut self.only_pending, "仅未复核完")
+                    .on_hover_text(
+                        "包含部分复核，按本版记录和已应用草稿统计。人工标为未知或排除也算已处理。",
+                    );
                 if self.only_supplemental || timeline.is_some_and(|t| t.supplemental_count() > 0) {
                     ui.checkbox(&mut self.only_supplemental, "仅补检")
                         .on_hover_text("按原始来源筛选，已复核的补检候选也会保留");
@@ -79,6 +118,7 @@ impl Selection {
                 if ui.small_button("清除筛选").clicked() {
                     self.filter.clear();
                     self.only_unknown = false;
+                    self.only_pending = false;
                     self.only_supplemental = false;
                     self.only_graphic = false;
                     self.only_event = false;
@@ -115,7 +155,9 @@ impl Selection {
         let list: Vec<usize> = cues
             .iter()
             .enumerate()
-            .filter_map(|(i, c)| keep(c).then_some(i))
+            .filter_map(|(i, c)| {
+                (keep(c) && (!self.only_pending || gaps[i].is_some())).then_some(i)
+            })
             .collect();
         if let Some(first) = list.first().copied() {
             let n = list.binary_search(&self.pos).unwrap_or_else(|_| {
@@ -395,9 +437,20 @@ impl Session {
             ));
             return;
         }
+        let gaps = pending_spans(&self.cues, &self.draft.edits.reviews);
+        let remaining = gaps.iter().flatten().count();
+        caption(
+            ui,
+            "已完整复核（含已应用草稿）",
+            &format!(
+                "{} / {}    剩余 {remaining}",
+                self.cues.len() - remaining,
+                self.cues.len()
+            ),
+        );
         let list = self
             .picks
-            .select(ui, &self.cues, review.monitor.timeline.as_ref());
+            .select(ui, &self.cues, &gaps, review.monitor.timeline.as_ref());
         if list.is_empty() {
             ui.label("没有符合条件的候选。");
             return;
@@ -513,15 +566,31 @@ impl Session {
             self.draft.edits.reviews.remove(i);
             self.remember(old);
         }
-        if !editing
-            && ui
-                .add_enabled(enabled, egui::Button::new("+  新增复核区间"))
-                .clicked()
-        {
-            let mut e = Edit::new(&c.id, c.from, c.to);
-            e.brand_id = c.brand.clone();
-            e.asset_id = c.asset.clone();
-            change = Some(Zone::from(None, e));
+        let mut spans: Vec<_> = self
+            .draft
+            .edits
+            .reviews
+            .iter()
+            .filter(|e| e.candidate_id == c.id)
+            .map(|e| (e.start_ms, e.end_ms))
+            .collect();
+        spans.sort_unstable();
+        if let Some((start, end)) = first_gap(c, &spans) {
+            if !editing
+                && ui
+                    .add_enabled(
+                        enabled,
+                        egui::Button::new(format!("+  复核未处理区间  [{start}, {end}) ms")),
+                    )
+                    .clicked()
+            {
+                let mut e = Edit::new(&c.id, start, end);
+                e.brand_id = c.brand.clone();
+                e.asset_id = c.asset.clone();
+                change = Some(Zone::from(None, e));
+            }
+        } else if !editing {
+            ui.label(text("此候选已完整复核。可修改已有区间。", 12., AQUA));
         }
         if let Some(zone) = change {
             self.invalidate();
@@ -601,6 +670,32 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn decisions_cover_only_their_own_half_open_spans() {
+        let cue = Cue {
+            id: "a".into(),
+            from: 2,
+            to: 10,
+            brand: None,
+            asset: None,
+            reference: "frame:1".into(),
+        };
+        let other = Cue {
+            id: "b".into(),
+            ..cue.clone()
+        };
+        let cues = [cue, other];
+        let mut edits = vec![Edit::new("a", 7, 10), Edit::new("a", 2, 5)];
+        edits[0].exclude = true;
+        assert_eq!(
+            pending_spans(&cues, &edits),
+            vec![Some((5, 7)), Some((2, 10))]
+        );
+        edits.push(Edit::new("a", 5, 7));
+        assert_eq!(pending_spans(&cues, &edits), vec![None, Some((2, 10))]);
+        edits.remove(1);
+        assert_eq!(pending_spans(&cues, &edits)[0], Some((2, 5)));
+    }
     #[test]
     fn locate_skips_gaps_and_never_falls_back_to_a_nearby_candidate() {
         let make = |from, to| Cue {
