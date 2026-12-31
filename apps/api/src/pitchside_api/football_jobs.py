@@ -189,6 +189,7 @@ class FootballJobs(FootballReports):
         self._changed = Condition()
         self._queue: deque[_Task] = deque()
         self._active: _Task | None = None
+        self._publishing = False
         self._reserved = 0
         self._closed = False
         super().__init__(root)
@@ -326,6 +327,10 @@ class FootballJobs(FootballReports):
             if not logo:
                 raise ApiError(400, "本场图库需要标志检测")
             digest, marks = import_gallery(mark_archive)
+            if kind == "file" and brand is None:
+                config.setdefault("board_logos", {}).update(
+                    match_marks=True, edge_review=self._edge_review
+                )
         if logo and digest:
             config.setdefault("board_logos", {})["marks_sha256"] = digest
         if logo and brand and self._edge_review:
@@ -387,7 +392,7 @@ class FootballJobs(FootballReports):
             self._queue.append(
                 _Task(job_id, kind == "stream", marks=marks, live_source=live_source)
             )
-            self._changed.notify()
+            self._changed.notify_all()
             return brief(row)
 
     def cancel(self, job_id: str) -> dict:
@@ -431,6 +436,35 @@ class FootballJobs(FootballReports):
             self._changed.notify_all()
             self._changed.wait_for(lambda: not self._reserved)
         self._worker.join()
+        with self._changed:
+            self._changed.wait_for(lambda: not self._publishing)
+
+    def _archive_initial(self, job_id):
+        try:
+            self._automatic(job_id, 1)
+        finally:
+            with self._changed:
+                self._publishing = False
+                self._changed.notify_all()
+
+    def _schedule_archive(self, job_id):
+        # At most one archive and one analysis. Never accumulate a second delivery queue.
+        with self._changed:
+            self._changed.wait_for(lambda: not self._publishing)
+            self._publishing = True
+            try:
+                Thread(
+                    target=self._archive_initial,
+                    args=(job_id,),
+                    name="football-archive",
+                    daemon=True,
+                ).start()
+            except RuntimeError:
+                self._publishing = False
+            else:
+                self._changed.wait_for(lambda: not self._publishing or self._queue or self._closed)
+                return
+        self._automatic(job_id, 1)
 
     def _work(self):
         while True:
@@ -558,7 +592,7 @@ class FootballJobs(FootballReports):
                     raise AnalysisCancelled("足球分析已取消")
                 self._commit(job_id, stage, job_dir(self.root, job_id), result, summary)
         del result, frames
-        self._automatic(job_id, 1)
+        self._schedule_archive(job_id)
 
     def _commit(self, job_id, stage, folder, result, summary):
         moved = []

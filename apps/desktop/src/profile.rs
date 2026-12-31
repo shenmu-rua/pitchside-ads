@@ -185,7 +185,7 @@ pub fn attribution(s: &Value, report: &Value) -> Attribution {
             .any(|r| r["brand_id"].as_str().is_some() && r["exclude"] != true)
     });
     match s["stages"]["brand"].as_str() {
-        Some("brand-dino") => Attribution::Search,
+        Some("brand-dino" | "commercial-template-v1") => Attribution::Search,
         Some("no_logo_model") => Attribution::NoLogo,
         Some("no_gallery") if manual => Attribution::Manual,
         Some("no_gallery") => Attribution::NoGallery,
@@ -265,6 +265,13 @@ mod tests {
     }
     #[test]
     fn disabled_gallery_does_not_mean_zero_exposure() {
+        assert_eq!(
+            attribution(
+                &json!({"stages":{"brand":"commercial-template-v1"}}),
+                &json!({})
+            ),
+            Attribution::Search
+        );
         let s = json!({"stages":{"brand":"no_gallery"}});
         assert_eq!(
             attribution(&s, &json!({"known_ms":0})),

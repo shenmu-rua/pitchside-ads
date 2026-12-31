@@ -239,6 +239,31 @@ def test_vote_worker_rechecks_before_publish(tmp_path, monkeypatch, detail, requ
         svc.close()
 
 
+def test_local_marks_without_embedding_gallery_use_bounded_template_search(service, video):
+    data = BytesIO()
+    Image.fromarray(np.random.default_rng(93).integers(0, 256, (22, 62, 3), dtype=np.uint8)).save(
+        data, "PNG"
+    )
+    raw = data.getvalue()
+    archive = BytesIO()
+    with ZipFile(archive, "w") as z:
+        item = dict(filename="logo.png", brand="Example", sha256=hashlib.sha256(raw).hexdigest())
+        z.writestr("gallery.json", json.dumps({"items": [item]}))
+        z.writestr("logo.png", raw)
+    job = service.submit_file(
+        BytesIO(video), filename="match.avi", board="a", logo="b", mark_archive=archive
+    )
+    # The stub returns model IDs only. The exported trial needs full detector provenance.
+    row = _done(service, job["id"], exported=False)
+    assert row["export_status"] == "failed"
+    locator = row["config"]["board_logos"]
+    assert locator["match_marks"] and "vote_review" not in row["config"]
+    assert row["summary"]["brand_evidence"]["gallery_sha256"] == locator["marks_sha256"]
+    assert row["summary"]["stages"]["brand"] == "commercial-template-v1"
+    assert not row["summary"]["calibrated"]
+    assert row["report"]["brands"] == []
+
+
 def test_independent_video_has_no_fake_brands_and_archive_is_verifiable(service, video):
     submitted = service.submit_file(BytesIO(video), filename="match.avi", title="上半场", board="a")
     job = submitted["id"]
@@ -503,6 +528,32 @@ def test_previously_finished_without_export_is_retryable_after_restart(service, 
         assert _facts(restarted, job, restarted.export(job))["job"]["id"] == job
     finally:
         restarted.close()
+
+
+def test_following_analysis_overlaps_one_archive(service, monkeypatch):
+    started, release = Event(), Event()
+    automatic = service._automatic
+    order = []
+
+    def hold_first(job_id, revision):
+        order.append(job_id)
+        started.set()
+        assert release.wait(30)
+        automatic(job_id, revision)
+
+    monkeypatch.setattr(service, "_automatic", hold_first)
+    first = service.submit_file(_image(), filename="first.png", board="a")["id"]
+    try:
+        assert started.wait(15)
+        service.models.entered.clear()
+        second = service.submit_file(_image(), filename="second.png", board="a")["id"]
+        assert service.models.entered.wait(15)
+        assert order == [first]
+    finally:
+        release.set()
+    _done(service, second)
+    assert order == [first, second]
+    assert service.get(first, detail=True)["export_status"] == "ready"
 
 
 def test_queue_sanitizes_errors_and_recovers_from_worker_fault(service, monkeypatch, caplog):

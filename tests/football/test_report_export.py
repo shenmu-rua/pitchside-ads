@@ -563,6 +563,42 @@ def _facts(folder):
     return json.loads((folder / "facts.json").read_text(encoding="utf-8"))
 
 
+def test_template_trial_requires_pinned_gallery_and_matching_evidence(tmp_path):
+    from pitchside_ads.football.export_verify import assessment
+
+    job, frames = _trace_data(tmp_path / "media", "no_gallery")
+    job["config"]["board_logos"] = {"match_marks": True, "marks_sha256": "c" * 64}
+    job["summary"]["stages"]["brand"] = "commercial-template-v1"
+    job["summary"]["brand_evidence"] = {"gallery_sha256": "c" * 64}
+    _run(tmp_path, job, frames)
+    folder = tmp_path / "bundle"
+    verify_bundle(folder)
+    facts = _facts(folder)
+    assert facts["assessment"]["status"] == "template"
+    assert facts["summary"]["template_sha256"] == "c" * 64
+    record = facts["report"]["evidence"]["candidate"]
+    record.update(brand_id="Example", score=0.92)
+    with pytest.raises(ValueError, match="缺少本场模板证据"):
+        assessment(facts)
+    frames = facts["frames"]
+    frames[0]["logos"] = [
+        dict(
+            id="candidate",
+            brand_id="Example",
+            template_hint="Example",
+            match=dict(brand_id="Example", score=0.92, reason="matched"),
+        )
+    ]
+    assert assessment(facts)["status"] == "template"
+    frames[0]["logos"][0]["template_anchor"] = "candidate"
+    with pytest.raises(ValueError, match="同屏模板参考"):
+        assessment(facts)
+    del frames[0]["logos"][0]["template_anchor"]
+    frames[0]["logos"][0]["template_hint"] = "Other"
+    with pytest.raises(ValueError, match="品牌与标志证据不符"):
+        assessment(facts)
+
+
 @pytest.mark.parametrize(
     "mode", ["no_logo_model", "no_gallery", "no_thresholds", "single_brand", "evaluated", "manual"]
 )

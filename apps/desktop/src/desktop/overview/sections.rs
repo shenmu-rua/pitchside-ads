@@ -42,6 +42,15 @@ pub(super) fn provenance(ui: &mut Ui, d: &Detail) {
         ("brand", "品牌图库"),
     ] {
         let model = &d.config["models"][role];
+        if role == "brand" && d.config["board_logos"]["match_marks"] == true {
+            pair(ui, title, "本场商业模板 · 仅供试算");
+            pair(
+                ui,
+                "图库 SHA-256",
+                label(&d.config["board_logos"]["marks_sha256"]),
+            );
+            continue;
+        }
         let Some(id) = model["id"].as_str() else {
             pair(ui, title, "未启用");
             continue;

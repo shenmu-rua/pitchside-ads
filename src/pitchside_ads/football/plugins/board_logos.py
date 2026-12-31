@@ -85,6 +85,8 @@ class LogoCandidate:
     patch: Image.Image | None = field(default=None, repr=False, compare=False)
     review_reason: str | None = None
     template_hint: str | None = None
+    template_score: float | None = None
+    template_anchor: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,7 +228,11 @@ class BoardLogos:
         scoreboard: dict | None = None,
         marks_sha256: str | None = None,
         marks_file: str | None = None,
+        match_marks: bool = False,
     ) -> None:
+        if type(match_marks) is not bool or (match_marks and not marks_sha256):
+            raise ConfigError("本场模板识别需要指定图库摘要")
+        self.match_marks = match_marks
         self.marks = None
         self.support: set[str] = set()
         if marks_sha256 is not None:
@@ -309,6 +315,15 @@ class BoardLogos:
                 break
         return windows, ignored, planned - len(windows)
 
+    def match_template(self, item: LogoCandidate):
+        from pitchside_ads.football.plugins.brand_dino import BrandMatch
+
+        if not self.match_marks or not item.template_hint or item.template_score is None:
+            return BrandMatch("weak_template")
+        if item.reasons or item.review_reason or item.patch is None:
+            return BrandMatch("edge_review")
+        return BrandMatch("matched", brand_id=item.template_hint, score=item.template_score)
+
     def _candidate(
         self, row: dict, index: int, tile: Rect, board: Rect, mask: np.ndarray
     ) -> LogoCandidate:
@@ -348,36 +363,56 @@ class BoardLogos:
             reasons.append("too_small")
         return LogoCandidate(index, mapped, float(score), coverage, tuple(reasons))
 
-    def _verified_marks(self, image, mask, predictor, windows, resolved, rect, supplemental):
+    def _verified_marks(
+        self, image, mask, predictor, windows, resolved, rect, supplemental, searches
+    ):
+        from functools import cache
+
         import numpy as np
 
         from pitchside_ads.eval.logo_obb import _quad, quad_iou
 
+        points = cache(_quad)
+
         pixels = np.asarray(image)
         accepted = []
+        weak = {}
         names = set()
         targets = []
         for index, (tile, board) in enumerate(windows):
             x, y, r, b = tile
             if r - x < 2 * (b - y):
                 continue
-            for strength, name, q, strong in self.marks.search(
-                pixels[y:b, x:r], mask[y:b, x:r], self.support
-            ):
+            hits = (
+                searches[index].result()
+                if index in searches
+                else self.marks.search(
+                    pixels[y:b, x:r],
+                    mask[y:b, x:r],
+                    self.support,
+                    reject_conflicts=self.match_marks,
+                )
+            )
+            for strength, name, q, strong in hits:
                 mapped = tuple(v + tile[k % 2] for k, v in enumerate(q))
                 if rect and _center_in(mapped, rect):
                     continue
                 targets.append((strength, name, mapped, strong, index, board))
         # Retain real calibrated OBB scores. A template alone cannot authorize a box.
         for strength, name, quad, strong, _index, board in sorted(targets, reverse=True):
-            ref = _quad(quad)
-            if any(quad_iou(ref, _quad(c.quad)) > 0.28 for c in accepted):
+            ref = points(quad)
+            if self.match_marks and any(
+                alt_strong and alt_name != name and quad_iou(ref, points(alt_quad)) > 0.28
+                for _, alt_name, alt_quad, alt_strong, _, _ in targets
+            ):
+                continue
+            if any(quad_iou(ref, points(c.quad)) > 0.28 for c in accepted):
                 continue
 
             def agrees(c, ref=ref, compound=strong and strength >= 0.82):
                 if c.reasons:
                     return False
-                detected = _quad(c.quad)
+                detected = points(c.quad)
                 overlap = quad_iou(ref, detected)
                 # An OBB sometimes encloses only the word beside the emblem.
                 return overlap >= 0.65 or (
@@ -417,10 +452,38 @@ class BoardLogos:
                             patch=_rectify(pixels, ref),
                             review_reason=found.review_reason,
                             template_hint=name if strong else None,
+                            template_score=strength if strong and self.match_marks else None,
                         )
                     )
                     if strong:
                         names.add(name)
+                    elif self.match_marks and not found.review_reason:
+                        weak[len(accepted) - 1] = name
+        if weak:
+            from pitchside_ads.football.mark_search import repeated_score
+
+            # Freeze anchors before recovery so a weak patch can never promote another.
+            anchors = [
+                (i, c)
+                for i, c in enumerate(accepted)
+                if c.template_hint and not c.review_reason and c.template_score >= 0.82
+            ]
+            for i, name in weak.items():
+                item = accepted[i]
+                scores = [
+                    (score, j, anchor)
+                    for j, anchor in anchors
+                    if quad_iou(points(item.quad), points(anchor.quad)) == 0
+                    and (score := repeated_score(item.patch, anchor.patch)) is not None
+                ]
+                if {a.template_hint for _, _, a in scores} == {name}:
+                    score, j, anchor = max(scores)
+                    accepted[i] = replace(
+                        item,
+                        template_hint=name,
+                        template_score=min(score, anchor.template_score),
+                        template_anchor=j,
+                    )
         if not supplemental:
             self.support = names
         return tuple(accepted)
@@ -462,6 +525,23 @@ class BoardLogos:
                 mask = mask.copy()
                 mask[y:bottom, x:right] = False
         windows, ignored, skipped = self._windows(mask)
+        if self.match_marks and windows:
+            from concurrent.futures import ThreadPoolExecutor
+
+            # Search independent strips while the GPU runs OBB. Consume in tile order.
+            with ThreadPoolExecutor(max_workers=min(4, len(windows))) as pool:
+                return self._detect(
+                    image, mask, predictor, rect, supplemental, windows, ignored, skipped, pool
+                )
+        return self._detect(
+            image, mask, predictor, rect, supplemental, windows, ignored, skipped, None
+        )
+
+    def _detect(self, image, mask, predictor, rect, supplemental, windows, ignored, skipped, pool):
+        import numpy as np
+
+        searches = {}
+        pixels = np.asarray(image) if pool else None
         detail = self.detail_recheck and supplemental
         cores = windows.copy() if detail else []
         candidates = []
@@ -476,6 +556,16 @@ class BoardLogos:
                     min(image.height, core[3] + pad),
                 )
                 windows[i] = (tile, board)
+            if pool:
+                x, y, r, b = tile
+                if r - x >= 2 * (b - y):
+                    searches[i] = pool.submit(
+                        self.marks.search,
+                        pixels[y:b, x:r],
+                        mask[y:b, x:r],
+                        frozenset(self.support),
+                        reject_conflicts=True,
+                    )
             crop = image.crop(tile)
             edge = []
             for row in predictor.predict(crop, crop.size):
@@ -561,7 +651,7 @@ class BoardLogos:
                 resolved += _resolve(image, extra, self.duplicate_iou)
         if self.marks is not None:
             resolved = self._verified_marks(
-                image, mask, predictor, windows, resolved, rect, supplemental
+                image, mask, predictor, windows, resolved, rect, supplemental, searches
             )
         return LogoFrame(
             tuple(tile for tile, _ in windows),

@@ -222,16 +222,29 @@ impl Review {
         if !t.is_still() {
             studio::inspector(ui, detail, t.cursor());
             if let Some(sample) = t.current() {
-                for logo in sample
-                    .logos
-                    .iter()
-                    .filter(|v| v.brand_id.is_none() && v.reasons.is_empty())
-                {
+                for logo in sample.logos.iter().filter(|v| {
+                    v.reasons.is_empty()
+                        && (v.brand_id.is_none()
+                            || detail.config["board_logos"]["match_marks"] == true)
+                }) {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
-                            text(logo.suggested_brand().unwrap_or("待确认标志"), 13., GOLD)
-                                .strong(),
+                            text(
+                                logo.brand_id
+                                    .as_deref()
+                                    .or_else(|| logo.suggested_brand())
+                                    .unwrap_or("待确认标志"),
+                                13.,
+                                GOLD,
+                            )
+                            .strong(),
                         );
+                        if let Some(score) =
+                            logo.recognition.as_ref().and_then(|m| m["score"].as_f64())
+                            && logo.brand_id.is_some()
+                        {
+                            ui.label(text(format!("模板相关 {score:.3} · 试算"), 12., AQUA));
+                        }
                         if let Some(q) = logo.quality.as_ref().and_then(|q| q["quality"].as_f64()) {
                             ui.label(text(format!("原始质量 {q:.3}"), 12., DIM));
                         }

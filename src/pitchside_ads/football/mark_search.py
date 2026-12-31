@@ -28,6 +28,9 @@ def _references(path, digest):
         if (
             not isinstance(name, str)
             or not name.strip()
+            or name != name.strip()
+            or len(name) > 100
+            or not name.isprintable()
             or re.search(r"fifa|world[ _-]*cup|sochi|世界杯", name, re.I)
             or not re.fullmatch(r"[\w.-]+\.png", filename)
         ):
@@ -86,6 +89,27 @@ def _descriptor(rgb):
     )
 
 
+def repeated_score(patch, anchor):
+    """Cross-check rectified patches using the compound-mark and strong color/edge gates."""
+    import cv2
+    import numpy as np
+
+    size = (round(anchor.width * 22 / anchor.height), 22)
+    if not 18 <= size[0] <= 440:
+        return None
+    a, b = (cv2.resize(np.asarray(p), size, interpolation=cv2.INTER_AREA) for p in (patch, anchor))
+    if min(p.std((0, 1)).mean() for p in (a, b)) < 10:
+        return None
+    u, c = _descriptor(a)
+    edge, chroma = _descriptor(b)
+    corr = float((u * edge).sum() / max(1, np.linalg.norm(u) * np.linalg.norm(edge)))
+    if corr < 0.51 or np.sqrt(np.mean((c - chroma) ** 2)) > 18:
+        return None
+    gray = [cv2.cvtColor(p, cv2.COLOR_RGB2GRAY) for p in (a, b)]
+    score = float(cv2.matchTemplate(*gray, cv2.TM_CCOEFF_NORMED)[0, 0])
+    return score if score >= 0.82 else None
+
+
 class MarkSearch:
     """Per-job immutable template bank. Only current-frame pixels can propose a box."""
 
@@ -116,7 +140,7 @@ class MarkSearch:
         if not self.bank:
             raise ConfigError("缺少可用标志")
 
-    def search(self, pixels, mask, support=frozenset()):
+    def search(self, pixels, mask, support=frozenset(), *, reject_conflicts=False):
         import cv2
         import numpy as np
 
@@ -136,6 +160,8 @@ class MarkSearch:
             scores = cv2.matchTemplate(gray, template, cv2.TM_CCOEFF_NORMED)
             best = scores.max(0)
             floor = 0.76 if w < 30 else 0.63
+            if best.max() < floor:
+                continue
             peaks = np.where(
                 (best >= floor)
                 & (best == cv2.dilate(best[None, :], np.ones((1, 2 * w), np.uint8))[0])
@@ -175,4 +201,17 @@ class MarkSearch:
             ):
                 continue
             kept.append((score, name, q, strong))
+        if reject_conflicts:
+            # Compare winners with all strong alternatives, including suppressed ties.
+            return [
+                hit
+                for hit in kept
+                if not any(
+                    strong
+                    and other != hit[1]
+                    and min(hit[2][2], q[2]) - max(hit[2][0], q[0])
+                    > 0.28 * min(hit[2][2] - hit[2][0], q[2] - q[0])
+                    for _, other, q, strong in hits
+                )
+            ]
         return kept

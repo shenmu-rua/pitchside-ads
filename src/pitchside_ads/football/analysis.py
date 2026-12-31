@@ -357,6 +357,15 @@ class _Pipeline:
         )
         self.previous_mark = None
         self.locate = _stage("board-logos", config.board_logos)
+        self.local_marks = config.board_logos.get("match_marks", False)
+        if self.local_marks:
+            if gallery is not None or vote_review is not None or logo is None:
+                raise ConfigError("本场模板识别须独立使用标志模型")
+            self.brand_info = {
+                "method": "commercial-template-v1",
+                "gallery_sha256": config.board_logos["marks_sha256"],
+                "calibrated": False,
+            }
         self.vote_review = vote_review
         if vote_review is not None:
             if (
@@ -402,7 +411,11 @@ class _Pipeline:
         result = self.locate(image, mask, self.logo, **layout)
         _check_stop(self.stop)
         valid = [v for v in result.candidates if v.patch is not None]
-        matches = _matches([v.patch for v in valid], self.gallery, descriptors)
+        matches = (
+            [self.locate.match_template(v) for v in valid]
+            if self.local_marks
+            else _matches([v.patch for v in valid], self.gallery, descriptors)
+        )
         matches = [
             replace(m, brand_id=None, reason="edge_review") if v.review_reason and m else m
             for v, m in zip(valid, matches, strict=True)
@@ -454,6 +467,8 @@ class _Pipeline:
                 details["review_reason"] = item.review_reason
             if getattr(item, "template_hint", None):
                 details["template_hint"] = item.template_hint
+            if getattr(item, "template_anchor", None) is not None:
+                details["template_anchor"] = f"{ref}:logo:{item.template_anchor}"
             row["logos"].append(details)
             if item.patch is None:
                 continue
@@ -662,7 +677,11 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
     if model.vote_review is not None:
         added = sum(f["vote_review"]["added"] for f in frames)
         limits.append(f"栏面补检追加 {added} 个候选，复核前不计入品牌曝光，质量按主掩膜核算。")
-    if model.gallery is None:
+    if model.local_marks:
+        limits.append(
+            "本场图库与旋转框联合识别，分数为模板相关系数。未运行额外栏面投票，结果仅供复核试算。"
+        )
+    elif model.gallery is None:
         limits.append("无品牌图库，未执行品牌检索。")
     if any(f["skipped_tiles"] for f in frames):
         limits.append("部分栏面超过切片上限，未检查全部区域。")
@@ -691,6 +710,8 @@ def _summary(frames, stats, config, source_sha256, model, evidence, report):
         "tracks": "not_run" if image else "brand-tracks",
         "exposure": "not_applicable" if image else "exposure",
     }
+    if model.local_marks:
+        stages["brand"] = "commercial-template-v1"
     if model.visibility is not None:
         stages["board_visibility"] = "board-visibility"
     return {

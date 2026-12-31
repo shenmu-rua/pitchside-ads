@@ -31,6 +31,9 @@ impl Input {
             .iter()
             .find(|b| b.id == "gallery:sponsors")
             .map(|b| b.id.clone());
+        if self.gallery.is_some() && !self.stream && !self.is_image() {
+            options.brand = None;
+        }
         options.device = std::env::var("PITCHSIDE_GPU_INDEX").unwrap_or_else(|_| "0".into());
         options.title = self.file.title.trim().to_owned();
         options.match_id = options.match_id.trim().to_owned();
@@ -148,7 +151,11 @@ impl Desktop {
                 });
             });
             ui.label(text(
-                "拖入含 gallery.json 和 PNG 的 ZIP，仅用于本场标志定位。",
+                if self.input.stream || self.input.is_image() {
+                    "拖入含 gallery.json 和 PNG 的 ZIP，用于标志定位。"
+                } else {
+                    "导入 ZIP 后用本场模板与标志框联合识别，跳过三模型补检。结果仅供复核试算。"
+                },
                 12.,
                 DIM,
             ));

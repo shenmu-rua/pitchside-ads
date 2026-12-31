@@ -91,6 +91,7 @@ _MODEL_BASE = [
     "calibration_sha256",
 ]
 _STATUS = {
+    "template": "本场商业模板与旋转框联合识别，未经跨场校准，仅供复核试算。",
     "image": "单图不计时、不计价。",
     "no_logo_model": "未启用标志检测，品牌曝光与估值未评估。栏面可见时长不能代替品牌曝光。",
     "no_gallery": "未启用品牌检索，品牌曝光与估值未评估。标志候选不代表已确认品牌。",
@@ -539,6 +540,13 @@ def text_lexicon(params):
 
 
 def check_vote_config(config, summary):
+    locator = config.get("board_logos", {})
+    if locator.get("match_marks") or "template_sha256" in summary:
+        check(
+            locator.get("match_marks") is True
+            and locator.get("marks_sha256") == summary.get("template_sha256"),
+            "本场模板摘要与任务配置不符",
+        )
     check(
         config.get("board_logos", {}).get("detail_recheck", False)
         is summary.get("detail_recheck", False),
@@ -599,6 +607,10 @@ def summary_record(data):
         **_selected(data, _SUMMARY_INTS, _count),
         "runtime_devices": _selected(devices, _ROLES, _device),
     }
+    if stages.get("brand") == "commercial-template-v1":
+        sha = data.get("template_sha256") or data.get("brand_evidence", {}).get("gallery_sha256")
+        check(isinstance(sha, str) and DIGEST.fullmatch(sha), "缺少本场模板摘要")
+        result["template_sha256"] = sha
     if "vote_review" in data:
         result["vote_review"] = _vote_summary(data["vote_review"])
     if "detail_recheck" in data:
@@ -723,6 +735,55 @@ def _assessment_state(facts):
     stages, gallery = summary["stages"], models["brand"]
     no_logo = stages.get("logo") == "no_model" or stages.get("brand") == "no_logo_model"
     no_gallery = stages.get("brand") == "no_gallery" or (gallery and not gallery["enabled"])
+    if stages.get("brand") == "commercial-template-v1":
+        check(
+            gallery == {"enabled": False}
+            and models["board"]
+            and models["logo"]
+            and stages.get("logo") == "board-logos"
+            and summary["media"]["kind"] == "file"
+            and summary.get("calibrated") is False
+            and summary.get("template_sha256")
+            and "vote_review" not in summary,
+            "本场模板试算来源冲突",
+        )
+        seen = set()
+        for frame in facts["frames"]:
+            by_id = {logo["id"]: logo for logo in frame.get("logos", ())}
+            for logo in frame.get("logos", ()):
+                brand = logo.get("brand_id")
+                if "template_anchor" in logo:
+                    anchor = by_id.get(logo["template_anchor"])
+                    check(
+                        anchor
+                        and anchor is not logo
+                        and not anchor.get("template_anchor")
+                        and brand
+                        and anchor.get("brand_id") == brand
+                        and 0.82 <= logo["match"]["score"] <= anchor["match"]["score"],
+                        "同屏模板参考与品牌证据不符",
+                    )
+                if brand is None:
+                    continue
+                match = logo.get("match") or {}
+                record = report["evidence"].get(logo["id"], {})
+                check(
+                    brand
+                    == logo.get("template_hint")
+                    == match.get("brand_id")
+                    == record.get("brand_id")
+                    and match.get("reason") == "matched"
+                    and match.get("score") == record.get("score")
+                    and not logo.get("reasons")
+                    and not logo.get("review_reason"),
+                    "本场品牌与标志证据不符",
+                )
+                seen.add(logo["id"])
+        check(
+            seen == {k for k, v in report["evidence"].items() if v["brand_id"] is not None},
+            "自动归属缺少本场模板证据",
+        )
+        return "template"
     if no_logo:
         check(
             not models["logo"]
@@ -763,7 +824,7 @@ def _assessment_state(facts):
 def assessment(facts):
     report = facts["report"]
     status = _assessment_state(facts)
-    assessed = status in ("evaluated", "recorded", "manual")
+    assessed = status in ("evaluated", "recorded", "manual", "template")
     return {
         "status": status,
         "note": _STATUS[status],
@@ -1360,6 +1421,11 @@ def trace_lines(facts):
             f"相似度阈值 {_show(brand['threshold'])}　分差阈值 {_show(brand['margin'])}　品牌阈值已校准 {_show(brand['calibrated'])}",
             f"权重 SHA-256　{brand['weights_sha256']}",
             f"图库 SHA-256　{brand['gallery_sha256']}",
+        ]
+    elif "template_sha256" in summary:
+        rows = [
+            "本场商业模板与标志框联合识别，仅供试算。",
+            f"图库 SHA-256　{summary['template_sha256']}",
         ]
     elif brand or summary["stages"].get("brand") in ("no_gallery", "no_logo_model"):
         rows = ["未启用。"]

@@ -491,6 +491,40 @@ def test_template_gate_requires_a_real_obb_and_keeps_name_only(tmp_path, np, mon
     assert not gate(image, np.zeros_like(mask), Predictor()).candidates
     assert not gate.support
     assert not gate(image, mask, Retry(), excluded_rect=(0, 0, 110, 24)).candidates
+    fast = stage(marks_sha256=gallery_digest(path), match_marks=True)
+    detected = fast(image, mask, Retry()).candidates[0]
+    matched = fast.match_template(detected)
+    assert matched.brand_id == "Example"
+    assert matched.score == detected.template_score and matched.score != detected.score
+    assert not fast(image, mask, Predictor([], [])).candidates
+    assert not fast(image, mask, Retry(), excluded_rect=(0, 0, 110, 24)).candidates
+    from dataclasses import replace
+
+    assert fast.match_template(replace(detected, review_reason="tile_edge")).brand_id is None
+    assert fast.match_template(replace(detected, template_score=None)).brand_id is None
+    path.write_text(json.dumps({"items": [item, {**item, "brand": "Other"}]}))
+    ambiguous = stage(marks_sha256=gallery_digest(path), match_marks=True)
+    assert not ambiguous(image, mask, Retry()).candidates
+    # Only the same brand on an independently detected, disjoint patch can help.
+    twin = image.copy()
+    twin.paste(Image.fromarray(mark), (offset + 110, 1))
+    boxes = [box(x, 1, x + 61, 22) for x in (offset, offset + 110)]
+
+    def repeated(frame, name):
+        hits = [
+            (0.93, "Example", tuple(boxes[0]["quad"]), True),
+            (0.69, name, tuple(boxes[1]["quad"]), False),
+        ]
+        monkeypatch.setattr(fast.marks, "search", lambda *a, **kw: hits)
+        return fast(frame, mask, Predictor(boxes)).candidates[1]
+
+    recovered = repeated(twin, "Example")
+    assert recovered.template_anchor == 0
+    assert fast.match_template(recovered).brand_id == "Example"
+    assert repeated(image, "Example").template_hint is None
+    assert repeated(twin, "Other").template_hint is None
+    with pytest.raises(ConfigError):
+        stage(match_marks=True)
     with pytest.raises(ConfigError):
         stage(marks_sha256="0" * 64)
     item["brand"] = "FIFA.com"
