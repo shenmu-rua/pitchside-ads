@@ -23,6 +23,7 @@ pub(crate) mod capture;
 mod contracts;
 mod intake;
 mod library;
+mod match_view;
 mod model_settings;
 mod overview;
 mod review;
@@ -35,6 +36,7 @@ pub(super) const PAGE: usize = 50;
 enum Space {
     #[default]
     Import,
+    Match,
     Results,
     Review,
     Revision,
@@ -177,6 +179,7 @@ pub struct Desktop {
     contracts: contracts::ContractDesk,
     revisions: revisions::Desk,
     tools: tools::Tools,
+    match_view: Option<match_view::View>,
     space: Space,
     polling: Instant,
     working: bool,
@@ -206,6 +209,7 @@ impl Desktop {
             contracts: contracts::ContractDesk::default(),
             revisions: revisions::Desk::default(),
             tools: tools::Tools::default(),
+            match_view: match_view::View::configured(),
             space: Space::Import,
             polling: Instant::now(),
             working: false,
@@ -217,6 +221,10 @@ impl Desktop {
             confirm_abort: None,
         };
         this.connect(ctx);
+        if this.match_view.is_some() {
+            this.space = Space::Match;
+            this.show_library = false;
+        }
         this
     }
     fn worker(&self, ctx: &Context, job: impl FnOnce() -> Event + Send + 'static) {
@@ -708,6 +716,10 @@ impl Desktop {
                 10.
             };
             ui.add_space(9.);
+            if self.match_view.is_some() && nav(ui, "比赛图库", self.space == Space::Match) {
+                self.space = Space::Match;
+                self.show_library = false;
+            }
             if nav(ui, "素材导入", self.space == Space::Import) {
                 self.space = Space::Import
             }
@@ -966,6 +978,11 @@ impl eframe::App for Desktop {
                 .show(ctx, |ui| self.library_ui(ui));
         }
         match self.space {
+            Space::Match => {
+                if let Some(view) = &mut self.match_view {
+                    view.ui(ctx)
+                }
+            }
             Space::Import => self.intake_ui(ctx),
             Space::Results => self.overview_ui(ctx),
             Space::Review => self.review_ui(ctx),
