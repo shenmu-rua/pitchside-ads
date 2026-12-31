@@ -8,6 +8,13 @@ mod style;
 use eframe::egui;
 
 fn main() -> eframe::Result {
+    if std::env::args().nth(1).as_deref() == Some("--verify-demo") {
+        if let Err(e) = desktop::verify_sample() {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let port = match std::env::var("PITCHSIDE_API_PORT") {
         Ok(value) => value
             .parse::<u16>()

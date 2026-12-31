@@ -21,6 +21,8 @@ use std::{
 #[cfg(debug_assertions)]
 pub(crate) mod capture;
 mod contracts;
+mod demo;
+pub(crate) use demo::verify_sample;
 mod intake;
 mod library;
 mod match_view;
@@ -172,6 +174,7 @@ struct Download {
     path: String,
 }
 pub struct Desktop {
+    demo: demo::Player,
     tx: Sender<Envelope>,
     rx: Receiver<Envelope>,
     epoch: u64,
@@ -200,6 +203,7 @@ impl Desktop {
     pub fn new(port: u16, ctx: &Context) -> Self {
         let (tx, rx) = mpsc::channel();
         let mut this = Self {
+            demo: demo::Player::default(),
             tx,
             rx,
             epoch: 0,
@@ -227,8 +231,16 @@ impl Desktop {
             show_library: false,
             confirm_abort: None,
         };
-        this.connect(ctx);
         let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+        if args.first().is_some_and(|s| s == "--demo")
+            || (cfg!(debug_assertions)
+                && args.first().is_some_and(|s| s == "--inspect-ui")
+                && args.get(1).is_some_and(|s| s == "demo"))
+        {
+            this.demo.open(ctx);
+        } else {
+            this.connect(ctx);
+        }
         if args.first().is_some_and(|s| s == "--live") {
             this.input.stream = true;
         }
@@ -239,6 +251,9 @@ impl Desktop {
                 .collect::<Vec<_>>();
             if !this.import_files(&paths) {
                 this.error("导入参数无效");
+            } else if std::env::var("PITCHSIDE_DEFENSE").as_deref() == Ok("1") {
+                this.input.file.title = "葡萄牙 vs 西班牙 · 上半场样片".into();
+                this.input.price = "3000".into();
             }
         }
         if this.match_view.is_some() {
@@ -1036,6 +1051,13 @@ impl Desktop {
 }
 impl eframe::App for Desktop {
     fn update(&mut self, ctx: &Context, _frame: &mut eframe::Frame) {
+        if self.demo.visible {
+            self.demo.ui(ctx);
+            if !self.demo.visible && self.connection.catalog.is_none() {
+                self.connect(ctx);
+            }
+            return;
+        }
         self.pump(ctx);
         egui::TopBottomPanel::top("command")
             .exact_height(52.)

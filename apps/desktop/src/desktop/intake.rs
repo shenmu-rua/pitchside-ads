@@ -183,7 +183,8 @@ impl Desktop {
             }
             return;
         };
-        if !catalog.brand.iter().any(|b| b.id == "gallery:sponsors") {
+        if self.input.gallery.is_none() && !catalog.brand.iter().any(|b| b.id == "gallery:sponsors")
+        {
             ui.label(text("未配置品牌检索库，检出需人工归属后计时。", 12., GOLD));
         }
         ui.collapsing("采样与比赛信息", |ui| {
@@ -404,6 +405,23 @@ impl Desktop {
                 }
                 if let Some(ref warning) = self.input.file.warning {
                     ui.label(text(warning, 12., GOLD));
+                }
+                if self.demo.available() {
+                    ui.add_space(12.);
+                    if ui
+                        .add_enabled(
+                            !self.working && !self.input.picking,
+                            egui::Button::new(text(
+                                "离线演示    /    葡萄牙 vs 西班牙    →",
+                                14.,
+                                AQUA,
+                            ))
+                            .min_size(vec2(260., 36.)),
+                        )
+                        .clicked()
+                    {
+                        self.demo.open(ui.ctx());
+                    }
                 }
             }
             ui.add_space(12.);

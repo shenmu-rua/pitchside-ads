@@ -56,6 +56,9 @@ fn write_new(path: &Path, image: &ColorImage) -> Result<()> {
 impl Capture {
     fn target(&mut self, ctx: &Context) -> bool {
         let d = &mut self.ui;
+        if self.job == "demo" {
+            return d.demo.seek_for_capture(self.cursor);
+        }
         if d.connection.catalog.is_none() || d.library.busy {
             return false;
         }
@@ -160,7 +163,11 @@ impl Capture {
                 })
             });
             if let Some(image) = shot {
-                let file = FILES[self.current];
+                let file = if self.job == "demo" {
+                    "demo"
+                } else {
+                    FILES[self.current]
+                };
                 write_new(&self.dest.join(format!("{file}.png")), &image)?;
                 let actual = ctx.screen_rect().size();
                 println!(
@@ -176,7 +183,7 @@ impl Capture {
                 self.waiting = false;
                 self.stable = None;
                 self.current += 1;
-                if self.current == FILES.len() {
+                if self.job == "demo" || self.current == FILES.len() {
                     return Ok(true);
                 }
             }
@@ -227,8 +234,8 @@ pub(crate) fn run(port: u16) -> eframe::Result {
     let width = w.parse::<u32>().unwrap_or(0);
     let height = h.parse::<u32>().unwrap_or(0);
     let dest = PathBuf::from(output);
-    if job.len() != 32
-        || !job.bytes().all(|b| b.is_ascii_hexdigit())
+    let demo = job == "demo";
+    if (!demo && (job.len() != 32 || !job.bytes().all(|b| b.is_ascii_hexdigit())))
         || cursor > 10_800_000
         || !(860..=3840).contains(&width)
         || !(570..=2160).contains(&height)
@@ -268,7 +275,11 @@ pub(crate) fn run(port: u16) -> eframe::Result {
             }))
         }),
     )?;
-    if !FILES
+    if demo {
+        if !check.join("demo.png").is_file() {
+            std::process::exit(1);
+        }
+    } else if !FILES
         .iter()
         .all(|name| check.join(format!("{name}.png")).is_file())
     {
