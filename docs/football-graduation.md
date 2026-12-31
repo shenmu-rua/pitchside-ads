@@ -102,7 +102,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | V07 | 区域筛选与去重 | 已完成 | P0 | 保留遮挡孔、跨片去重索引、低覆盖和边缘截断原因 | football/plugins/board_logos.py | tests/football/test_board_logos.py |
 | V08 | 品牌图库核验 | 已完成 | P0 | 核验来源、图像指纹、重复和排除列表，空库不加载网络 | football/brand_gallery.py | 38a458b |
 | V09 | 未知及并列拒识 | 已完成 | P0 | 首选分数、分差与可选颜色冲突检查，保留未知复核 | football/plugins/brand_dino.py | tests/football/test_brand_dino.py |
-| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | [赛事文字与图形模板](football-shapes.md)消除既有两次 FIFA 误提示，追加世界杯实测仍误提示 Visa 与 Adidas，尚未校准 |
+| V10 | 品牌计时前的准确性 | 部分完成 | P0 | 多场已知与库外真值独立校准，未达目标保持未知 | docs/football-brand-calibration.md | [4K 远景与图形回归](football-distance.md)消除栏外 Adidas 误提示，模糊 FIFA 仍误提示 Visa，独立 18 点覆盖维持 16 点，尚未校准 |
 | V11 | 短轨迹及事件匹配 | 已完成 | P1 | 同镜头邻帧关联，按品牌一对一匹配并统计频次误差 | football/tracks.py | b9886df |
 | V12 | 证据图片索引 | 已完成 | P0 | 绑定源时间、原图、叠图、掩膜和摘要，限制磁盘用量 | football/analysis.py | da03583 · 合成图片与预算 |
 
@@ -163,7 +163,7 @@ P0 保障从导入到验收的基本流程，P1 提高可用性及论文证据�
 | U03 | 录像与直播入口 | 部分完成 | P0 | 文件选择和拖放、授权来源选择、任务进度、取消或结束出报告 | apps/desktop/src | intake.rs、overview.rs · 已接队列、取消及停止，真实流待验 |
 | U04 | 同步对照监看 | 已完成 | P0 | 原片与结果同源定位，原画、叠图、掩膜和候选信息可切换 | apps/desktop/src | 真实录像 4 任务 48 个视图，复核德国对日本第 203 帧 |
 | U05 | 多轨时间轴 | 部分完成 | P0 | 视频、栏面、品牌、待复核、争议和缺口对齐，支持缩放、定位和快捷键 | apps/desktop/src | review/transport.rs · 已接定位、缩放、未结争议轨及跳转，多轨真人操作待验 |
-| U06 | 证据属性与复核 | 部分完成 | P0 | 选择候选、修改品牌或边界、输入理由、保存并查看重算差异 | apps/desktop/src | revisions.rs · 已接候选、提示预填、赛事词筛选和重算差异，人工复核流程待验 |
+| U06 | 证据属性与复核 | 部分完成 | P0 | 选择候选、修改品牌或边界、输入理由、保存并查看重算差异 | apps/desktop/src | [桌面复核](football-distance.md) · 已接未处理区间和保存差异，真实录像通过 Rust 客户端两次重算，真人操作待验 |
 | U07 | 合同与签认面板 | 部分完成 | P0 | 条款、版本摘要、双方状态、争议与退回动作按权限显示 | apps/desktop/src | contracts.rs · 已接签认与争议，真实双方操作待验 |
 | U08 | 统计和导出 | 部分完成 | P0 | 查看可见时长和品牌时长，点明细定位，导出后显示保存路径 | apps/desktop/src | 真实 ZIP 下载及摘要核对通过，人工另存对话框待验 |
 | U09 | 训练与模型详情 | 待开发 | P1 | 只选择可信模型，展示版本、阈值、设备与实验对照 | apps/desktop/src | M09 |
